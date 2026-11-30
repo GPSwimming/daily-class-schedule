@@ -15,7 +15,11 @@ const handlers = new Map();
 const nodeHandlers = new Map();
 const classList = () => ({ add() {}, remove() {}, toggle() {} });
 const node = (selector) => {
-  if (!nodes.has(selector)) nodes.set(selector, { innerHTML: "", textContent: "", hidden: false, classList: classList(), addEventListener(name, handler) { nodeHandlers.set(selector + ":" + name, handler); }, setAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; } });
+  if (!nodes.has(selector)) nodes.set(selector, { innerHTML: "", textContent: "", hidden: false, classList: classList(), addEventListener(name, handler) {
+    const key = selector + ":" + name;
+    const previous = nodeHandlers.get(key);
+    nodeHandlers.set(key, previous ? (event) => { previous(event); handler(event); } : handler);
+  }, setAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; } });
   return nodes.get(selector);
 };
 const document = {
@@ -96,6 +100,24 @@ assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).bookingOptions.openHou
 assert.match(content(), /08:00 – 20:00/, "monthly list reflects saved hours");
 
 await click({ action: "schedule-display" });
+assert.match(content(), /month-swipe-track/, "month calendar has a draggable track");
+assert.equal((content().match(/class="month-swipe-page"/g) || []).length, 3, "month swipe includes previous, current and next pages");
+const swipeTrack = { style: {}, isConnected: true, getBoundingClientRect: () => ({ width: 320 }),
+  addEventListener(name, handler) { if (name === "transitionend") this.ontransitionend = handler; }, removeEventListener() {} };
+const swipeCalendar = { querySelector: () => swipeTrack };
+const swipeTarget = { closest: (selector) => selector === ".month-calendar" ? swipeCalendar : null };
+let swipePrevented = false;
+nodeHandlers.get("#module-content:touchstart")({ target: swipeTarget, touches: [{ clientX: 100, clientY: 100 }] });
+nodeHandlers.get("#module-content:touchmove")({ touches: [{ clientX: 220, clientY: 101 }], preventDefault() { swipePrevented = true; } });
+assert.equal(swipePrevented, true, "horizontal month drag prevents browser navigation");
+assert.equal(swipeTrack.style.transform, "translate3d(-200px, 0, 0)", "month calendar follows the finger before release");
+nodeHandlers.get("#module-content:touchend")({ touches: [] });
+swipeTrack.ontransitionend();
+assert.match(content(), /2026年9月/, "swiping right advances to the previous month after animation");
+swipePrevented = false;
+nodeHandlers.get("#module-content:touchstart")({ target: swipeTarget, touches: [{ clientX: 100, clientY: 100 }] });
+nodeHandlers.get("#module-content:touchmove")({ touches: [{ clientX: 102, clientY: 150 }], preventDefault() { swipePrevented = true; } });
+assert.equal(swipePrevented, false, "vertical scroll on the month calendar remains available");
 await click({ action: "schedule-mode", value: "day" });
 assert.match(content(), /08:00/, "day grid begins at the new opening hour");
 assert.match(content(), /20:00/, "day grid ends at the new closing hour");

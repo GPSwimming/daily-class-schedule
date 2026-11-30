@@ -16,7 +16,9 @@ const saved = new Map([
     { id: "s4", name: "不同年齡人數學生", roomId: "pool:%E7%94%B2%E6%B3%B3%E6%B1%A0", roomName: "甲泳池", ageGroup: "12 - 17", enrollmentStatus: "paid", status: "active", remaining: 4,
       enrollments: [{ id: "e4", courseName: "課程甲", classSize: "1:3", ageGroup: "12 - 17" }] },
     { id: "s5", name: "其他課程學生", roomId: "pool:%E7%94%B2%E6%B3%B3%E6%B1%A0", roomName: "甲泳池", ageGroup: "6 - 11", enrollmentStatus: "paid", status: "active", remaining: 4,
-      enrollments: [{ id: "e5", courseName: "課程乙", classSize: "1:1", ageGroup: "6 - 11" }] }
+      enrollments: [{ id: "e5", courseName: "課程乙", classSize: "1:1", ageGroup: "6 - 11" }] },
+    { id: "s6", name: "未繳費學生", roomId: "pool:%E7%94%B2%E6%B3%B3%E6%B1%A0", roomName: "甲泳池", ageGroup: "6 - 11", enrollmentStatus: "paid", status: "active", prepaid: 0, remaining: 0,
+      enrollments: [{ id: "e6", courseName: "課程甲", classSize: "1:1", ageGroup: "6 - 11", netFee: 250 }] }
   ])],
   ["swim-class-suite.v2", JSON.stringify({ accounts: [{ id: "t1", role: "tutor", name: "測試導師", courseIds: ["reference-1"] },
     { id: "t2", role: "tutor", name: "第二導師", courseIds: ["reference-1"] }],
@@ -113,6 +115,11 @@ assert.equal(node("#booking-dialog").open, true, "quick add opens booking page")
 assert.equal(node("#booking-dismiss-button").hidden, false, "a new booking keeps the dismiss button");
 assert.equal(node("#booking-cancel-button").hidden, true, "a new booking cannot be deleted before it exists");
 assert.match(node("#booking-groups").innerHTML, /請先選擇導師/, "course choices wait for a tutor");
+handlers.get("input")({ target: { id: "booking-search", value: "測試導師", dataset: {}, closest: () => null } });
+assert.match(node("#booking-groups").innerHTML, /data-action="booking-tutor"[^>]+data-value="t1"[^>]+aria-pressed="true"/, "searching one tutor selects that tutor automatically");
+assert.match(node("#booking-groups").innerHTML, /課程甲/, "searching a tutor does not hide their permitted course");
+await click({ action: "booking-tutor", group: "0", value: "t1" });
+handlers.get("input")({ target: { id: "booking-search", value: "", dataset: {}, closest: () => null } });
 await click({ action: "booking-add-tutor" });
 assert.equal(node("#tutor-dialog").open, true, "booking add tutor opens the existing tutor form");
 assert.equal(node("#booking-dialog").open, true, "unfinished booking stays open beneath the tutor form");
@@ -174,8 +181,12 @@ assert.equal(students[1].nextDate, "2026-11-10", "an existing next lesson remain
 assert.match(node("#module-content").innerHTML, /預約課堂/, "schedule displays saved booking");
 assert.match(node("#module-content").innerHTML, /timeline-lane-1/, "simultaneous lessons receive distinct week-calendar lanes");
 await click({ action: "edit-booking", id: suite.lessonBookings[0].id });
+assert.equal(node("#lesson-detail-dialog").open, true, "existing class opens lesson details first");
+assert.match(node("#lesson-detail-content").innerHTML, /學生堂數資料/, "lesson details include student balance information");
+await click({ action: "lesson-detail-edit" });
 assert.equal(node("#booking-dismiss-button").hidden, true, "editing removes the old dismiss button from the footer");
 assert.equal(node("#booking-cancel-button").hidden, false, "editing exposes cancel reservation in the footer");
+assert.equal(node(".booking-search").hidden, true, "existing lesson editor hides search while quick add keeps it");
 for (let index = 0; index < 4; index += 1) await click({ action: "booking-add-group" });
 assert.equal(node("#booking-add-group").disabled, true, "a sixth class cannot be added to one booking slot");
 assert.equal((node("#booking-groups").innerHTML.match(/class="booking-group-card"/g) || []).length, 5);
@@ -207,4 +218,42 @@ assert.equal(afterCancelSuite.lessonBookings.length, 3, "confirmed cancellation 
 assert.equal(afterCancelSuite.lessonBookings.some((item) => item.id === cancelledId), false, "the edited reservation is removed");
 assert.deepEqual(afterCancelStudents.map((item) => item.remaining), beforeCancel.map((item) => item.remaining), "cancelling an unfinished booking never deducts or invents a refund");
 assert.equal(afterCancelStudents[0].nextDate, "2026-11-12", "the next booked lesson replaces the cancelled date");
+const pastBookingId = afterCancelSuite.lessonBookings.find((item) => item.studentIds.includes("s1")).id;
+await click({ action: "student-history", id: "s1" });
+assert.match(node("#student-history-content").innerHTML, /已買課堂[\s\S]*已編排課堂[\s\S]*已完成課堂[\s\S]*剩餘課堂/, "history shows all four balance figures");
+assert.match(node("#student-history-content").innerHTML, /2026-11-12/, "history includes previously booked class dates");
+await click({ action: "history-open-booking", id: pastBookingId });
+await click({ action: "lesson-status", id: "s1", value: "present" });
+await click({ action: "lesson-detail-save" });
+const markedStudent = JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s1");
+assert.equal(markedStudent.remaining, 3, "attendance deducts one prepaid lesson");
+assert.equal(markedStudent.history.filter((entry) => entry.bookingId === pastBookingId && entry.type === "completed").length, 1, "attendance adds one completed history entry");
+await click({ action: "edit-booking", id: pastBookingId });
+await click({ action: "lesson-detail-save" });
+assert.equal(JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s1").remaining, 3, "saving unchanged attendance does not deduct twice");
+await click({ action: "add-lesson" });
+node("#quick-lesson-date").value = "20-Nov-2026";
+node("#quick-lesson-start").value = "14:00";
+node("#quick-lesson-end").value = "15:00";
+handlers.get("submit")({ target: { id: "quick-lesson-form" }, preventDefault() {} });
+handlers.get("input")({ target: { id: "booking-search", value: "測試學生", dataset: {}, closest: () => null } });
+const studentSearchHtml = node("#booking-groups").innerHTML;
+assert.match(studentSearchHtml, /data-action="booking-tutor"[^>]+data-value="t1"[^>]+aria-pressed="true"/, "searching one student selects a permitted tutor");
+assert.match(studentSearchHtml, /data-action="booking-course"[^>]+aria-pressed="true"/, "searching one student selects their enrolled course");
+assert.match(studentSearchHtml, /data-action="booking-filter-pool"[^>]+aria-pressed="true"/, "searching one student selects their preferred pool");
+assert.match(studentSearchHtml, /data-action="booking-student"[^>]+data-value="s1"/, "searching a student leaves them available for manual addition");
+await click({ action: "booking-tutor", group: "0", value: "t2" });
+assert.match(node("#booking-groups").innerHTML, /data-action="booking-tutor"[^>]+data-value="t2"[^>]+aria-pressed="true"/, "a second tutor can join a compatible class");
+await click({ action: "booking-student", group: "0", value: "s6" });
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+const unpaidBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.date === "2026-11-20");
+assert.equal(unpaidBooking.tutorIds.length, 2, "a new booking saves two compatible tutors");
+await click({ action: "edit-booking", id: unpaidBooking.id });
+await click({ action: "lesson-status", id: "s6", value: "present" });
+await click({ action: "lesson-detail-save" });
+const unpaidStudent = JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s6");
+assert.equal(unpaidStudent.unpaidLessons, 1, "attending without prepaid credit records one payable lesson");
+assert.equal(unpaidStudent.remaining, 0, "unpaid attendance never creates a negative remaining balance");
+await click({ action: "student-history", id: "s6" });
+assert.match(node("#student-history-content").innerHTML, /需繳費：1 堂/, "history surfaces the unpaid lesson count");
 console.log("Booking flow tests passed: course matching, pool filtering, cross-pool students, multi-date save and confirmed cancellation.");

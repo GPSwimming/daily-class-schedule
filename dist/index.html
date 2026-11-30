@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#fbfaf6" />
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=student-save-prompt-1" />
+    <link rel="stylesheet" href="./styles.css?v=month-swipe-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -222,6 +222,19 @@
       </form>
     </dialog>
 
+    <dialog id="lesson-detail-dialog" class="modal lesson-detail-dialog" aria-labelledby="lesson-detail-title">
+      <div class="modal-header"><h2 id="lesson-detail-title">課堂詳情</h2><div class="lesson-detail-header-actions"><button class="icon-button" type="button" data-action="lesson-detail-edit" aria-label="編輯課堂">✎</button><button class="icon-button" type="button" data-close="lesson-detail-dialog" aria-label="關閉">×</button></div></div>
+      <div id="lesson-detail-content"></div>
+      <p id="lesson-detail-error" class="form-error" role="alert"></p>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="lesson-detail-dialog">取消</button><button class="button button-primary" type="button" data-action="lesson-detail-save">儲存</button></div>
+    </dialog>
+
+    <dialog id="student-history-dialog" class="modal lesson-detail-dialog" aria-labelledby="student-history-title">
+      <div class="modal-header"><h2 id="student-history-title">歷史課堂資訊</h2><button class="icon-button" type="button" data-close="student-history-dialog" aria-label="關閉">×</button></div>
+      <div id="student-history-content"></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-history-dialog">關閉</button></div>
+    </dialog>
+
     <dialog id="lesson-time-dialog" class="modal lesson-time-dialog">
       <div class="modal-header"><h2 id="lesson-time-title">開始</h2><button class="icon-button" type="button" data-action="cancel-lesson-time" aria-label="關閉">×</button></div>
       <div class="lesson-time-wheel"><div class="lesson-time-column" data-unit="hour" aria-label="小時"><span>小時</span><div id="lesson-time-hours" class="lesson-time-values"></div></div><b aria-hidden="true">:</b><div class="lesson-time-column" data-unit="minute" aria-label="分鐘"><span>分鐘</span><div id="lesson-time-minutes" class="lesson-time-values"></div></div></div>
@@ -355,6 +368,6 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=auth-relogin-1" defer></script>
     <script src="./login-ui.js?v=mobile-viewport-1" defer></script>
-    <script src="./app.js?v=student-save-prompt-1" defer></script>
+    <script src="./app.js?v=month-swipe-1" defer></script>
   </body>
 </html>
