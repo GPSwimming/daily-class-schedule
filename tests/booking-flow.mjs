@@ -32,7 +32,7 @@ let coarsePointer = false;
 const classList = () => ({ add() {}, remove() {}, toggle() {}, contains() { return false; } });
 const node = (selector) => {
   if (!nodes.has(selector)) nodes.set(selector, { value: "", innerHTML: "", textContent: "", hidden: false, classList: classList(),
-    addEventListener(name, handler) { this[`on${name}`] = handler; }, setAttribute() {}, querySelector() { return null; }, reportValidity() { return true; }, showModal() { this.open = true; }, close() { this.open = false; } });
+    addEventListener(name, handler) { this[`on${name}`] = handler; }, setAttribute() {}, querySelector() { return null; }, querySelectorAll() { return []; }, reportValidity() { return true; }, showModal() { this.open = true; }, close() { this.open = false; } });
   return nodes.get(selector);
 };
 const document = { documentElement: { dataset: {} }, body: { classList: classList(), dataset: {} }, querySelector: node,
@@ -46,7 +46,7 @@ const context = { document, FormData: class {
   getAll(name) { return formValues.filter(([key]) => key === name).map(([, value]) => value); }
 }, localStorage: { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) },
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, window: { scrollTo() {}, confirm(message) { confirmationMessage = message; return confirmCancellation; }, AdminAuth: { signIn: async () => {}, signOut: async () => {}, check: async () => true, getCatalog: async () => catalog, setOnExpired() {} } }, crypto: { randomUUID },
-  setTimeout: (callback, delay) => { if (delay === 120) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, console };
+  setTimeout: (callback, delay) => { if (delay === 120) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, console };
 context.window.matchMedia = () => ({ matches: coarsePointer });
 for (let index = 0; index < files.length; index += 1) vm.runInNewContext(files[index], context, { filename: ["location-import.js", "course-import.js", "app.js"][index] });
 node("#admin-login-form").elements = { email: { value: "admin@example.com" }, password: { value: "test-only" } };
@@ -65,6 +65,39 @@ assert.equal(node("#quick-lesson-dialog").open, true, "clicking anywhere in a bl
 assert.equal(node("#quick-lesson-date").value, "02-Nov-2026", "clicked column supplies the date");
 assert.equal(node("#quick-lesson-start").value, "09:00", "clicked row supplies the start time");
 assert.equal(node("#quick-lesson-end").value, "10:00", "clicked row defaults to a one-hour lesson");
+for (const target of ["quick-lesson-start", "quick-lesson-end", "booking-start-2026-11-02", "form-time-time"]) {
+  const input = node("#" + target);
+  input.value = "09:00";
+  input.min = "07:00";
+  input.max = "22:00";
+  input.dataset = { timeEnd: String(target.endsWith("end")) };
+  input.closest = (selector) => selector === ".booking-date-row" && target.startsWith("booking-") ? { dataset: { date: "2026-11-02" } } : null;
+  input.dispatchEvent = () => {};
+  await click({ action: "pick-lesson-time", target });
+  assert.equal(node("#lesson-time-dialog").open, true, "every entry opens the shared wheel");
+  assert.match(node("#lesson-time-minutes").innerHTML, /data-value="59"/, "minute wheel includes the full range for free scrolling");
+  const hourHtml = node("#lesson-time-hours").innerHTML;
+  const minuteHtml = node("#lesson-time-minutes").innerHTML;
+  node("#lesson-time-hours").scrollTop = 8 * 42;
+  node("#lesson-time-hours").onscroll();
+  node("#lesson-time-minutes").scrollTop = 37 * 42;
+  node("#lesson-time-minutes").onscroll();
+  assert.equal(node("#lesson-time-hours").innerHTML, hourHtml, "hour scroll does not rebuild the active column or interrupt momentum");
+  assert.equal(node("#lesson-time-minutes").innerHTML, minuteHtml, "minute scroll does not rebuild the active column");
+  await click({ action: "confirm-lesson-time" });
+  assert.equal(input.value, "15:37", "multi-row flick position is saved consistently at every entry");
+}
+assert.equal(node("#lesson-time-dialog").onwheel, undefined, "native wheel scrolling is not intercepted");
+assert.equal(node("#lesson-time-dialog").ontouchend, undefined, "finger release no longer forces a single step");
+node("#quick-lesson-end").value = "21:59";
+await click({ action: "pick-lesson-time", target: "quick-lesson-end" });
+node("#lesson-time-hours").scrollTop = 15 * 42;
+node("#lesson-time-hours").onscroll();
+assert.doesNotMatch(node("#lesson-time-minutes").innerHTML, /data-value="1"/, "closing hour limits minutes to 00");
+await click({ action: "confirm-lesson-time" });
+assert.equal(node("#quick-lesson-end").value, "22:00", "end wheel still respects closing hours");
+node("#quick-lesson-start").value = "09:00";
+node("#quick-lesson-end").value = "10:00";
 await click({ close: "quick-lesson-dialog" });
 for (let index = 0; index < 3; index += 1) await click({ action: "schedule-zoom", delta: "10" });
 await handlers.get("click")({ clientY: 205, target: { closest: (selector) => selector === ".timeline-day-column" ? blankMondayCell : null } });
@@ -100,6 +133,11 @@ scheduledTimers.shift()();
 assert.equal(node("#quick-lesson-dialog").open, true, "confirming the mobile calendar opens quick add after dismissal");
 assert.equal(node("#quick-lesson-date").value, "19-Nov-2026", "the confirmed mobile date reaches quick add");
 coarsePointer = false;
+for (const [typed, expected] of [["2", "02:00"], ["12", "12:00"], ["16", "16:00"], ["1230", "12:30"], ["2:5", "02:05"]]) {
+  const input = { value: typed, dataset: {}, matches: () => true, dispatchEvent() {}, name: "" };
+  handlers.get("focusout")({ target: input });
+  assert.equal(input.value, expected, `typed time ${typed} gains a valid colon`);
+}
 
 node("#quick-lesson-date").value = "31/12/2026";
 handlers.get("submit")({ target: { id: "quick-lesson-form" }, preventDefault() {} });
