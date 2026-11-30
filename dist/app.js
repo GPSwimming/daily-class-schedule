@@ -2720,9 +2720,10 @@
     const student = findById(state.students, studentId);
     const saved = booking.attendance?.[studentId];
     const history = student?.history?.find((entry) => entry.bookingId === booking.id && (entry.type === "completed" || entry.type === "rescheduled"));
-    return { status: saved?.status || (history?.attendanceStatus === "absent" ? "absent" : history?.attendanceStatus === "present" || history?.type === "completed" ? "present" : history?.absenceDecision === "makeup" ? "leave" : "pending"),
-      deduct: saved?.deduct ?? (history?.type === "completed"), leave: saved?.leave ?? (history?.absenceDecision === "makeup"),
-      note: saved?.note ?? history?.absenceReason ?? "", charged: Boolean(saved?.charged || history?.type === "completed") };
+    const tutorMark = state.tutorAttendance.find((item) => item.lesson_id === booking.id && item.student_id === studentId);
+    return { status: saved?.status || (history?.attendanceStatus === "absent" ? "absent" : history?.attendanceStatus === "present" || history?.type === "completed" ? "present" : history?.absenceDecision === "makeup" ? "leave" : tutorMark?.status === "present" ? "present" : tutorMark?.status === "absent" ? "absent" : "pending"),
+      deduct: saved?.deduct ?? (history?.type === "completed" || tutorMark?.status === "present"), leave: saved?.leave ?? (history?.absenceDecision === "makeup"),
+      note: saved?.note ?? history?.absenceReason ?? tutorMark?.absence_reason ?? "", charged: Boolean(saved?.charged || history?.type === "completed") };
   }
 
   function lessonBalance(student) {
@@ -2762,6 +2763,15 @@
     renderLessonDetail();
     document.querySelector("#lesson-detail-dialog").showModal();
     document.body.classList.add("modal-open");
+    refreshTutorAttendance().then(() => {
+      if (state.lessonDetail?.bookingId !== booking.id || !document.querySelector("#lesson-detail-dialog").open) return;
+      for (const id of booking.studentIds) {
+        if (state.lessonDetail.attendance[id]?.status !== "pending") continue;
+        const updated = lessonRecord(booking, id);
+        if (updated.status !== "pending") state.lessonDetail.attendance[id] = updated;
+      }
+      renderLessonDetail();
+    });
   }
 
   function renderLessonDetail() {
