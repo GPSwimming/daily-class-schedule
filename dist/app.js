@@ -2765,12 +2765,13 @@
     document.body.classList.add("modal-open");
     refreshTutorAttendance().then(() => {
       if (state.lessonDetail?.bookingId !== booking.id || !document.querySelector("#lesson-detail-dialog").open) return;
+      let updatedAny = false;
       for (const id of booking.studentIds) {
         if (state.lessonDetail.attendance[id]?.status !== "pending") continue;
         const updated = lessonRecord(booking, id);
-        if (updated.status !== "pending") state.lessonDetail.attendance[id] = updated;
+        if (updated.status !== "pending") { state.lessonDetail.attendance[id] = updated; updatedAny = true; }
       }
-      renderLessonDetail();
+      if (updatedAny) renderLessonDetail();
     });
   }
 
