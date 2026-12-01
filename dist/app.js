@@ -2721,9 +2721,12 @@
     const saved = booking.attendance?.[studentId];
     const history = student?.history?.find((entry) => entry.bookingId === booking.id && (entry.type === "completed" || entry.type === "rescheduled"));
     const tutorMark = state.tutorAttendance.find((item) => item.lesson_id === booking.id && item.student_id === studentId);
-    return { status: saved?.status || (history?.attendanceStatus === "absent" ? "absent" : history?.attendanceStatus === "present" || history?.type === "completed" ? "present" : history?.absenceDecision === "makeup" ? "leave" : tutorMark?.status === "present" ? "present" : tutorMark?.status === "absent" ? "absent" : "pending"),
-      deduct: saved?.deduct ?? (history?.type === "completed" || tutorMark?.status === "present"), leave: saved?.leave ?? (history?.absenceDecision === "makeup"),
-      note: saved?.note ?? history?.absenceReason ?? tutorMark?.absence_reason ?? "", charged: Boolean(saved?.charged || history?.type === "completed") };
+    const status = saved?.status || (history?.attendanceStatus === "absent" ? "absent" : history?.attendanceStatus === "present" || history?.type === "completed" ? "present" : history?.absenceDecision === "makeup" ? "leave" : tutorMark?.status === "present" ? "present" : tutorMark?.status === "absent" ? "absent" : "pending");
+    return { status: status === "leave" ? "absent" : status,
+      deduct: saved?.deduct ?? (history?.type === "completed" || tutorMark?.status === "present"),
+      leave: saved?.leave ?? history?.parentLeave ?? (status === "leave" || history?.absenceDecision === "makeup"),
+      note: saved?.note ?? history?.absenceReason ?? tutorMark?.absence_reason ?? "",
+      makeupBookingId: saved?.makeupBookingId || "", charged: Boolean(saved?.charged || history?.type === "completed") };
   }
 
   function lessonBalance(student) {
@@ -2739,8 +2742,11 @@
     const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id));
     const bookingIds = new Set(bookings.map((booking) => booking.id));
     const completedHistory = student.history.filter((entry) => (entry.type === "completed" || entry.type === "rescheduled") && !bookingIds.has(entry.bookingId));
-    const rows = bookings.map((booking) => ({ date: booking.date, time: booking.start + " – " + booking.end, course: booking.courseName,
-      status: lessonRecord(booking, student.id).status, bookingId: booking.id }))
+    const rows = bookings.map((booking) => {
+      const record = lessonRecord(booking, student.id);
+      return { date: booking.date, time: booking.start + " – " + booking.end, course: booking.courseName,
+        status: record.status === "absent" && !record.deduct ? "leave" : record.status, bookingId: booking.id };
+    })
       .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? "present" : "leave", bookingId: "" })))
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     document.querySelector("#student-history-title").textContent = "歷史課堂資訊";
@@ -2759,7 +2765,8 @@
   function openLessonDetail(booking) {
     if (!booking) return;
     state.lessonDetail = { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
-      attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(), makeupStudentId: "" };
+      attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(), makeupStudentId: "",
+      makeupMonth: parseDate(booking.date), makeupDate: "", makeupStart: booking.start, makeupEnd: booking.end, cancelMakeupBookingId: "" };
     renderLessonDetail();
     document.querySelector("#lesson-detail-dialog").showModal();
     document.body.classList.add("modal-open");
@@ -2773,6 +2780,18 @@
       }
       if (updatedAny) renderLessonDetail();
     });
+  }
+
+  function lessonMakeupHtml(booking, draft) {
+    const first = new Date(draft.makeupMonth.getFullYear(), draft.makeupMonth.getMonth(), 1);
+    const start = addDays(first, -first.getDay());
+    const days = Array.from({ length: 42 }, (_, index) => {
+      const date = addDays(start, index), ymd = formatYmd(date);
+      const classes = [date.getMonth() !== first.getMonth() ? "is-outside" : "", ymd === draft.makeupDate ? "is-selected" : ""].filter(Boolean).join(" ");
+      return '<button type="button" class="' + classes + '" data-action="lesson-makeup-date" data-date="' + ymd + '" aria-label="' + ymd + '" aria-pressed="' + (ymd === draft.makeupDate) + '"' + (ymd <= booking.date ? ' disabled' : '') + '>' + date.getDate() + '</button>';
+    }).join("");
+    return '<div class="lesson-makeup-panel"><div class="lesson-makeup-calendar" aria-label="選擇補堂日期"><div class="booking-month-head"><button type="button" data-action="lesson-makeup-month" data-delta="-1" aria-label="上個月">‹</button><strong>' + first.getFullYear() + '年' + (first.getMonth() + 1) + '月</strong><button type="button" data-action="lesson-makeup-month" data-delta="1" aria-label="下個月">›</button></div><div class="booking-weekdays" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="lesson-makeup-days">' + days + '</div></div>' +
+      '<div class="lesson-makeup-fields"><label>補堂日期 <output id="lesson-makeup-date">' + escapeHtml(draft.makeupDate || '請在月曆選擇日期') + '</output></label><label>開始 <input type="time" id="lesson-makeup-start" value="' + escapeHtml(draft.makeupStart) + '"></label><label>結束 <input type="time" id="lesson-makeup-end" value="' + escapeHtml(draft.makeupEnd) + '"></label></div></div>';
   }
 
   function renderLessonDetail() {
@@ -2802,12 +2821,11 @@
         const statusText = record.status === "present" ? "已出席" : record.status === "absent" ? "缺席" : record.status === "leave" ? "請假" : "待上課";
         return '<div class="lesson-attendance-card" data-student="' + escapeHtml(student.id) + '"><div class="lesson-attendance-head"><strong>' + escapeHtml(student.name) + '</strong><span class="lesson-status-' + record.status + '">' + statusText + '</span></div>' +
           '<div class="lesson-attendance-actions"><button type="button" class="lesson-attend-present' + (record.status === "present" ? ' is-active' : '') + '" data-action="lesson-status" data-id="' + escapeHtml(student.id) + '" data-value="present">✓ ' + (record.status === "present" ? '已出席' : '出席') + '</button><button type="button" class="lesson-attend-absent' + (record.status === "absent" ? ' is-active' : '') + '" data-action="lesson-status" data-id="' + escapeHtml(student.id) + '" data-value="absent">× ' + (record.status === "absent" ? '已記缺席' : '缺席') + '</button></div>' +
-          '<button type="button" class="lesson-attend-leave' + (record.status === "leave" ? ' is-active' : '') + '" data-action="lesson-status" data-id="' + escapeHtml(student.id) + '" data-value="leave">▣ ' + (record.status === "leave" ? '已記請假' : '請假') + '</button>' +
-          '<button type="button" class="lesson-attend-makeup" data-action="lesson-makeup" data-id="' + escapeHtml(student.id) + '">⟳ 改期／補堂</button>' +
-          '<input class="lesson-absence-note" data-lesson-note="' + escapeHtml(student.id) + '" type="text" maxlength="500" value="' + escapeHtml(record.note) + '" placeholder="缺席備註（選填，如原因）" aria-label="' + escapeHtml(student.name) + '缺席備註">' +
+          (record.status === "absent" ? '<div class="lesson-absence-options"><input class="lesson-absence-note" data-lesson-note="' + escapeHtml(student.id) + '" type="text" maxlength="500" value="' + escapeHtml(record.note) + '" placeholder="缺席備註（選填，如原因）" aria-label="' + escapeHtml(student.name) + '缺席備註">' +
           '<label class="lesson-switch-row">扣除課堂 <input type="checkbox" data-lesson-deduct="' + escapeHtml(student.id) + '"' + (record.deduct ? ' checked' : '') + '><span class="lesson-switch"></span></label>' +
           '<label class="lesson-switch-row">標記為請假（家長會顯示請假，而非缺席） <input type="checkbox" data-lesson-leave="' + escapeHtml(student.id) + '"' + (record.leave ? ' checked' : '') + '><span class="lesson-switch"></span></label>' +
-          (draft.makeupStudentId === student.id ? '<div class="lesson-makeup-fields"><label>補堂日期 <input type="date" id="lesson-makeup-date" min="' + escapeHtml(booking.date) + '"></label><label>開始 <input type="time" id="lesson-makeup-start" value="' + escapeHtml(booking.start) + '"></label><label>結束 <input type="time" id="lesson-makeup-end" value="' + escapeHtml(booking.end) + '"></label></div>' : '') + '</div>';
+          '<button type="button" class="lesson-attend-makeup' + (draft.makeupStudentId === student.id ? ' is-active' : '') + '" data-action="lesson-makeup" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + (draft.makeupStudentId === student.id) + '">⟳ 改期／補堂</button>' +
+          (draft.makeupStudentId === student.id ? lessonMakeupHtml(booking, draft) : '') + '</div>' : '') + '</div>';
       }).join('') + '</section>';
   }
 
@@ -2832,11 +2850,20 @@
     error.textContent = "";
     const priorStudents = JSON.parse(JSON.stringify(state.students));
     const priorBookings = JSON.parse(JSON.stringify(state.suite.lessonBookings));
-    const makeupDate = document.querySelector("#lesson-makeup-date")?.value || "";
-    const makeupStart = document.querySelector("#lesson-makeup-start")?.value || booking.start;
-    const makeupEnd = document.querySelector("#lesson-makeup-end")?.value || booking.end;
+    const makeupDate = draft.makeupDate;
+    const makeupStart = draft.makeupStart;
+    const makeupEnd = draft.makeupEnd;
     if (draft.makeupStudentId && (!validDate(makeupDate) || makeupDate <= booking.date || slotError(makeupDate, makeupStart, makeupEnd))) {
       error.textContent = "請選擇原課堂之後的有效補堂日期及時間。"; return;
+    }
+    if (draft.makeupStudentId && state.suite.lessonBookings.some((item) => item.id !== booking.id && item.id !== draft.attendance[draft.makeupStudentId]?.makeupBookingId &&
+      item.date === makeupDate && item.studentIds.includes(draft.makeupStudentId) && timeMinutes(makeupStart) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(makeupEnd))) {
+      error.textContent = "補堂時間與學生已有課堂重疊。"; return;
+    }
+    const cancellingMakeup = findById(state.suite.lessonBookings, draft.cancelMakeupBookingId);
+    if (cancellingMakeup && (Object.values(cancellingMakeup.attendance || {}).some((record) => record.status && record.status !== "pending") ||
+      state.students.some((student) => student.history?.some((entry) => entry.bookingId === cancellingMakeup.id)))) {
+      error.textContent = "補堂已點名，不能取消已完成的課堂。"; return;
     }
     try {
       booking.lessonType = draft.lessonType;
@@ -2850,7 +2877,7 @@
         const previous = booking.attendance[studentId] || lessonRecord(booking, studentId);
         const oldEntry = student.history.find((entry) => entry.bookingId === booking.id && (entry.type === "completed" || entry.type === "rescheduled"));
         const wasCharged = Boolean(previous.charged || oldEntry?.type === "completed");
-        const willCharge = record.status === "present" || (record.status === "absent" && record.deduct && !record.leave);
+        const willCharge = record.status === "present" || (record.status === "absent" && record.deduct);
         if (wasCharged && !willCharge) {
           if (student.unpaidLessons > 0) student.unpaidLessons -= 1;
           else student.remaining += 1;
@@ -2859,23 +2886,35 @@
           else student.unpaidLessons = (student.unpaidLessons || 0) + 1;
         }
         student.history = student.history.filter((entry) => !(entry.bookingId === booking.id && (entry.type === "completed" || entry.type === "rescheduled")));
+        const hasMakeup = Boolean((record.makeupBookingId && record.makeupBookingId !== draft.cancelMakeupBookingId) || draft.makeupStudentId === studentId);
         if (record.status !== "pending") student.history.unshift({ id: makeId(), bookingId: booking.id, type: willCharge ? "completed" : "rescheduled",
-          attendanceStatus: record.status === "present" ? "present" : "absent", absenceDecision: record.leave ? "makeup" : record.deduct ? "no_makeup" : "",
-          absenceReason: record.note || "", lessonDate: booking.date, lessonTime: booking.start, tutorId: booking.tutorIds[0] || "",
+          attendanceStatus: record.status === "present" ? "present" : "absent", absenceDecision: record.status === "absent" ? willCharge ? "no_makeup" : hasMakeup ? "makeup" : "pending_makeup" : "",
+          parentLeave: record.leave, absenceReason: record.note || "", lessonDate: booking.date, lessonTime: booking.start, tutorId: booking.tutorIds[0] || "",
           tutorIds: booking.tutorIds, courseId: booking.courseId || "", durationMinutes: timeMinutes(booking.end) - timeMinutes(booking.start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
         booking.attendance[studentId] = { ...record, charged: willCharge };
         syncBookingStudent(studentId);
       }
+      if (draft.cancelMakeupBookingId) {
+        state.suite.lessonBookings = state.suite.lessonBookings.filter((item) => item.id !== draft.cancelMakeupBookingId);
+        for (const studentId of booking.studentIds) {
+          const record = booking.attendance[studentId];
+          if (record?.makeupBookingId === draft.cancelMakeupBookingId) record.makeupBookingId = "";
+          syncBookingStudent(studentId);
+        }
+      }
       if (draft.makeupStudentId) {
         const record = booking.attendance[draft.makeupStudentId];
-        if (!record.makeupBookingId) {
+        if (record.makeupBookingId) {
+          const existingMakeup = findById(state.suite.lessonBookings, record.makeupBookingId);
+          if (existingMakeup) {
+            Object.assign(existingMakeup, { date: makeupDate, start: makeupStart, end: makeupEnd });
+            syncBookingStudent(draft.makeupStudentId);
+          }
+        } else {
           const makeup = { ...booking, id: makeId(), date: makeupDate, start: makeupStart, end: makeupEnd, studentIds: [draft.makeupStudentId],
             lessonType: "makeup", attendance: {}, createdAt: new Date().toISOString() };
-          const overlap = state.suite.lessonBookings.some((item) => item.id !== booking.id && item.date === makeupDate &&
-            item.studentIds.includes(draft.makeupStudentId) && timeMinutes(makeupStart) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(makeupEnd));
-          if (overlap) throw new Error("補堂時間與學生已有課堂重疊。");
           record.makeupBookingId = makeup.id;
           state.suite.lessonBookings.push(makeup);
           syncBookingStudent(draft.makeupStudentId);
@@ -3868,7 +3907,8 @@
     if (action === "booking-course") {
       const group = state.bookingDraft.groups[Number(button.dataset.group)];
       if (!group) return;
-      const course = displayCourses().find((item) => item.id === button.dataset.value);
+      const selectedAgain = button.dataset.value === (group.courseId || (group.courseName ? "legacy-course" : ""));
+      const course = selectedAgain ? null : displayCourses().find((item) => item.id === button.dataset.value);
       group.courseId = course?.id || ""; group.courseName = course?.name || "";
       group.ageGroup = course?.ageGroup || ""; group.classSize = course?.classSize || "";
       group.studentIds.clear();
@@ -3952,16 +3992,47 @@
     if (action === "lesson-status") {
       const record = state.lessonDetail?.attendance[id];
       if (!record) return;
-      record.status = record.status === button.dataset.value ? "pending" : button.dataset.value;
-      record.leave = record.status === "leave";
-      record.deduct = record.status === "present" || record.status === "absent";
-      if (record.status === "leave") state.lessonDetail.makeupStudentId = id;
-      else if (state.lessonDetail.makeupStudentId === id) state.lessonDetail.makeupStudentId = "";
+      const nextStatus = record.status === button.dataset.value ? "pending" : button.dataset.value;
+      if (nextStatus !== "absent" && record.makeupBookingId) {
+        if (!window.confirm("改變點名狀態會取消已安排的補堂預約。確定繼續？")) return;
+        state.lessonDetail.cancelMakeupBookingId = record.makeupBookingId;
+      }
+      record.status = nextStatus;
+      record.deduct = nextStatus === "present";
+      if (nextStatus !== "absent") record.leave = false;
+      if (nextStatus !== "absent" && state.lessonDetail.makeupStudentId === id) state.lessonDetail.makeupStudentId = "";
       return renderLessonDetail();
     }
     if (action === "lesson-makeup") {
-      if (!state.lessonDetail?.attendance[id]) return;
-      state.lessonDetail.makeupStudentId = state.lessonDetail.makeupStudentId === id ? "" : id;
+      const draft = state.lessonDetail;
+      const record = draft?.attendance[id];
+      if (!record || record.status !== "absent") return;
+      if (draft.makeupStudentId === id) {
+        if (record.makeupBookingId) {
+          if (!window.confirm("確定取消已安排的補堂預約？儲存後該補堂日期及時間會移除。")) return;
+          draft.cancelMakeupBookingId = record.makeupBookingId;
+        }
+        draft.makeupStudentId = "";
+      } else {
+        draft.makeupStudentId = id;
+        record.deduct = false;
+        if (draft.cancelMakeupBookingId === record.makeupBookingId) draft.cancelMakeupBookingId = "";
+        const existing = findById(state.suite.lessonBookings, record.makeupBookingId);
+        draft.makeupDate = existing?.date || draft.makeupDate || "";
+        draft.makeupStart = existing?.start || draft.makeupStart;
+        draft.makeupEnd = existing?.end || draft.makeupEnd;
+        draft.makeupMonth = parseDate(draft.makeupDate || formatYmd(addDays(parseDate(findById(state.suite.lessonBookings, draft.bookingId).date), 1)));
+      }
+      return renderLessonDetail();
+    }
+    if (action === "lesson-makeup-month" && state.lessonDetail?.makeupStudentId) {
+      state.lessonDetail.makeupMonth.setMonth(state.lessonDetail.makeupMonth.getMonth() + Number(button.dataset.delta));
+      return renderLessonDetail();
+    }
+    if (action === "lesson-makeup-date" && state.lessonDetail?.makeupStudentId) {
+      const booking = findById(state.suite.lessonBookings, state.lessonDetail.bookingId);
+      if (!booking || !validDate(button.dataset.date) || button.dataset.date <= booking.date) return;
+      state.lessonDetail.makeupDate = button.dataset.date;
       return renderLessonDetail();
     }
     if (action === "cancel-editing-booking") return cancelBooking(findById(state.suite.lessonBookings, state.bookingDraft?.editingId));
@@ -4341,17 +4412,27 @@
     if (state.lessonDetail && document.querySelector("#lesson-detail-dialog")?.open) {
       if (event.target.id === "lesson-detail-room") { state.lessonDetail.roomId = event.target.value; return; }
       if (event.target.id === "lesson-detail-type") { state.lessonDetail.lessonType = event.target.value; return; }
+      if (event.target.id === "lesson-makeup-start") { state.lessonDetail.makeupStart = event.target.value; return; }
+      if (event.target.id === "lesson-makeup-end") { state.lessonDetail.makeupEnd = event.target.value; return; }
       const noteId = event.target.dataset.lessonNote;
       if (noteId && state.lessonDetail.attendance[noteId]) { state.lessonDetail.attendance[noteId].note = event.target.value; return; }
       const deductId = event.target.dataset.lessonDeduct;
-      if (deductId && state.lessonDetail.attendance[deductId]) { state.lessonDetail.attendance[deductId].deduct = event.target.checked; return; }
+      if (deductId && state.lessonDetail.attendance[deductId]) {
+        const record = state.lessonDetail.attendance[deductId];
+        if (event.target.checked && record.makeupBookingId) {
+          if (!window.confirm("扣除課堂會取消已安排的補堂預約。確定繼續？")) { event.target.checked = false; return; }
+          state.lessonDetail.cancelMakeupBookingId = record.makeupBookingId;
+        }
+        record.deduct = event.target.checked;
+        if (record.deduct && state.lessonDetail.makeupStudentId === deductId) state.lessonDetail.makeupStudentId = "";
+        if (record.deduct) renderLessonDetail();
+        return;
+      }
       const leaveId = event.target.dataset.lessonLeave;
       if (leaveId && state.lessonDetail.attendance[leaveId]) {
         const record = state.lessonDetail.attendance[leaveId];
         record.leave = event.target.checked;
-        if (record.leave) { record.status = "leave"; record.deduct = false; state.lessonDetail.makeupStudentId = leaveId; }
-        else if (record.status === "leave") { record.status = "absent"; state.lessonDetail.makeupStudentId = ""; }
-        renderLessonDetail(); return;
+        return;
       }
     }
     if (event.target.id === "quick-lesson-start") updateQuickEndFromStart(event.target.value);
