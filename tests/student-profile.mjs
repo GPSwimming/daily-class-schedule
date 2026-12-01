@@ -255,8 +255,10 @@ assert.ok(profileHtml.includes('出生日期</th><td>' + childPreview.birthYear 
 assert.match(profileHtml, /居住地點<\/th><td>堅尼地城<\/td><\/tr><tr><th scope="row">初選泳池/, "initial pool follows the home location");
 assert.doesNotMatch(profileHtml, /出生月份|出生年份|性別|初選泳池地區|課堂與地區/, "redundant rows and empty location section are removed");
 const overviewHtml = studentMobileCardHtml(profileStudent);
-assert.match(overviewHtml, /data-action="student-history"[^>]*>歷史課堂資訊<\/button><button[^>]*button-primary[^>]*>安排付款/, "history opens the student lesson timeline while payment remains a placeholder");
-assert.doesNotMatch(overviewHtml.match(/<button[^>]*button-primary[^>]*>安排付款<\/button>/)[0], /data-action|href=/, "payment placeholder has no link or action");
+assert.match(overviewHtml, /data-action="student-history"[^>]*>歷史課堂資訊<\/button><button[^>]*data-action="student-invoice" data-id="profile-preview"[^>]*>安排付款/, "history and payment actions appear together on the student card");
+assert.match(overviewHtml, /people-balance-summary">已買 \d+ 堂 · 已編排 \d+ 堂 · 已完成 \d+ 堂 · 剩餘 \d+ 堂<\/div>[\s\S]*student-overview-footer/, "four lesson counts appear above the card actions");
+const datedOverview = studentMobileCardHtml({ ...profileStudent, nextDate: "2026-07-13", nextTime: "20:00" });
+assert.match(datedOverview, /最新課堂: 2026-07-13 · 20:00<\/small><div class="people-balance-summary">/, "latest lesson label precedes the balance figures");
 openStudentProfile({ ...profileStudent, birthMonth: "", birthYear: "", birthDate: "2020-05-15", gender: "男" });
 assert.match(node("#student-profile-content").innerHTML, /小朋友 \(M\)[\s\S]*出生日期<\/th><td>2020 年 5 月/, "legacy date and male values use the same display");
 assert.doesNotMatch(profileHtml, /年齡組別|學生年齡|學生狀態|今日日期|學生加入年份|現時課堂地點|負責導師|下一堂|預繳堂數|剩餘堂數|課堂時間|課堂原價|折扣優惠|工作地點/, "profile omits crossed-out items");

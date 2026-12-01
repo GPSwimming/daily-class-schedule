@@ -1200,21 +1200,26 @@
   }
 
   function studentOverviewFooterHtml(student) {
-    return '<div class="student-overview-footer">' + studentStatusHtml(student) + '<div class="student-overview-buttons"><button type="button" class="button button-secondary" data-action="student-history" data-id="' + escapeHtml(student.id) + '">歷史課堂資訊</button><button type="button" class="button button-primary" aria-disabled="true">安排付款</button></div></div>';
+    return '<div class="student-overview-footer">' + studentStatusHtml(student) + '<div class="student-overview-buttons"><button type="button" class="button button-secondary" data-action="student-history" data-id="' + escapeHtml(student.id) + '">歷史課堂資訊</button><button type="button" class="button button-primary" data-action="student-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button></div></div>';
+  }
+
+  function studentBalanceSummaryHtml(student) {
+    const balance = lessonBalance(student);
+    return '<div class="people-balance-summary">已買 ' + balance.purchased + ' 堂 · 已編排 ' + balance.scheduled + ' 堂 · 已完成 ' + balance.completed + ' 堂 · 剩餘 ' + balance.remaining + ' 堂</div>';
   }
 
   function studentDetailHtml(student) {
     const course = latestEnrolledCourseForStudent(student);
     const nextDate = nextScheduledDate(student);
     const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
+    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(nextDate ? '最新課堂: ' + nextDate + ' · ' + (student.nextTime || student.time || '') : '未編排課堂') + '</small>' + studentBalanceSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
       '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(nextDate ? nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
 
   }
 
   function studentMobileCardHtml(student) {
     const nextDate = nextScheduledDate(student);
-    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
+    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? '最新課堂: ' + nextDate + ' · ' + (student.nextTime || student.time || '') : '未編排課堂') + '</small>' + (student.enrollmentStatus === "pending" ? '' : studentBalanceSummaryHtml(student)) + '</div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
 
   }
 
@@ -2742,9 +2747,9 @@
 
   function lessonBalance(student) {
     const scheduledIds = new Set(state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id)).map((booking) => booking.id));
-    const completed = student.history.filter((entry) => entry.type === "completed");
+    const completed = (student.history || []).filter((entry) => entry.type === "completed");
     completed.forEach((entry) => scheduledIds.add(entry.bookingId || entry.id));
-    return { purchased: student.prepaid, scheduled: scheduledIds.size, completed: completed.length, remaining: student.remaining };
+    return { purchased: Number(student.prepaid) || 0, scheduled: scheduledIds.size, completed: completed.length, remaining: Number(student.remaining) || 0 };
   }
 
   function openStudentHistory(student) {
@@ -2830,8 +2835,7 @@
       '<section class="lesson-student-balances"><h3>點名 / 堂數資料</h3>' + students.map((student) => {
         const balance = lessonBalance(student), expanded = draft.expanded.has(student.id);
         const record = draft.attendance[student.id];
-        return '<div class="lesson-balance-item" data-student="' + escapeHtml(student.id) + '"><div class="lesson-balance-head' + (needsPayment(student) ? ' has-payment' : '') + '"><div class="lesson-balance-identity"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button>' +
-          (needsPayment(student) ? '<span class="lesson-unpaid-tag">需繳款</span>' : '') + '</div><div class="lesson-balance-actions">' +
+        return '<div class="lesson-balance-item" data-student="' + escapeHtml(student.id) + '"><div class="lesson-balance-head"><div class="lesson-balance-identity"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '" title="' + escapeHtml(student.name) + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button></div><div class="lesson-balance-actions">' +
           (needsPayment(student) ? '<button class="lesson-pay-button" type="button" data-action="lesson-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button>' : '') +
           '<div class="lesson-attendance-segment" role="group" aria-label="' + escapeHtml(student.name) + '點名"><button type="button" class="lesson-attend-present' + (record.status === "present" ? ' is-active' : '') + '" data-action="lesson-status" data-id="' + escapeHtml(student.id) + '" data-value="present" aria-pressed="' + (record.status === "present") + '" aria-label="' + escapeHtml(student.name) + '出席">出席</button><button type="button" class="lesson-attend-absent' + (record.status === "absent" ? ' is-active' : '') + '" data-action="lesson-status" data-id="' + escapeHtml(student.id) + '" data-value="absent" aria-pressed="' + (record.status === "absent") + '" aria-label="' + escapeHtml(student.name) + '缺席">缺席</button></div></div></div>' +
           (expanded ? '<div class="lesson-balance-values">已買 ' + balance.purchased + ' 堂 · 已編排 ' + balance.scheduled + ' 堂 · 已完成 ' + balance.completed + ' 堂 · 剩餘 ' + balance.remaining + ' 堂' +
@@ -2844,18 +2848,68 @@
       }).join('') + '</section>';
   }
 
-  function showLessonInvoice(student, booking) {
+  function invoiceBookingForStudent(student) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id));
+    const latestDate = nextScheduledDate(student);
+    return bookings.find((booking) => booking.date === latestDate) || bookings.sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0] || null;
+  }
+
+  function invoiceFeeForCourse(student, booking, courseName, lessonDate) {
+    const enrollments = (student.enrollments || []).filter((item) =>
+      (booking?.courseId && item.courseId === booking.courseId) || sameCourseValue(item.courseName, courseName));
+    const matching = enrollments.filter((item) =>
+      (!booking?.classSize || !item.classSize || sameCourseValue(item.classSize, booking.classSize)) &&
+      (!booking?.ageGroup || !item.ageGroup || sameCourseValue(item.ageGroup, booking.ageGroup)));
+    const choices = (matching.length ? matching : enrollments).sort((a, b) => String(b.firstDate || "").localeCompare(String(a.firstDate || "")));
+    const enrollment = choices.find((item) => !validDate(item.firstDate) || item.firstDate <= lessonDate) || choices[0];
+    const value = enrollment?.netFee ?? enrollment?.originalFee;
+    const fee = value === undefined || value === null || value === "" ? NaN : Number(value);
+    return Number.isFinite(fee) && fee >= 0 ? fee : null;
+  }
+
+  function invoiceItemsForStudent(student, booking) {
     const overdue = Math.max(0, Number(student.unpaidLessons) || 0);
-    const lessons = overdue || 1;
-    const enrollment = (student.enrollments || []).find((item) => sameCourseValue(item.courseName, booking.courseName));
-    const fee = Number(enrollment?.netFee ?? enrollment?.originalFee ?? displayCourses().find((item) => sameCourseValue(item.name, booking.courseName))?.fee) || 0;
+    const completed = overdue ? (student.history || []).filter((entry) => entry.type === "completed")
+      .sort((a, b) => ((b.lessonDate || "") + (b.lessonTime || "") + (b.createdAt || "")).localeCompare((a.lessonDate || "") + (a.lessonTime || "") + (a.createdAt || "")))
+      .slice(0, overdue) : [];
+    const lessons = overdue ? completed.map((entry) => {
+      const source = findById(state.suite.lessonBookings, entry.bookingId);
+      const courseName = source?.courseName || entry.courseName || findById(state.suite.courses, entry.courseId)?.name || "";
+      const date = entry.lessonDate || source?.date || "";
+      return { courseName, date, fee: courseName ? invoiceFeeForCourse(student, source, courseName, date) : null };
+    }) : [{ courseName: booking.courseName, date: booking.date || "", fee: invoiceFeeForCourse(student, booking, booking.courseName, booking.date || "") }];
+    while (lessons.length < overdue) lessons.push({ courseName: "", date: "", fee: null });
+    const grouped = new Map();
+    lessons.forEach((item) => {
+      const key = item.courseName + "|" + item.fee;
+      if (!grouped.has(key)) grouped.set(key, { courseName: item.courseName || "未能辨識課程", fee: item.fee, count: 0, dates: new Set() });
+      const group = grouped.get(key);
+      group.count += 1;
+      if (item.date) group.dates.add(item.date);
+    });
+    return [...grouped.values()];
+  }
+
+  function showLessonInvoice(student, booking) {
+    if (!booking?.courseName) {
+      document.querySelector("#invoice-missing-class-dialog").showModal();
+      document.body.classList.add("modal-open");
+      return;
+    }
+    const overdue = Math.max(0, Number(student.unpaidLessons) || 0);
+    const items = invoiceItemsForStudent(student, booking);
+    const complete = items.every((item) => item.fee !== null && item.courseName !== "未能辨識課程");
+    const total = items.reduce((sum, item) => sum + item.count * (item.fee || 0), 0);
     elements.receiptContent.innerHTML = '<h3>' + escapeHtml(state.suite.settings.brandName) + '</h3><p>' + (overdue ? '課堂收費單（未付款）' : '課堂續費參考（未付款）') + '</p>' +
       receiptLine("學生", student.name + (student.studentNumber ? " (" + student.studentNumber + ")" : "")) +
-      receiptLine("課程", booking.courseName || "課堂") + receiptLine(overdue ? "待繳課堂" : "建議續購課堂", lessons + " 堂") +
-      receiptLine("每堂費用", formatMoney(fee, 2)) + '<div class="receipt-line total"><span>' + (overdue ? '待繳合計' : '續費參考合計') + '</span><strong>' + formatMoney(lessons * fee, 2) + '</strong></div>' +
-      '<p class="helper-text">此單據只供核對。收款後請到「付款」記錄，系統先會更新已付款堂數。</p>';
-    document.querySelector("#lesson-detail-dialog").close();
+      '<div class="invoice-items">' + items.map((item) => '<div class="invoice-item"><div><strong>' + escapeHtml(item.courseName) + '</strong><small>' + (item.dates.size ? '課堂日期：' + escapeHtml([...item.dates].sort().join('、')) : '課堂日期待核對') + '</small><small>' + (overdue ? '欠 ' : '建議續購 ') + item.count + ' 堂 × ' + (item.fee === null ? '單價待確認' : formatMoney(item.fee, 2)) + '</small></div><strong>' + (item.fee === null ? '待確認' : formatMoney(item.count * item.fee, 2)) + '</strong></div>').join('') + '</div>' +
+      '<div class="receipt-line total"><span>' + (overdue ? '待繳合計' : '續費參考合計') + '</span><strong>' + (complete ? formatMoney(total, 2) : '待確認') + '</strong></div>' +
+      (complete ? '' : '<p class="invoice-warning">部分欠堂未能對應課程或費用，請核對學生課堂資料後再收款。</p>') +
+      '<p class="helper-text">' + (overdue ? '欠堂按最近已完成課堂分配，請核對課程及日期。' : '') + '此單據只供核對。收款後請到「付款」記錄，系統先會更新已付款堂數。</p>';
+    const lessonDialog = document.querySelector("#lesson-detail-dialog");
+    if (lessonDialog.open) lessonDialog.close();
     elements.receiptDialog.showModal();
+    document.body.classList.add("modal-open");
   }
 
   function saveLessonDetail() {
@@ -3994,6 +4048,10 @@
       return booking && openLessonDetail(booking);
     }
     if (action === "student-history") return openStudentHistory(findById(state.students, id));
+    if (action === "student-invoice") {
+      const student = findById(state.students, id);
+      return student && showLessonInvoice(student, invoiceBookingForStudent(student));
+    }
     if (action === "history-open-booking") {
       document.querySelector("#student-history-dialog").close();
       return openLessonDetail(findById(state.suite.lessonBookings, id));

@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#fbfaf6" />
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=compact-quick-add-1" />
+    <link rel="stylesheet" href="./styles.css?v=student-balance-layout-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -241,6 +241,12 @@
       <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-history-dialog">關閉</button></div>
     </dialog>
 
+    <dialog id="invoice-missing-class-dialog" class="modal modal-small invoice-missing-dialog" aria-labelledby="invoice-missing-class-title">
+      <div class="modal-header"><h2 id="invoice-missing-class-title">未有指定課堂</h2><button class="icon-button" type="button" data-close="invoice-missing-class-dialog" aria-label="關閉">×</button></div>
+      <p>學生仲未揀課堂，請完善學生課堂資料後再製作收據。</p>
+      <div class="modal-actions"><button class="button button-primary" type="button" data-close="invoice-missing-class-dialog">知道了</button></div>
+    </dialog>
+
     <dialog id="lesson-time-dialog" class="modal lesson-time-dialog">
       <div class="modal-header"><h2 id="lesson-time-title">開始</h2><button class="icon-button" type="button" data-action="cancel-lesson-time" aria-label="關閉">×</button></div>
       <div class="lesson-time-wheel"><div class="lesson-time-column" data-unit="hour" aria-label="小時"><span>小時</span><div id="lesson-time-hours" class="lesson-time-values"></div></div><b aria-hidden="true">:</b><div class="lesson-time-column" data-unit="minute" aria-label="分鐘"><span>分鐘</span><div id="lesson-time-minutes" class="lesson-time-values"></div></div></div>
@@ -374,6 +380,6 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=auth-relogin-1" defer></script>
     <script src="./login-ui.js?v=mobile-viewport-1" defer></script>
-    <script src="./app.js?v=renewal-badge-1" defer></script>
+    <script src="./app.js?v=student-balance-layout-1" defer></script>
   </body>
 </html>
