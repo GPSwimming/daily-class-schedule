@@ -73,7 +73,8 @@ const pinky = { id: "pinky", name: "Pinky", enrollments: [
   { courseName: "進階游泳課程", firstDate: "2026-12-01" }
 ] };
 assert.equal(latestEnrolledCourseForStudent(pinky).name, "進階游泳課程", "latest starting enrollment supplies the student summary");
-assert.match(studentMobileCardHtml(pinky), /<h2>Pinky<\/h2>[\s\S]*最新報讀課程：進階游泳課程/, "mobile student card shows the latest course");
+assert.match(studentMobileCardHtml(pinky), /<h2>Pinky<\/h2>[\s\S]*people-card-summary[^>]*><span>Pinky<\/span><span>未設定<\/span><span>進階游泳課程<\/span>/, "mobile student card shows concise student details and the latest course");
+assert.match(studentMobileCardHtml(pinky), /data-action="student-quick-add" data-id="pinky"/, "each student card has a quick add shortcut");
 const yearForm = { elements: { id: { value: "" }, recordDate: { value: "16-Nov-2026" } } };
 renderStudentYears(yearForm, 2025);
 assert.match(node("#student-year-choices").innerHTML, /name="enrollmentYear" value="2025" checked/, "2025 stays selected in the student form");
@@ -270,7 +271,7 @@ assert.equal(node("#student-profile-dialog").open, false, "edit closes the read-
 assert.equal(node("#form-title").textContent, "修改學生資訊", "edit opens the selected student's form");
 node("#form-dialog").open = false;
 state.students = state.students.filter((student) => student.id !== profileStudent.id);
-assert.match(studentCardSummaryHtml(childPreview), /學生姓名：小朋友[\s\S]*學生年齡：5 歲[\s\S]*最新報讀課程：最新課程[\s\S]*課堂地點：荔枝角公園游泳池/, "child card shows age in whole years and the course with the latest first lesson date");
+assert.match(studentCardSummaryHtml(childPreview), /<span>小朋友<\/span><span>5 歲<\/span><span>最新課程<\/span><span>荔枝角公園游泳池<\/span>/, "child card shows age in whole years and the course with the latest first lesson date");
 state.suite.studentNumberCounters.K26 = 9999;
 assert.throws(() => nextStudentNumber(2026, "6 - 11"), /已用完/, "yearly sequence stops at 9999");
 

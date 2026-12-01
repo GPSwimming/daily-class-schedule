@@ -1163,8 +1163,12 @@
     const latest = [...(student.enrollments || [])].filter((row) => validDate(row.firstDate)).sort((a, b) => b.firstDate.localeCompare(a.firstDate))[0];
     const courseName = latest?.courseName || courseForStudent(student)?.name || "未指定課程";
     const location = locationNameForId(student.roomId, student.roomName) || "未設定";
-    return '<div class="people-card-summary">' + (isMinorAge(student.ageGroup) ? '<small>學生姓名：' + escapeHtml(student.name) + '</small>' : '') +
-      '<small>學生年齡：' + escapeHtml(studentCardAge(student)) + '</small><small>最新報讀課程：' + escapeHtml(courseName) + '</small><small>課堂地點：' + escapeHtml(location) + '</small></div>';
+    return '<div class="people-card-summary" aria-label="學生資料">' + [student.name, studentCardAge(student), courseName, location]
+      .map((value) => '<span>' + escapeHtml(value) + '</span>').join('') + '</div>';
+  }
+
+  function studentQuickAddButton(student) {
+    return '<button type="button" class="people-quick-add" data-action="student-quick-add" data-id="' + escapeHtml(student.id) + '" aria-label="為' + escapeHtml(student.name) + '快速新增課堂" title="快速新增課堂">＋</button>';
   }
 
   function pendingStudentHtml(student) {
@@ -1198,14 +1202,14 @@
     const course = latestEnrolledCourseForStudent(student);
     const nextDate = nextScheduledDate(student);
     const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
+    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
       '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(nextDate ? nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
 
   }
 
   function studentMobileCardHtml(student) {
     const nextDate = nextScheduledDate(student);
-    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
+    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
 
   }
 
@@ -2466,8 +2470,9 @@
     return { date: formatYmd(date), start: "09:00", end: "10:00" };
   }
 
-  function openQuickLesson(slot = null) {
+  function openQuickLesson(slot = null, studentId = "") {
     state.quickLesson = slot || nextQuickSlot();
+    state.quickLessonStudentId = studentId;
     const date = document.querySelector("#quick-lesson-date");
     date.value = formatStudentRecordDate(state.quickLesson.date);
     document.querySelector("#quick-lesson-date-picker").value = state.quickLesson.date;
@@ -2512,7 +2517,7 @@
     document.querySelector("#quick-lesson-error").textContent = error;
     if (!date || error) return;
     elements.quickLessonDialog.close();
-    openBookingForm({ date, start, end });
+    openBookingForm({ date, start, end, studentId: state.quickLessonStudentId });
   }
 
   function timePickerValues(unit) {
@@ -2726,6 +2731,7 @@
       deduct: saved?.deduct ?? (history?.type === "completed" || tutorMark?.status === "present"),
       leave: saved?.leave ?? history?.parentLeave ?? (status === "leave" || history?.absenceDecision === "makeup"),
       note: saved?.note ?? history?.absenceReason ?? tutorMark?.absence_reason ?? "",
+      lessonType: saved?.lessonType || history?.lessonType || booking.lessonType || "normal",
       makeupBookingId: saved?.makeupBookingId || "", charged: Boolean(saved?.charged || history?.type === "completed") };
   }
 
@@ -2791,7 +2797,7 @@
       return '<button type="button" class="' + classes + '" data-action="lesson-makeup-date" data-date="' + ymd + '" aria-label="' + ymd + '" aria-pressed="' + (ymd === draft.makeupDate) + '"' + (ymd <= booking.date ? ' disabled' : '') + '>' + date.getDate() + '</button>';
     }).join("");
     return '<div class="lesson-makeup-panel"><div class="lesson-makeup-calendar" aria-label="選擇補堂日期"><div class="booking-month-head"><button type="button" data-action="lesson-makeup-month" data-delta="-1" aria-label="上個月">‹</button><strong>' + first.getFullYear() + '年' + (first.getMonth() + 1) + '月</strong><button type="button" data-action="lesson-makeup-month" data-delta="1" aria-label="下個月">›</button></div><div class="booking-weekdays" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="lesson-makeup-days">' + days + '</div></div>' +
-      '<div class="lesson-makeup-fields"><label>補堂日期 <output id="lesson-makeup-date">' + escapeHtml(draft.makeupDate || '請在月曆選擇日期') + '</output></label><label>開始 <input type="time" id="lesson-makeup-start" value="' + escapeHtml(draft.makeupStart) + '"></label><label>結束 <input type="time" id="lesson-makeup-end" value="' + escapeHtml(draft.makeupEnd) + '"></label></div></div>';
+      '<div class="lesson-makeup-fields"><label>補堂日期 <output id="lesson-makeup-date">' + escapeHtml(draft.makeupDate || '未選日期') + '</output></label><label>開始 <input type="text" inputmode="numeric" data-time-input id="lesson-makeup-start" value="' + escapeHtml(draft.makeupStart) + '" placeholder="HH:MM" aria-label="補堂開始時間"></label><label>結束 <input type="text" inputmode="numeric" data-time-input data-time-end="true" id="lesson-makeup-end" value="' + escapeHtml(draft.makeupEnd) + '" placeholder="HH:MM" aria-label="補堂結束時間"></label></div></div>';
   }
 
   function renderLessonDetail() {
@@ -2804,18 +2810,19 @@
     const poolOptions = locationSelectOptions();
     if (draft.roomId && !poolOptions.some((item) => item.value === draft.roomId)) poolOptions.push({ value: draft.roomId, label: booking.roomName || "既有地點" });
     document.querySelector("#lesson-detail-content").innerHTML =
-      line("日期", escapeHtml(booking.date)) + line("時間", escapeHtml(booking.start + " – " + booking.end + " (" + (timeMinutes(booking.end) - timeMinutes(booking.start)) + "分鐘)")) +
+      line("日期", escapeHtml(booking.date.slice(0, 4) + "年" + Number(booking.date.slice(5, 7)) + "月" + Number(booking.date.slice(8)) + "日 (" + ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"][parseDate(booking.date).getDay()] + ")")) +
+      line("時間", escapeHtml(booking.start + " – " + booking.end + " (" + (timeMinutes(booking.end) - timeMinutes(booking.start)) + "分鐘)")) +
+      line("導師", escapeHtml(booking.tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join('、') || "未指定")) +
+      line("泳池地點", '<select id="lesson-detail-room" aria-label="泳池地點">' + poolOptions.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === draft.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select>') +
       line("學生", '<div class="lesson-detail-students">' + students.map((student) => '<div><strong>' + escapeHtml(student.name + (student.studentNumber ? " (" + student.studentNumber + ")" : "")) + '</strong>' +
         (unpaid.includes(student) ? '<span class="lesson-unpaid-tag">需繳費</span><button class="lesson-pay-button" type="button" data-action="lesson-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button>' : '') + '</div>').join('') + '</div>') +
       '<section class="lesson-student-balances"><h3>學生堂數資料</h3>' + students.map((student) => {
         const balance = lessonBalance(student), expanded = draft.expanded.has(student.id);
-        return '<div class="lesson-balance-item"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button>' +
+        const lessonType = draft.attendance[student.id]?.lessonType || "normal";
+        return '<div class="lesson-balance-item"><div class="lesson-balance-head"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button><div class="lesson-type-options" role="group" aria-label="' + escapeHtml(student.name) + '課堂類型"><button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="normal" aria-pressed="' + (lessonType === "normal") + '" class="' + (lessonType === "normal" ? 'is-selected' : '') + '">正常課堂</button><button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="makeup" aria-pressed="' + (lessonType === "makeup") + '" class="' + (lessonType === "makeup" ? 'is-selected' : '') + '">補堂</button></div></div>' +
           (expanded ? '<div class="lesson-balance-values">已買 ' + balance.purchased + ' 堂 · 已編排 ' + balance.scheduled + ' 堂 · 已完成 ' + balance.completed + ' 堂 · 剩餘 ' + balance.remaining + ' 堂' +
             (student.unpaidLessons ? '<p class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</p>' : '') + '</div>' : '') + '</div>';
       }).join('') + '</section>' +
-      line("導師", escapeHtml(booking.tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join('、') || "未指定")) +
-      line("泳池地點", '<select id="lesson-detail-room" aria-label="泳池地點">' + poolOptions.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === draft.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select>') +
-      line("課堂類型", '<select id="lesson-detail-type" aria-label="課堂類型"><option value="normal"' + (draft.lessonType === "normal" ? ' selected' : '') + '>正常課堂</option><option value="makeup"' + (draft.lessonType === "makeup" ? ' selected' : '') + '>補堂</option></select>') +
       '<section class="lesson-attendance"><h3>狀態與點名</h3>' + students.map((student) => {
         const record = draft.attendance[student.id];
         const statusText = record.status === "present" ? "已出席" : record.status === "absent" ? "缺席" : record.status === "leave" ? "請假" : "待上課";
@@ -2851,8 +2858,9 @@
     const priorStudents = JSON.parse(JSON.stringify(state.students));
     const priorBookings = JSON.parse(JSON.stringify(state.suite.lessonBookings));
     const makeupDate = draft.makeupDate;
-    const makeupStart = draft.makeupStart;
-    const makeupEnd = draft.makeupEnd;
+    document.querySelectorAll(".lesson-makeup-fields [data-time-input]").forEach(normalizeTimeInput);
+    const makeupStart = normalizeEnteredTime(draft.makeupStart);
+    const makeupEnd = normalizeEnteredTime(draft.makeupEnd, true);
     if (draft.makeupStudentId && (!validDate(makeupDate) || makeupDate <= booking.date || slotError(makeupDate, makeupStart, makeupEnd))) {
       error.textContent = "請選擇原課堂之後的有效補堂日期及時間。"; return;
     }
@@ -2889,7 +2897,7 @@
         const hasMakeup = Boolean((record.makeupBookingId && record.makeupBookingId !== draft.cancelMakeupBookingId) || draft.makeupStudentId === studentId);
         if (record.status !== "pending") student.history.unshift({ id: makeId(), bookingId: booking.id, type: willCharge ? "completed" : "rescheduled",
           attendanceStatus: record.status === "present" ? "present" : "absent", absenceDecision: record.status === "absent" ? willCharge ? "no_makeup" : hasMakeup ? "makeup" : "pending_makeup" : "",
-          parentLeave: record.leave, absenceReason: record.note || "", lessonDate: booking.date, lessonTime: booking.start, tutorId: booking.tutorIds[0] || "",
+          parentLeave: record.leave, absenceReason: record.note || "", lessonType: record.lessonType, lessonDate: booking.date, lessonTime: booking.start, tutorId: booking.tutorIds[0] || "",
           tutorIds: booking.tutorIds, courseId: booking.courseId || "", durationMinutes: timeMinutes(booking.end) - timeMinutes(booking.start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
@@ -2934,13 +2942,22 @@
 
   function openBookingForm(slot, existing) {
     const firstDate = slot.date || todayYmd();
+    const selectedStudent = !existing && slot.studentId ? findById(state.students, slot.studentId) : null;
+    const selectedCourse = selectedStudent && latestEnrolledCourseForStudent(selectedStudent);
+    const course = selectedCourse && (displayCourses().find((item) => item.active !== false && item.id && item.id === selectedCourse.id) ||
+      displayCourses().find((item) => item.active !== false && sameCourseValue(item.name, selectedCourse.name) &&
+        sameCourseValue(item.ageGroup, selectedCourse.ageGroup) && sameCourseValue(item.classSize, selectedCourse.classSize)) ||
+      displayCourses().find((item) => item.active !== false && sameCourseValue(item.name, selectedCourse.name)));
+    const tutor = course && state.suite.accounts.find((item) => item.role === "tutor" && item.id === selectedStudent.tutorId && tutorCourseNames(item).some((name) => sameCourseValue(name, course.name))) ||
+      (course && state.suite.accounts.find((item) => item.role === "tutor" && tutorCourseNames(item).some((name) => sameCourseValue(name, course.name))));
+    const preferredPool = selectedStudent && studentPreferredPoolId(selectedStudent);
     state.bookingDraft = {
       editingId: existing?.id || "", search: "",
-      groups: [{ tutorIds: new Set(existing?.tutorIds || []), courseId: existing?.courseId || "",
-        courseName: existing?.courseName || "", ageGroup: existing?.ageGroup || "",
-        classSize: existing?.classSize || "", studentIds: new Set(existing?.studentIds || []),
-        filterPoolIds: new Set((existing?.studentIds || []).map((id) => studentPreferredPoolId(findById(state.students, id) || {})).filter(Boolean)),
-        roomId: existing?.roomId || "", roomName: existing?.roomName || "" }],
+      groups: [{ tutorIds: new Set(existing?.tutorIds || (tutor ? [tutor.id] : [])), courseId: existing?.courseId || course?.id || "",
+        courseName: existing?.courseName || course?.name || "", ageGroup: existing?.ageGroup || course?.ageGroup || "",
+        classSize: existing?.classSize || course?.classSize || "", studentIds: new Set(existing?.studentIds || (course ? [selectedStudent.id] : [])),
+        filterPoolIds: new Set(existing?.studentIds ? existing.studentIds.map((id) => studentPreferredPoolId(findById(state.students, id) || {})).filter(Boolean) : preferredPool ? [preferredPool] : []),
+        roomId: existing?.roomId || selectedStudent?.roomId || "", roomName: existing?.roomName || selectedStudent?.roomName || "" }],
       dates: { [firstDate]: { start: slot.start, end: slot.end } }, defaultSlot: { start: slot.start, end: slot.end }, month: parseDate(firstDate)
     };
     showBookingDraft();
@@ -3984,6 +4001,12 @@
       expanded.has(id) ? expanded.delete(id) : expanded.add(id);
       return renderLessonDetail();
     }
+    if (action === "lesson-student-type") {
+      const record = state.lessonDetail?.attendance[id];
+      if (!record || !["normal", "makeup"].includes(button.dataset.value)) return;
+      record.lessonType = button.dataset.value;
+      return renderLessonDetail();
+    }
     if (action === "lesson-invoice") {
       const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
       const student = findById(state.students, id);
@@ -4026,10 +4049,12 @@
       return renderLessonDetail();
     }
     if (action === "lesson-makeup-month" && state.lessonDetail?.makeupStudentId) {
-      state.lessonDetail.makeupMonth.setMonth(state.lessonDetail.makeupMonth.getMonth() + Number(button.dataset.delta));
+      const month = state.lessonDetail.makeupMonth;
+      state.lessonDetail.makeupMonth = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.delta), 1);
       return renderLessonDetail();
     }
     if (action === "lesson-makeup-date" && state.lessonDetail?.makeupStudentId) {
+      if (Date.now() < suppressLessonCalendarClickUntil) return;
       const booking = findById(state.suite.lessonBookings, state.lessonDetail.bookingId);
       if (!booking || !validDate(button.dataset.date) || button.dataset.date <= booking.date) return;
       state.lessonDetail.makeupDate = button.dataset.date;
@@ -4093,6 +4118,12 @@
         return;
       }
       openQuickLesson({ date, start: "09:00", end: "10:00" });
+      return;
+    }
+    if (action === "student-quick-add") {
+      const student = findById(state.students, id);
+      if (!student) return;
+      openQuickLesson(null, student.id);
       return;
     }
     if (action === "student-remove-course") {
@@ -4411,7 +4442,6 @@
     if (syncStudentDatePicker(event.target)) return;
     if (state.lessonDetail && document.querySelector("#lesson-detail-dialog")?.open) {
       if (event.target.id === "lesson-detail-room") { state.lessonDetail.roomId = event.target.value; return; }
-      if (event.target.id === "lesson-detail-type") { state.lessonDetail.lessonType = event.target.value; return; }
       if (event.target.id === "lesson-makeup-start") { state.lessonDetail.makeupStart = event.target.value; return; }
       if (event.target.id === "lesson-makeup-end") { state.lessonDetail.makeupEnd = event.target.value; return; }
       const noteId = event.target.dataset.lessonNote;
@@ -4566,6 +4596,37 @@
   });
 
   let suppressMonthClickUntil = 0;
+  let suppressLessonCalendarClickUntil = 0;
+  let lessonCalendarSwipe = null;
+  const lessonDialog = document.querySelector("#lesson-detail-dialog");
+  lessonDialog.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || !state.lessonDetail?.makeupStudentId || !event.target.closest?.(".lesson-makeup-calendar")) return;
+    const touch = event.touches[0];
+    lessonCalendarSwipe = { x: touch.clientX, y: touch.clientY, dx: 0, horizontal: false };
+  }, { passive: true });
+  lessonDialog.addEventListener("touchmove", (event) => {
+    if (!lessonCalendarSwipe || event.touches.length !== 1) return;
+    const dx = event.touches[0].clientX - lessonCalendarSwipe.x;
+    const dy = event.touches[0].clientY - lessonCalendarSwipe.y;
+    if (!lessonCalendarSwipe.horizontal && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { lessonCalendarSwipe = null; return; }
+    if (!lessonCalendarSwipe.horizontal && (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy))) return;
+    lessonCalendarSwipe.horizontal = true;
+    lessonCalendarSwipe.dx = dx;
+    event.preventDefault();
+  }, { passive: false });
+  const finishLessonCalendarSwipe = (event) => {
+    if (!lessonCalendarSwipe || event.touches.length) return;
+    const swipe = lessonCalendarSwipe;
+    lessonCalendarSwipe = null;
+    if (!swipe.horizontal) return;
+    suppressLessonCalendarClickUntil = Date.now() + 450;
+    if (Math.abs(swipe.dx) < 40 || !state.lessonDetail?.makeupStudentId) return;
+    const month = state.lessonDetail.makeupMonth;
+    state.lessonDetail.makeupMonth = new Date(month.getFullYear(), month.getMonth() + (swipe.dx > 0 ? -1 : 1), 1);
+    renderLessonDetail();
+  };
+  lessonDialog.addEventListener("touchend", finishLessonCalendarSwipe, { passive: true });
+  lessonDialog.addEventListener("touchcancel", () => { lessonCalendarSwipe = null; }, { passive: true });
   let monthSwipe = null;
   elements.moduleContent.addEventListener("touchstart", (event) => {
     if (state.currentModule !== "schedule" || state.scheduleMode !== "month" || state.scheduleDisplay !== "calendar" || event.touches.length !== 1) return;

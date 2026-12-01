@@ -1045,6 +1045,13 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-student-balances h3, .lesson-attendance h3 { margin: 6px 0; font-size: .88rem; }
 .lesson-balance-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
 .lesson-balance-toggle strong { font-weight: 800; }
+.lesson-balance-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lesson-balance-head .lesson-balance-toggle { flex: 1; min-width: 0; gap: 6px; }
+.lesson-balance-head .lesson-balance-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-type-options { display: flex; flex: 0 0 auto; gap: 4px; }
+.lesson-type-options button { min-height: 30px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-strong); color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
+.lesson-type-options button.is-selected { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 800; }
+.lesson-type-options button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 .lesson-balance-values { color: var(--muted); font-size: .83rem; line-height: 1.7; }
 .lesson-attendance { padding-top: 10px; }
 .lesson-attendance-card { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
@@ -1066,7 +1073,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-switch-row input:checked + .lesson-switch::before { transform: translateX(16px); }
 .lesson-switch-row input:focus-visible + .lesson-switch { outline: 3px solid #8bc7e8; }
 .lesson-makeup-panel { display: grid; gap: 10px; min-width: 0; }
-.lesson-makeup-calendar { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
+.lesson-makeup-calendar { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 12px; touch-action: pan-y; }
 .lesson-makeup-calendar .booking-month-head { margin-bottom: 4px; }
 .lesson-makeup-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
 .lesson-makeup-days button { width: min(42px, 100%); aspect-ratio: 1; justify-self: center; border: 0; border-radius: 50%; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
@@ -1074,10 +1081,10 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-makeup-days button.is-outside { color: var(--muted); opacity: .65; }
 .lesson-makeup-days button.is-selected { color: white; background: #8c52ae; font-weight: 800; }
 .lesson-makeup-days button:disabled { color: var(--muted); opacity: .35; cursor: default; }
-.lesson-makeup-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.lesson-makeup-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, .9fr)); gap: 8px; min-width: 0; }
 .lesson-makeup-fields label { display: grid; gap: 3px; min-width: 0; font-size: .73rem; }
-.lesson-makeup-fields output { display: flex; align-items: center; min-height: 38px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: .81rem; }
-.lesson-makeup-fields input { width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-strong); color: var(--ink); font: inherit; font-size: .81rem; }
+.lesson-makeup-fields output, .lesson-makeup-fields input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper-strong); color: var(--ink); font: inherit; font-size: .78rem; text-align: center; }
+.lesson-makeup-fields output { display: flex; align-items: center; justify-content: center; white-space: nowrap; }
 .people-history-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .people-history-actions .mini-button { white-space: nowrap; }
 .people-history-mobile { margin: 10px 0 0; }
@@ -1091,7 +1098,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-row > div { display: grid; gap: 3px; min-width: 0; font-size: .82rem; }
 .student-history-row span { overflow-wrap: anywhere; }
 .student-history-row small { color: var(--muted); }
-@media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } .lesson-makeup-fields { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } }
 .booking-search { display: flex; min-height: 55px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #d4cec1; border-radius: 10px; background: var(--paper-strong); }
 .booking-search[hidden] { display: none; }
 .booking-search span { color: var(--muted); font-size: 1.65rem; line-height: 1; }
@@ -1549,7 +1556,7 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .people-name-item.is-selected { background: #dceef6; }.people-name-item strong, .people-name-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.people-name-item small { color: var(--muted); font-size: .7rem; }
 .people-avatar { display: grid; width: 39px; height: 39px; flex: 0 0 39px; place-items: center; color: #666; background: #e2e3e3; border-radius: 50%; font-weight: 700; }
 .people-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.people-selected-detail { display: grid; gap: 12px; }.people-detail-card, .people-mobile-card { padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
+.people-selected-detail { display: grid; gap: 12px; }.people-detail-card, .people-mobile-card { position: relative; padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
 .student-profile-trigger { cursor: pointer; }
 .student-profile-trigger:focus-visible { outline: 3px solid #2c7cae; outline-offset: 2px; }
 .student-profile-dialog { width: min(700px, calc(100% - 20px)); max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; }
@@ -1567,8 +1574,11 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .student-email-control input { width: 100%; min-width: 0; }
 .student-email-control > span { flex: 0 0 auto; color: var(--ink); white-space: nowrap; font-size: .9rem; }
 .people-person-head { display: flex; min-width: 0; align-items: center; gap: 13px; }.people-person-head > div { min-width: 0; flex: 1; }.people-person-head h2 { overflow: hidden; margin: 0 0 3px; font-size: 1.06rem; text-overflow: ellipsis; white-space: nowrap; }.people-person-head p, .people-person-head small { display: block; overflow: hidden; margin: 0; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
-.people-card-summary { display: grid; gap: 2px; margin: 4px 0; }
-.people-person-head .people-card-summary small { overflow: visible; overflow-wrap: anywhere; white-space: normal; text-overflow: clip; line-height: 1.4; }
+.people-card-summary { display: block; margin: 4px 0; color: var(--muted); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
+.people-card-summary span + span::before { content: ' · '; color: var(--teal); font-weight: 800; }
+.people-quick-add { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--teal); border-radius: 50%; color: var(--teal); background: var(--teal-soft); font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.people-quick-add:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.people-detail-card > .people-person-head, .people-mobile-card > .people-person-head { padding-right: 43px; }
 .student-email-field > label { font-size: .72rem; font-weight: 800; }
 .people-edit-button { flex: 0 0 35px; width: 35px; height: 35px; color: var(--muted); background: transparent; border: 0; border-radius: 9px; font-size: 1.2rem; }.people-edit-button:hover { background: var(--blue-soft); }
 .people-status { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 7px 11px; color: #185672; background: #dceef6; border-radius: 99px; font-size: .77rem; font-weight: 750; }.people-status.needs-payment { color: #9b5147; background: #f9e1db; }
