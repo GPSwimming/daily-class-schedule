@@ -1044,28 +1044,31 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-unpaid-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; color: #ab3127; background: #f9e2df; font-size: .78rem; font-weight: 750; }
 .lesson-pay-button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .78rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .lesson-student-balances { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
-.lesson-student-balances h3, .lesson-attendance h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-student-balances h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-balance-item { padding: 8px 0; }
+.lesson-balance-item + .lesson-balance-item { border-top: 1px solid var(--line); }
 .lesson-balance-toggle { display: flex; min-width: 0; align-items: center; gap: 7px; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
 .lesson-balance-toggle strong { font-weight: 800; }
-.lesson-balance-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lesson-balance-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
 .lesson-balance-identity { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .lesson-balance-identity .lesson-balance-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lesson-balance-identity .lesson-unpaid-tag { flex: 0 0 auto; white-space: nowrap; }
+.lesson-balance-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.lesson-attendance-segment { display: inline-flex; flex: 0 0 auto; align-items: center; overflow: hidden; border: 1px solid #b9b7ae; border-radius: 999px; background: var(--paper-strong); }
+.lesson-attendance-segment button { min-width: 52px; min-height: 38px; padding: 5px 9px; border: 0; background: transparent; font: inherit; font-size: .78rem; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; }
+.lesson-attendance-segment button:focus-visible { position: relative; z-index: 1; outline: 3px solid #267da8; outline-offset: -3px; }
+.lesson-attendance-segment .lesson-attend-absent { border-left: 1px solid #b9b7ae; }
+.lesson-attendance-segment .lesson-attend-present { color: #4f862e; }
+.lesson-attendance-segment .lesson-attend-present.is-active { color: white; background: #629746; }
+.lesson-attendance-segment .lesson-attend-absent { color: #ad3123; }
+.lesson-attendance-segment .lesson-attend-absent.is-active { color: white; background: #ad3123; }
 .lesson-type-options { display: flex; flex: 0 0 auto; gap: 4px; }
 .lesson-type-options button { min-height: 30px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-strong); color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
 .lesson-type-options button.is-selected { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 800; }
 .lesson-type-options button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 .lesson-balance-values { color: var(--muted); font-size: .83rem; line-height: 1.7; }
-.lesson-attendance { padding-top: 10px; }
-.lesson-attendance-card { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
-.lesson-attendance > .lesson-attendance-card:first-of-type { border-top: 0; padding-top: 8px; }
-.lesson-attendance-head { display: flex; justify-content: space-between; gap: 8px; }
-.lesson-status-present { color: #589639; } .lesson-status-absent { color: #ad3123; } .lesson-status-leave { color: #8c52ae; } .lesson-status-pending { color: #2879a9; }
-.lesson-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.lesson-attendance-card button { min-height: 39px; border-radius: 999px; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
-.lesson-attend-present { border: 1px solid #77aa55; color: #589639; } .lesson-attend-present.is-active { color: white; background: #76a85a; }
-.lesson-attend-absent { border: 1px solid #b33220; color: #ad3123; } .lesson-attend-absent.is-active { color: white; background: #ad3123; }
-.lesson-absence-options { display: grid; gap: 10px; }
+.lesson-absence-options { display: grid; gap: 10px; padding-top: 10px; }
+.lesson-absence-options > button { min-height: 39px; border-radius: 999px; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
 .lesson-attend-makeup { border: 1px solid #8c52ae; color: #8c52ae; }
 .lesson-attend-makeup.is-active { color: white; background: #8c52ae; }
 .lesson-absence-note { width: 100%; min-height: 43px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--paper-strong); font: inherit; }
@@ -1102,12 +1105,11 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-row > div { display: grid; gap: 3px; min-width: 0; font-size: .82rem; }
 .student-history-row span { overflow-wrap: anywhere; }
 .student-history-row small { color: var(--muted); }
+@media (max-width: 640px) { .lesson-balance-head.has-payment { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 @media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } }
 @media (max-width: 360px) {
   .lesson-detail-student-row { grid-template-columns: minmax(0, 1fr); }
   .lesson-detail-student-row .lesson-type-options { justify-self: end; }
-  .lesson-balance-head { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .lesson-balance-head .lesson-pay-button { justify-self: end; }
 }
 .booking-search { display: flex; min-height: 55px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #d4cec1; border-radius: 10px; background: var(--paper-strong); }
 .booking-search[hidden] { display: none; }
