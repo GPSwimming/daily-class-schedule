@@ -1586,9 +1586,10 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .people-person-head { display: flex; min-width: 0; align-items: center; gap: 13px; }.people-person-head > div { min-width: 0; flex: 1; }.people-person-head h2 { overflow: hidden; margin: 0 0 3px; font-size: 1.06rem; text-overflow: ellipsis; white-space: nowrap; }.people-person-head p, .people-person-head small { display: block; overflow: hidden; margin: 0; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
 .people-card-summary { display: block; margin: 4px 0; color: var(--muted); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .people-card-summary span + span::before { content: ' · '; color: var(--teal); font-weight: 800; }
-.people-quick-add { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--teal); border-radius: 50%; color: var(--teal); background: var(--teal-soft); font: inherit; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.people-quick-add { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 1px solid #075e55; border-radius: 11px; color: #fff; background: #08786b; box-shadow: 0 2px 6px rgba(3, 72, 61, .2); font: inherit; font-size: 1.6rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.people-quick-add:hover { background: #075f55; }
 .people-quick-add:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
-.people-detail-card > .people-person-head, .people-mobile-card > .people-person-head { padding-right: 43px; }
+.people-detail-card > .people-person-head, .people-mobile-card > .people-person-head { padding-right: 49px; }
 .student-email-field > label { font-size: .72rem; font-weight: 800; }
 .people-edit-button { flex: 0 0 35px; width: 35px; height: 35px; color: var(--muted); background: transparent; border: 0; border-radius: 9px; font-size: 1.2rem; }.people-edit-button:hover { background: var(--blue-soft); }
 .people-status { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 7px 11px; color: #185672; background: #dceef6; border-radius: 99px; font-size: .77rem; font-weight: 750; }.people-status.needs-payment { color: #9b5147; background: #f9e1db; }
