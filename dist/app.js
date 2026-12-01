@@ -2806,7 +2806,13 @@
     if (!booking) return;
     const line = (label, value) => '<div class="lesson-detail-line"><span>' + label + '</span><div>' + value + '</div></div>';
     const students = booking.studentIds.map((id) => findById(state.students, id)).filter(Boolean);
-    const unpaid = students.filter((student) => student.unpaidLessons > 0 || (student.remaining === 0 && student.prepaid === 0));
+    const needsPayment = (student) => Number(student.unpaidLessons) > 0 || Number(student.remaining) < 2;
+    const lessonTypeButtons = (student) => {
+      const lessonType = draft.attendance[student.id]?.lessonType || "normal";
+      return '<div class="lesson-type-options" role="group" aria-label="' + escapeHtml(student.name) + '課堂類型">' +
+        '<button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="normal" aria-pressed="' + (lessonType === "normal") + '" class="' + (lessonType === "normal" ? 'is-selected' : '') + '">正常課堂</button>' +
+        '<button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="makeup" aria-pressed="' + (lessonType === "makeup") + '" class="' + (lessonType === "makeup" ? 'is-selected' : '') + '">補堂</button></div>';
+    };
     const poolOptions = locationSelectOptions();
     if (draft.roomId && !poolOptions.some((item) => item.value === draft.roomId)) poolOptions.push({ value: draft.roomId, label: booking.roomName || "既有地點" });
     document.querySelector("#lesson-detail-content").innerHTML =
@@ -2814,16 +2820,17 @@
       line("時間", escapeHtml(booking.start + " – " + booking.end + " (" + (timeMinutes(booking.end) - timeMinutes(booking.start)) + "分鐘)")) +
       line("導師", escapeHtml(booking.tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join('、') || "未指定")) +
       line("泳池地點", '<select id="lesson-detail-room" aria-label="泳池地點">' + poolOptions.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === draft.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select>') +
-      line("學生", '<div class="lesson-detail-students">' + students.map((student) => '<div><strong>' + escapeHtml(student.name + (student.studentNumber ? " (" + student.studentNumber + ")" : "")) + '</strong>' +
-        (unpaid.includes(student) ? '<span class="lesson-unpaid-tag">需繳費</span><button class="lesson-pay-button" type="button" data-action="lesson-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button>' : '') + '</div>').join('') + '</div>') +
+      line("學生", '<div class="lesson-detail-students">' + students.map((student) => '<div class="lesson-detail-student-row"><div class="lesson-detail-student-name"><strong>' + escapeHtml(student.name) + '</strong>' +
+        (student.studentNumber ? '<span>(' + escapeHtml(student.studentNumber) + ')</span>' : '') + '</div>' + lessonTypeButtons(student) + '</div>').join('') + '</div>') +
       '<section class="lesson-student-balances"><h3>學生堂數資料</h3>' + students.map((student) => {
         const balance = lessonBalance(student), expanded = draft.expanded.has(student.id);
-        const lessonType = draft.attendance[student.id]?.lessonType || "normal";
-        return '<div class="lesson-balance-item"><div class="lesson-balance-head"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button><div class="lesson-type-options" role="group" aria-label="' + escapeHtml(student.name) + '課堂類型"><button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="normal" aria-pressed="' + (lessonType === "normal") + '" class="' + (lessonType === "normal" ? 'is-selected' : '') + '">正常課堂</button><button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="makeup" aria-pressed="' + (lessonType === "makeup") + '" class="' + (lessonType === "makeup" ? 'is-selected' : '') + '">補堂</button></div></div>' +
+        return '<div class="lesson-balance-item"><div class="lesson-balance-head"><div class="lesson-balance-identity"><button type="button" class="lesson-balance-toggle" data-action="lesson-balance-toggle" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + expanded + '"><strong>' + escapeHtml(student.name) + '</strong><span>' + (expanded ? '⌃' : '⌄') + '</span></button>' +
+          (needsPayment(student) ? '<span class="lesson-unpaid-tag">需繳款</span>' : '') + '</div>' +
+          (needsPayment(student) ? '<button class="lesson-pay-button" type="button" data-action="lesson-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button>' : '') + '</div>' +
           (expanded ? '<div class="lesson-balance-values">已買 ' + balance.purchased + ' 堂 · 已編排 ' + balance.scheduled + ' 堂 · 已完成 ' + balance.completed + ' 堂 · 剩餘 ' + balance.remaining + ' 堂' +
             (student.unpaidLessons ? '<p class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</p>' : '') + '</div>' : '') + '</div>';
       }).join('') + '</section>' +
-      '<section class="lesson-attendance"><h3>狀態與點名</h3>' + students.map((student) => {
+      '<section class="lesson-attendance"><h3>點名</h3>' + students.map((student) => {
         const record = draft.attendance[student.id];
         const statusText = record.status === "present" ? "已出席" : record.status === "absent" ? "缺席" : record.status === "leave" ? "請假" : "待上課";
         return '<div class="lesson-attendance-card" data-student="' + escapeHtml(student.id) + '"><div class="lesson-attendance-head"><strong>' + escapeHtml(student.name) + '</strong><span class="lesson-status-' + record.status + '">' + statusText + '</span></div>' +
@@ -2837,13 +2844,14 @@
   }
 
   function showLessonInvoice(student, booking) {
-    const lessons = Math.max(0, student.unpaidLessons || 0);
+    const overdue = Math.max(0, Number(student.unpaidLessons) || 0);
+    const lessons = overdue || 1;
     const enrollment = (student.enrollments || []).find((item) => sameCourseValue(item.courseName, booking.courseName));
     const fee = Number(enrollment?.netFee ?? enrollment?.originalFee ?? displayCourses().find((item) => sameCourseValue(item.name, booking.courseName))?.fee) || 0;
-    elements.receiptContent.innerHTML = '<h3>' + escapeHtml(state.suite.settings.brandName) + '</h3><p>課堂收費單（未付款）</p>' +
+    elements.receiptContent.innerHTML = '<h3>' + escapeHtml(state.suite.settings.brandName) + '</h3><p>' + (overdue ? '課堂收費單（未付款）' : '課堂續費參考（未付款）') + '</p>' +
       receiptLine("學生", student.name + (student.studentNumber ? " (" + student.studentNumber + ")" : "")) +
-      receiptLine("課程", booking.courseName || "課堂") + receiptLine("待繳課堂", lessons + " 堂") +
-      receiptLine("每堂費用", formatMoney(fee, 2)) + '<div class="receipt-line total"><span>待繳合計</span><strong>' + formatMoney(lessons * fee, 2) + '</strong></div>' +
+      receiptLine("課程", booking.courseName || "課堂") + receiptLine(overdue ? "待繳課堂" : "建議續購課堂", lessons + " 堂") +
+      receiptLine("每堂費用", formatMoney(fee, 2)) + '<div class="receipt-line total"><span>' + (overdue ? '待繳合計' : '續費參考合計') + '</span><strong>' + formatMoney(lessons * fee, 2) + '</strong></div>' +
       '<p class="helper-text">此單據只供核對。收款後請到「付款」記錄，系統先會更新已付款堂數。</p>';
     document.querySelector("#lesson-detail-dialog").close();
     elements.receiptDialog.showModal();

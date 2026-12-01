@@ -1038,16 +1038,19 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-detail-line > div { min-width: 0; }
 .lesson-detail-line select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); background: var(--paper-strong); font: inherit; }
 .lesson-detail-students { display: grid; gap: 8px; }
-.lesson-detail-students > div { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.lesson-detail-student-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; }
+.lesson-detail-student-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; min-width: 0; overflow-wrap: anywhere; }
+.lesson-detail-student-name span { white-space: nowrap; }
 .lesson-unpaid-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; color: #ab3127; background: #f9e2df; font-size: .78rem; font-weight: 750; }
-.lesson-pay-button { padding: 6px 10px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.lesson-pay-button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .78rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .lesson-student-balances { padding: 8px 0 12px; border-bottom: 1px solid var(--line); }
 .lesson-student-balances h3, .lesson-attendance h3 { margin: 6px 0; font-size: .88rem; }
-.lesson-balance-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
+.lesson-balance-toggle { display: flex; min-width: 0; align-items: center; gap: 7px; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; cursor: pointer; }
 .lesson-balance-toggle strong { font-weight: 800; }
-.lesson-balance-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.lesson-balance-head .lesson-balance-toggle { flex: 1; min-width: 0; gap: 6px; }
-.lesson-balance-head .lesson-balance-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-balance-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lesson-balance-identity { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.lesson-balance-identity .lesson-balance-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-balance-identity .lesson-unpaid-tag { flex: 0 0 auto; white-space: nowrap; }
 .lesson-type-options { display: flex; flex: 0 0 auto; gap: 4px; }
 .lesson-type-options button { min-height: 30px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-strong); color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
 .lesson-type-options button.is-selected { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 800; }
@@ -1055,6 +1058,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-balance-values { color: var(--muted); font-size: .83rem; line-height: 1.7; }
 .lesson-attendance { padding-top: 10px; }
 .lesson-attendance-card { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
+.lesson-attendance > .lesson-attendance-card:first-of-type { border-top: 0; padding-top: 8px; }
 .lesson-attendance-head { display: flex; justify-content: space-between; gap: 8px; }
 .lesson-status-present { color: #589639; } .lesson-status-absent { color: #ad3123; } .lesson-status-leave { color: #8c52ae; } .lesson-status-pending { color: #2879a9; }
 .lesson-attendance-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -1099,6 +1103,12 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-row span { overflow-wrap: anywhere; }
 .student-history-row small { color: var(--muted); }
 @media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } }
+@media (max-width: 360px) {
+  .lesson-detail-student-row { grid-template-columns: minmax(0, 1fr); }
+  .lesson-detail-student-row .lesson-type-options { justify-self: end; }
+  .lesson-balance-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .lesson-balance-head .lesson-pay-button { justify-self: end; }
+}
 .booking-search { display: flex; min-height: 55px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #d4cec1; border-radius: 10px; background: var(--paper-strong); }
 .booking-search[hidden] { display: none; }
 .booking-search span { color: var(--muted); font-size: 1.65rem; line-height: 1; }

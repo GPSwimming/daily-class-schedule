@@ -48,7 +48,10 @@ const context = { document, FormData: class {
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, window: { scrollTo() {}, confirm(message) { confirmationMessage = message; return confirmCancellation; }, AdminAuth: { signIn: async () => {}, signOut: async () => {}, check: async () => true, getCatalog: async () => catalog, setOnExpired() {} } }, crypto: { randomUUID },
   setTimeout: (callback, delay) => { if (delay === 120) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, console };
 context.window.matchMedia = () => ({ matches: coarsePointer });
-for (let index = 0; index < files.length; index += 1) vm.runInNewContext(files[index], context, { filename: ["location-import.js", "course-import.js", "app.js"][index] });
+for (let index = 0; index < files.length; index += 1) {
+  const source = index === 2 ? files[index].replace(/\n\}\)\(\);\s*$/, "\n  globalThis.bookingFlowState = state;\n})();") : files[index];
+  vm.runInNewContext(source, context, { filename: ["location-import.js", "course-import.js", "app.js"][index] });
+}
 node("#admin-login-form").elements = { email: { value: "admin@example.com" }, password: { value: "test-only" } };
 await node("#admin-login-form").onsubmit({ preventDefault() {} });
 node("#tutor-form").reset = () => {};
@@ -300,6 +303,29 @@ await click({ action: "booking-student", group: "0", value: "s6" });
 await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
 const unpaidBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.date === "2026-11-20");
 assert.equal(unpaidBooking.tutorIds.length, 2, "a new booking saves two compatible tutors");
+await click({ action: "edit-booking", id: unpaidBooking.id });
+const paymentLayout = node("#lesson-detail-content").innerHTML;
+assert.match(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-detail-student-row[\s\S]*lesson-type-options[\s\S]*data-action="lesson-student-type"/, "student lesson type choices sit beside the student name and number");
+assert.doesNotMatch(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-unpaid-tag|lesson-pay-button/, "payment warning and action are absent from the upper student list");
+assert.match(paymentLayout, /lesson-balance-identity[\s\S]*未繳費學生[\s\S]*需繳款[\s\S]*data-action="lesson-invoice" data-id="s6"/, "zero-credit student has a payment warning beside their name and a payment action at the right");
+assert.match(paymentLayout, /<section class="lesson-attendance"><h3>點名<\/h3>/, "attendance heading is concise");
+const balanceStudent = context.bookingFlowState.students.find((item) => item.id === "s6");
+const originalRemaining = balanceStudent.remaining;
+balanceStudent.remaining = 1;
+await click({ action: "lesson-balance-toggle", id: "s6" });
+assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-invoice" data-id="s6"/, "one remaining lesson triggers the payment warning");
+balanceStudent.remaining = 2;
+await click({ action: "lesson-balance-toggle", id: "s6" });
+assert.doesNotMatch(node("#lesson-detail-content").innerHTML, /data-action="lesson-invoice" data-id="s6"/, "two remaining lessons do not trigger the payment warning");
+balanceStudent.unpaidLessons = 1;
+await click({ action: "lesson-balance-toggle", id: "s6" });
+assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-invoice" data-id="s6"/, "an overdue lesson keeps the payment warning visible even with two remaining lessons");
+balanceStudent.unpaidLessons = 0;
+balanceStudent.remaining = originalRemaining;
+await click({ action: "lesson-balance-toggle", id: "s6" });
+await click({ action: "lesson-invoice", id: "s6" });
+assert.match(node("#receipt-content").innerHTML, /建議續購課堂[\s\S]*1 堂/, "zero-credit student sees a one-lesson renewal reference instead of a zero-dollar invoice");
+await click({ close: "receipt-dialog" });
 await click({ action: "edit-booking", id: unpaidBooking.id });
 await click({ action: "lesson-status", id: "s6", value: "present" });
 await click({ action: "lesson-detail-save" });
