@@ -1181,7 +1181,12 @@
   function studentStatusHtml(student) {
     if (student.enrollmentStatus === "pending") return '<span class="people-status is-pending">待確認，未付款</span>';
     const low = student.remaining <= lowBalance();
-    return '<span class="people-status' + (low ? ' needs-payment' : '') + '"><span aria-hidden="true">' + (low ? '!' : '✓') + '</span>' + (student.enrollmentStatus === "paid" ? "已付款 · " : "") + (low ? '需續費' : '尚餘 ' + student.remaining + ' 堂') + '</span>';
+    if (low) return '';
+    return '<span class="people-status"><span aria-hidden="true">✓</span>' + (student.enrollmentStatus === "paid" ? "已付款 · " : "") + '尚餘 ' + student.remaining + ' 堂</span>';
+  }
+
+  function studentRenewalBadgeHtml(student) {
+    return student.enrollmentStatus !== "pending" && student.remaining <= lowBalance() ? '<span class="people-renewal-badge">需續費</span>' : '';
   }
 
   function studentActionsHtml(student) {
@@ -1202,14 +1207,14 @@
     const course = latestEnrolledCourseForStudent(student);
     const nextDate = nextScheduledDate(student);
     const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
+    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
       '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(nextDate ? nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
 
   }
 
   function studentMobileCardHtml(student) {
     const nextDate = nextScheduledDate(student);
-    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
+    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
 
   }
 

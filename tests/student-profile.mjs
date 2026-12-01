@@ -46,11 +46,11 @@ const context = {
 };
 vm.runInNewContext(locationSource, context);
 vm.runInNewContext(courseSource, context);
-const instrumented = appSource.replace(/\n\}\)\(\);\s*$/, "\n  globalThis.studentTest = { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state };\n})();");
+const instrumented = appSource.replace(/\n\}\)\(\);\s*$/, "\n  globalThis.studentTest = { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state };\n})();");
 vm.runInNewContext(instrumented, context);
 node("#admin-login-form").elements = { email: { value: "admin@example.com" }, password: { value: "test-only" } };
 await node("#admin-login-form").onsubmit({ preventDefault() {} });
-const { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state } = context.studentTest;
+const { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state } = context.studentTest;
 
 assert.equal(fiscalYear("2026-03-31"), 2025);
 assert.equal(fiscalYear("2026-04-01"), 2026);
@@ -75,6 +75,11 @@ const pinky = { id: "pinky", name: "Pinky", enrollments: [
 assert.equal(latestEnrolledCourseForStudent(pinky).name, "進階游泳課程", "latest starting enrollment supplies the student summary");
 assert.match(studentMobileCardHtml(pinky), /<h2>Pinky<\/h2>[\s\S]*people-card-summary[^>]*><span>Pinky<\/span><span>未設定<\/span><span>進階游泳課程<\/span>/, "mobile student card shows concise student details and the latest course");
 assert.match(studentMobileCardHtml(pinky), /data-action="student-quick-add" data-id="pinky"/, "each student card has a quick add shortcut");
+const renewalStudent = { ...pinky, enrollmentStatus: "paid", remaining: 0 };
+for (const html of [studentMobileCardHtml(renewalStudent), studentDetailHtml(renewalStudent)]) {
+  assert.match(html, /people-name-row"><h2>Pinky<\/h2><span class="people-renewal-badge">需續費<\/span>/, "renewal notice appears immediately beside the student name");
+  assert.doesNotMatch(html, /已付款 · 需續費|people-status needs-payment/, "old payment warning is removed from below the summary");
+}
 const yearForm = { elements: { id: { value: "" }, recordDate: { value: "16-Nov-2026" } } };
 renderStudentYears(yearForm, 2025);
 assert.match(node("#student-year-choices").innerHTML, /name="enrollmentYear" value="2025" checked/, "2025 stays selected in the student form");
