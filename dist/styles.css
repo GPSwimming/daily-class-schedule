@@ -1096,16 +1096,36 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .people-history-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .people-history-actions .mini-button { white-space: nowrap; }
 .people-history-mobile { margin: 10px 0 0; }
-.student-history-person { margin: 4px 0 12px; font-size: .94rem; }
+.student-history-person { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 4px 0 12px; font-size: .94rem; }
+.student-history-person > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.student-history-person .lesson-unpaid-tag { flex: 0 0 auto; font-size: .72rem; }
 .student-history-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
 .student-history-stats > div { display: grid; gap: 4px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--paper-strong); font-size: .8rem; }
 .student-history-stats strong { color: var(--ink); font-size: 1.1rem; }
 .student-history-heading { margin: 16px 0 8px; font-size: .95rem; }
 .student-history-rows { display: grid; gap: 8px; }
-.student-history-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px; border: 1px solid var(--line); border-radius: 10px; }
-.student-history-row > div { display: grid; gap: 3px; min-width: 0; font-size: .82rem; }
-.student-history-row span { overflow-wrap: anywhere; }
-.student-history-row small { color: var(--muted); }
+.student-history-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.student-history-row[data-booking-id] { cursor: pointer; }
+.student-history-row[data-booking-id]:hover { border-color: var(--teal); }
+.student-history-row[data-booking-id]:focus-visible { outline: 3px solid #267da8; outline-offset: 2px; }
+.student-history-row-main { display: grid; flex: 1 1 auto; gap: 3px; min-width: 0; font-size: .82rem; }
+.student-history-row-main > span { overflow-wrap: anywhere; }
+.student-history-row-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.student-history-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+.student-history-mark { min-width: 45px; min-height: 38px; padding: 5px 7px; border: 1px solid currentColor; border-radius: 999px; background: var(--paper-strong); font: inherit; font-size: .76rem; font-weight: 800; cursor: pointer; }
+.student-history-mark.is-present { color: #4f862e; }
+.student-history-mark.is-absent { color: #ad3123; }
+.student-history-mark.is-present:hover { color: white; background: #629746; }
+.student-history-mark.is-absent:hover { color: white; background: #ad3123; }
+.student-history-badge { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 27px; padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 800; white-space: nowrap; }
+.student-history-badge.is-pending, .student-history-badge.is-absent { color: #ab3127; background: #f9e2df; }
+.student-history-badge.is-present { color: #397320; background: #e6f1db; }
+.student-history-badge.is-leave { color: #80479e; background: #f0e4f6; }
+.history-absence-dialog p { margin: 12px 0; color: var(--muted); }
+.history-absence-choices { display: grid; gap: 9px; }
+.history-absence-choices button { display: grid; gap: 4px; width: 100%; padding: 12px 14px; border: 1px solid currentColor; border-radius: 12px; background: var(--paper-strong); color: #80479e; font: inherit; font-weight: 800; text-align: left; cursor: pointer; }
+.history-absence-choices button + button { color: #ab3127; }
+.history-absence-choices button small { color: var(--muted); font-size: .76rem; font-weight: 400; }
 @media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } }
 @media (max-width: 360px) {
   .lesson-detail-student-row { grid-template-columns: minmax(0, 1fr); }

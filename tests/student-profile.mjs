@@ -256,9 +256,30 @@ assert.match(profileHtml, /居住地點<\/th><td>堅尼地城<\/td><\/tr><tr><th
 assert.doesNotMatch(profileHtml, /出生月份|出生年份|性別|初選泳池地區|課堂與地區/, "redundant rows and empty location section are removed");
 const overviewHtml = studentMobileCardHtml(profileStudent);
 assert.match(overviewHtml, /data-action="student-history"[^>]*>歷史課堂資訊<\/button><button[^>]*data-action="student-invoice" data-id="profile-preview"[^>]*>安排付款/, "history and payment actions appear together on the student card");
-assert.match(overviewHtml, /people-balance-summary">已買 \d+ 堂 · 已編排 \d+ 堂 · 已完成 \d+ 堂 · 剩餘 \d+ 堂<\/div>[\s\S]*student-overview-footer/, "four lesson counts appear above the card actions");
+assert.match(overviewHtml, /people-balance-summary">已買 \d+ 堂 · 已完成 \d+ 堂 · 已記缺席 \d+ 堂 · 剩餘 \d+ 堂<\/div>[\s\S]*student-overview-footer/, "card shows the four requested lesson counts in order");
+const mixedAttendanceCard = studentMobileCardHtml({ ...profileStudent, prepaid: 4, history: [
+  { type: "completed", attendanceStatus: "present" },
+  { type: "completed", attendanceStatus: "absent" },
+  { type: "rescheduled", attendanceStatus: "absent", parentLeave: true }
+] });
+assert.match(mixedAttendanceCard, /已買 4 堂 · 已完成 1 堂 · 已記缺席 1 堂 · 剩餘 2 堂/, "deducted absence is separate from attended lessons and leave does not reduce the balance");
 const datedOverview = studentMobileCardHtml({ ...profileStudent, nextDate: "2026-07-13", nextTime: "20:00" });
 assert.match(datedOverview, /最新課堂: 2026-07-13 · 20:00<\/small><div class="people-balance-summary">/, "latest lesson label precedes the balance figures");
+const scheduledProfile = { ...profileStudent, nextDate: "2026-09-22", nextTime: "19:00", history: [] };
+const scheduledBookings = [
+  { id: "old-entry-added-last", date: "2020-01-01", start: "19:00", end: "20:00", studentIds: [scheduledProfile.id], attendance: {} },
+  { id: "later-upcoming", date: "2099-01-03", start: "20:00", end: "21:00", studentIds: [scheduledProfile.id], attendance: {} },
+  { id: "nearest-upcoming", date: "2099-01-02", start: "18:00", end: "19:00", studentIds: [scheduledProfile.id], attendance: {} },
+  { id: "recent-past", date: "2020-02-03", start: "17:00", end: "18:00", studentIds: [scheduledProfile.id], attendance: {} }
+];
+state.suite.lessonBookings.push(...scheduledBookings);
+assert.match(studentMobileCardHtml(scheduledProfile), /最新課堂: 2099-01-02 · 18:00/, "card chooses the nearest upcoming class by lesson date, ignoring a stale saved next date and backdated entry order");
+assert.match(studentDetailHtml(scheduledProfile), /最新課堂: 2099-01-02 · 18:00/, "desktop card uses the same upcoming class");
+scheduledBookings[2].attendance[scheduledProfile.id] = { status: "present", charged: true };
+assert.match(studentMobileCardHtml(scheduledProfile), /最新課堂: 2099-01-03 · 20:00/, "already marked future classes are not shown as the next class to attend");
+state.suite.lessonBookings = state.suite.lessonBookings.filter((booking) => !["later-upcoming", "nearest-upcoming"].includes(booking.id));
+assert.match(studentMobileCardHtml(scheduledProfile), /最新課堂: 2020-02-03 · 17:00/, "without an upcoming class, the card chooses the latest past scheduled class");
+state.suite.lessonBookings = state.suite.lessonBookings.filter((booking) => !scheduledBookings.includes(booking));
 openStudentProfile({ ...profileStudent, birthMonth: "", birthYear: "", birthDate: "2020-05-15", gender: "男" });
 assert.match(node("#student-profile-content").innerHTML, /小朋友 \(M\)[\s\S]*出生日期<\/th><td>2020 年 5 月/, "legacy date and male values use the same display");
 assert.doesNotMatch(profileHtml, /年齡組別|學生年齡|學生狀態|今日日期|學生加入年份|現時課堂地點|負責導師|下一堂|預繳堂數|剩餘堂數|課堂時間|課堂原價|折扣優惠|工作地點/, "profile omits crossed-out items");

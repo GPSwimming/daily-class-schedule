@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#fbfaf6" />
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=student-balance-layout-1" />
+    <link rel="stylesheet" href="./styles.css?v=history-attendance-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -241,6 +241,13 @@
       <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-history-dialog">關閉</button></div>
     </dialog>
 
+    <dialog id="history-absence-dialog" class="modal modal-small history-absence-dialog" aria-labelledby="history-absence-title">
+      <div class="modal-header"><h2 id="history-absence-title">確認缺席安排</h2><button class="icon-button" type="button" data-close="history-absence-dialog" aria-label="關閉">×</button></div>
+      <p>請選擇今堂點樣處理：</p>
+      <div class="history-absence-choices"><button type="button" data-action="history-absence-choice" data-value="leave">請假／補堂<small>不扣除課堂，之後可以安排補堂</small></button><button type="button" data-action="history-absence-choice" data-value="deduct">缺席扣堂<small>扣除一堂，不安排補堂</small></button></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="history-absence-dialog">取消</button></div>
+    </dialog>
+
     <dialog id="invoice-missing-class-dialog" class="modal modal-small invoice-missing-dialog" aria-labelledby="invoice-missing-class-title">
       <div class="modal-header"><h2 id="invoice-missing-class-title">未有指定課堂</h2><button class="icon-button" type="button" data-close="invoice-missing-class-dialog" aria-label="關閉">×</button></div>
       <p>學生仲未揀課堂，請完善學生課堂資料後再製作收據。</p>
@@ -380,6 +387,6 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=auth-relogin-1" defer></script>
     <script src="./login-ui.js?v=mobile-viewport-1" defer></script>
-    <script src="./app.js?v=student-balance-layout-1" defer></script>
+    <script src="./app.js?v=history-attendance-1" defer></script>
   </body>
 </html>

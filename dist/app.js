@@ -43,6 +43,9 @@
     quickLesson: null,
     bookingDraft: null,
     lessonDetail: null,
+    lessonDetailReturnStudentId: "",
+    historyStudentId: "",
+    historyPendingAbsence: null,
     bookingLocationReturn: null,
     timePicker: null,
     peopleTab: "students",
@@ -744,6 +747,24 @@
     return date;
   }
 
+  function latestScheduledLesson(student) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id) && validDate(booking.date));
+    const candidates = bookings.map((booking) => ({ date: booking.date, time: booking.start, pending: lessonRecord(booking, student.id).status === "pending" }));
+    const bookedIds = new Set(bookings.map((booking) => booking.id));
+    (student.history || []).filter((entry) => ["completed", "rescheduled"].includes(entry.type) && validDate(entry.lessonDate) && !bookedIds.has(entry.bookingId))
+      .forEach((entry) => candidates.push({ date: entry.lessonDate, time: entry.lessonTime || "", pending: false }));
+    if (!bookings.length) {
+      const legacyDate = nextScheduledDate(student);
+      if (legacyDate) candidates.push({ date: legacyDate, time: student.nextTime || student.time || "", pending: true });
+    }
+    const today = todayYmd();
+    const upcoming = candidates.filter((item) => item.pending && item.date >= today)
+      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+    const previous = candidates.filter((item) => item.date < today || (item.date === today && !item.pending))
+      .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0];
+    return upcoming || previous || null;
+  }
+
   function lessonsForDate(dateString) {
     const legacy = state.students.filter((student) => !student.bookingManaged && nextScheduledDate(student) === dateString && student.status !== "inactive" && student.enrollmentStatus !== "pending")
       .map((student) => ({ kind: "legacy", student, time: student.nextTime || student.time }));
@@ -1205,21 +1226,23 @@
 
   function studentBalanceSummaryHtml(student) {
     const balance = lessonBalance(student);
-    return '<div class="people-balance-summary">已買 ' + balance.purchased + ' 堂 · 已編排 ' + balance.scheduled + ' 堂 · 已完成 ' + balance.completed + ' 堂 · 剩餘 ' + balance.remaining + ' 堂</div>';
+    const counts = studentHistoryCounts(student);
+    return '<div class="people-balance-summary">已買 ' + balance.purchased + ' 堂 · 已完成 ' + counts.attended + ' 堂 · 已記缺席 ' + counts.deductedAbsent + ' 堂 · 剩餘 ' + counts.remaining + ' 堂</div>';
   }
 
   function studentDetailHtml(student) {
     const course = latestEnrolledCourseForStudent(student);
     const nextDate = nextScheduledDate(student);
+    const latestLesson = latestScheduledLesson(student);
     const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(nextDate ? '最新課堂: ' + nextDate + ' · ' + (student.nextTime || student.time || '') : '未編排課堂') + '</small>' + studentBalanceSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
+    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(latestLesson ? '最新課堂: ' + latestLesson.date + ' · ' + latestLesson.time : '未編排課堂') + '</small>' + studentBalanceSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
       '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(nextDate ? nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
 
   }
 
   function studentMobileCardHtml(student) {
-    const nextDate = nextScheduledDate(student);
-    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : nextDate ? '最新課堂: ' + nextDate + ' · ' + (student.nextTime || student.time || '') : '未編排課堂') + '</small>' + (student.enrollmentStatus === "pending" ? '' : studentBalanceSummaryHtml(student)) + '</div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
+    const latestLesson = latestScheduledLesson(student);
+    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : latestLesson ? '最新課堂: ' + latestLesson.date + ' · ' + latestLesson.time : '未編排課堂') + '</small>' + (student.enrollmentStatus === "pending" ? '' : studentBalanceSummaryHtml(student)) + '</div></div>' + studentOverviewFooterHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
 
   }
 
@@ -2752,37 +2775,75 @@
     return { purchased: Number(student.prepaid) || 0, scheduled: scheduledIds.size, completed: completed.length, remaining: Number(student.remaining) || 0 };
   }
 
+  function studentHistoryCounts(student) {
+    const entries = student.history || [];
+    const attended = entries.filter((entry) => entry.type === "completed" && entry.attendanceStatus !== "absent").length;
+    const deductedAbsent = entries.filter((entry) => entry.type === "completed" && entry.attendanceStatus === "absent").length;
+    const leave = entries.filter((entry) => entry.type === "rescheduled" && entry.attendanceStatus === "absent" && entry.parentLeave).length;
+    const purchased = Number(student.prepaid) || 0;
+    return { attended, deductedAbsent, leave, remaining: Math.max(0, purchased - attended - deductedAbsent) };
+  }
+
   function openStudentHistory(student) {
     if (!student) return;
+    state.historyStudentId = student.id;
     const balance = lessonBalance(student);
+    const counts = studentHistoryCounts(student);
     const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id));
     const bookingIds = new Set(bookings.map((booking) => booking.id));
     const completedHistory = student.history.filter((entry) => (entry.type === "completed" || entry.type === "rescheduled") && !bookingIds.has(entry.bookingId));
     const rows = bookings.map((booking) => {
       const record = lessonRecord(booking, student.id);
       return { date: booking.date, time: booking.start + " – " + booking.end, course: booking.courseName,
-        status: record.status === "absent" && !record.deduct ? "leave" : record.status, bookingId: booking.id };
+        status: record.status === "absent" && !record.deduct && record.leave ? "leave" : record.status, bookingId: booking.id };
     })
-      .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? "present" : "leave", bookingId: "" })))
+      .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? entry.attendanceStatus === "absent" ? "absent" : "present" : entry.parentLeave ? "leave" : "absent", bookingId: "" })))
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     document.querySelector("#student-history-title").textContent = "歷史課堂資訊";
     document.querySelector("#student-history-content").innerHTML =
-      '<p class="student-history-person"><strong>' + escapeHtml(student.name) + '</strong>' + (student.studentNumber ? ' (' + escapeHtml(student.studentNumber) + ')' : '') + '</p>' +
-      '<div class="student-history-stats"><div>已買課堂<strong>' + balance.purchased + ' 堂</strong></div><div>已編排課堂<strong>' + balance.scheduled + ' 堂</strong></div><div>已完成課堂<strong>' + balance.completed + ' 堂</strong></div><div>剩餘課堂<strong>' + balance.remaining + ' 堂</strong></div></div>' +
-      (student.unpaidLessons ? '<p class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</p>' : '') +
-      '<h3 class="student-history-heading">已編排課堂日期及時間</h3>' +
-      (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"><div><strong>' + escapeHtml(row.date) + '</strong><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span><small>' +
-        escapeHtml(({ present: "已出席", absent: "缺席", leave: "請假／補堂", pending: "未點名" })[row.status] || "未點名") + '</small></div>' +
-        (row.bookingId ? '<button class="mini-button" type="button" data-action="history-open-booking" data-id="' + escapeHtml(row.bookingId) + '">' + (row.status === "pending" ? "點名" : "查看") + '</button>' : '') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
+      '<div class="student-history-person"><span><strong>' + escapeHtml(student.name) + '</strong>' + (student.studentNumber ? ' (' + escapeHtml(student.studentNumber) + ')' : '') + '</span>' +
+      (student.unpaidLessons ? '<span class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</span>' : '') + '</div>' +
+      '<div class="student-history-stats"><div>已買課堂<strong>' + balance.purchased + ' 堂</strong></div><div>已編排課堂<strong>' + balance.scheduled + ' 堂</strong></div><div>已出席課堂<strong>' + counts.attended + ' 堂</strong></div><div>缺席課堂 (扣堂)<strong>' + counts.deductedAbsent + ' 堂</strong></div><div>已請假課堂<strong>' + counts.leave + ' 堂</strong></div><div>剩餘課堂<strong>' + counts.remaining + ' 堂</strong></div></div>' +
+      '<h3 class="student-history-heading">已編排課堂</h3>' +
+      (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
+        (row.bookingId ? '<div class="student-history-row-actions">' + (row.status === "pending" ? '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">出席</button><button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">缺席</button>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] + '</span>') + '</div>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假", pending: "未點名" })[row.status] + '</span>') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
     document.querySelector("#student-history-dialog").showModal();
     document.body.classList.add("modal-open");
   }
 
-  function openLessonDetail(booking) {
+  function markHistoryAttendance(bookingId, studentId, status, deduct, leave) {
+    const booking = findById(state.suite.lessonBookings, bookingId);
+    const student = findById(state.students, studentId);
+    if (!booking || !student || !booking.studentIds.includes(studentId) || lessonRecord(booking, studentId).status !== "pending") return;
+    state.lessonDetail = lessonDetailDraft(booking);
+    state.lessonDetailReturnStudentId = studentId;
+    Object.assign(state.lessonDetail.attendance[studentId], { status, deduct, leave });
+    document.querySelector("#student-history-dialog").close();
+    if (!saveLessonDetail()) {
+      const message = document.querySelector("#lesson-detail-error").textContent || "點名未能儲存，請重試。";
+      state.lessonDetailReturnStudentId = "";
+      openStudentHistory(student);
+      showToast(message);
+    }
+  }
+
+  function openHistoryBooking(bookingId) {
+    const booking = findById(state.suite.lessonBookings, bookingId);
     if (!booking) return;
-    state.lessonDetail = { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
+    document.querySelector("#student-history-dialog").close();
+    openLessonDetail(booking, state.historyStudentId);
+  }
+
+  function lessonDetailDraft(booking) {
+    return { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
       attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(), makeupStudentId: "",
       makeupMonth: parseDate(booking.date), makeupDate: "", makeupStart: booking.start, makeupEnd: booking.end, cancelMakeupBookingId: "" };
+  }
+
+  function openLessonDetail(booking, returnStudentId = "") {
+    if (!booking) return;
+    state.lessonDetailReturnStudentId = returnStudentId;
+    state.lessonDetail = lessonDetailDraft(booking);
     renderLessonDetail();
     document.querySelector("#lesson-detail-dialog").showModal();
     document.body.classList.add("modal-open");
@@ -2925,16 +2986,16 @@
     const makeupStart = normalizeEnteredTime(draft.makeupStart);
     const makeupEnd = normalizeEnteredTime(draft.makeupEnd, true);
     if (draft.makeupStudentId && (!validDate(makeupDate) || makeupDate <= booking.date || slotError(makeupDate, makeupStart, makeupEnd))) {
-      error.textContent = "請選擇原課堂之後的有效補堂日期及時間。"; return;
+      error.textContent = "請選擇原課堂之後的有效補堂日期及時間。"; return false;
     }
     if (draft.makeupStudentId && state.suite.lessonBookings.some((item) => item.id !== booking.id && item.id !== draft.attendance[draft.makeupStudentId]?.makeupBookingId &&
       item.date === makeupDate && item.studentIds.includes(draft.makeupStudentId) && timeMinutes(makeupStart) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(makeupEnd))) {
-      error.textContent = "補堂時間與學生已有課堂重疊。"; return;
+      error.textContent = "補堂時間與學生已有課堂重疊。"; return false;
     }
     const cancellingMakeup = findById(state.suite.lessonBookings, draft.cancelMakeupBookingId);
     if (cancellingMakeup && (Object.values(cancellingMakeup.attendance || {}).some((record) => record.status && record.status !== "pending") ||
       state.students.some((student) => student.history?.some((entry) => entry.bookingId === cancellingMakeup.id)))) {
-      error.textContent = "補堂已點名，不能取消已完成的課堂。"; return;
+      error.textContent = "補堂已點名，不能取消已完成的課堂。"; return false;
     }
     try {
       booking.lessonType = draft.lessonType;
@@ -2996,11 +3057,15 @@
       state.students = priorStudents;
       state.suite.lessonBookings = priorBookings;
       error.textContent = problem.message || "儲存失敗，請重試。";
-      return;
+      return false;
     }
     document.querySelector("#lesson-detail-dialog").close();
     document.body.classList.remove("modal-open");
     renderModule(); showToast("課堂詳情已儲存");
+    const returnStudentId = state.lessonDetailReturnStudentId;
+    state.lessonDetailReturnStudentId = "";
+    if (returnStudentId) openStudentHistory(findById(state.students, returnStudentId));
+    return true;
   }
 
   function openBookingForm(slot, existing) {
@@ -3833,6 +3898,8 @@
     if (!state.loggedIn) return;
     const button = event.target.closest("button");
     if (!button) {
+      const historyRow = event.target.closest(".student-history-row[data-booking-id]");
+      if (historyRow) return openHistoryBooking(historyRow.dataset.bookingId);
       const studentCard = event.target.closest(".student-profile-trigger");
       if (state.currentModule === "people" && studentCard && !event.target.closest("summary, a, input, select, textarea, details[open]")) {
         openStudentProfile(findById(state.students, studentCard.dataset.studentId));
@@ -3853,6 +3920,13 @@
       return;
     }
     if (button.dataset.close) {
+      if (button.dataset.close === "lesson-detail-dialog" && state.lessonDetailReturnStudentId) {
+        document.querySelector("#lesson-detail-dialog").close();
+        const studentId = state.lessonDetailReturnStudentId;
+        state.lessonDetailReturnStudentId = "";
+        return openStudentHistory(findById(state.students, studentId));
+      }
+      if (button.dataset.close === "history-absence-dialog") state.historyPendingAbsence = null;
       if (button.dataset.close === "form-dialog" && state.bookingLocationReturn) {
         closeForm();
         return returnToBookingFromPoolForm();
@@ -4052,9 +4126,20 @@
       const student = findById(state.students, id);
       return student && showLessonInvoice(student, invoiceBookingForStudent(student));
     }
-    if (action === "history-open-booking") {
-      document.querySelector("#student-history-dialog").close();
-      return openLessonDetail(findById(state.suite.lessonBookings, id));
+    if (action === "history-open-booking") return openHistoryBooking(id);
+    if (action === "history-mark-present") return markHistoryAttendance(id, button.dataset.studentId, "present", true, false);
+    if (action === "history-mark-absent") {
+      state.historyPendingAbsence = { bookingId: id, studentId: button.dataset.studentId };
+      document.querySelector("#history-absence-dialog").showModal();
+      document.body.classList.add("modal-open");
+      return;
+    }
+    if (action === "history-absence-choice") {
+      const pending = state.historyPendingAbsence;
+      if (!pending) return;
+      state.historyPendingAbsence = null;
+      document.querySelector("#history-absence-dialog").close();
+      return markHistoryAttendance(pending.bookingId, pending.studentId, "absent", button.dataset.value === "deduct", button.dataset.value === "leave");
     }
     if (action === "lesson-detail-edit") {
       const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
@@ -4304,6 +4389,11 @@
   });
 
   document.addEventListener("keydown", (event) => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".student-history-row[data-booking-id]")) {
+      event.preventDefault();
+      openHistoryBooking(event.target.dataset.bookingId);
+      return;
+    }
     if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".student-profile-trigger") && state.currentModule === "people") {
       event.preventDefault();
       openStudentProfile(findById(state.students, event.target.dataset.studentId));
