@@ -3264,10 +3264,32 @@
         roomName: room?.label || group.roomName || "", createdAt: dateIndex === 0 && groupIndex === 0 && old ? old.createdAt : new Date().toISOString() };
     }));
     const remaining = previous.filter((item) => item.id !== draft.editingId);
+    const bookingsToSave = remaining.slice();
+    let joinedCount = 0;
+    const samePool = (a, b) => {
+      const first = String(locationNameForId(a.roomId, a.roomName) || "").trim();
+      const second = String(locationNameForId(b.roomId, b.roomName) || "").trim();
+      return Boolean(first && second && first.toLocaleLowerCase() === second.toLocaleLowerCase());
+    };
     for (const booking of created) {
-      const overlaps = remaining.concat(created.filter((item) => item !== booking)).some((item) => item.date === booking.date && timeMinutes(booking.start) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(booking.end) &&
-        (item.studentIds.some((id) => booking.studentIds.includes(id)) || item.tutorIds.some((id) => booking.tutorIds.includes(id))));
-      if (overlaps) { errorNode.textContent = booking.date + " 有學生或導師已安排同時段課堂。"; return; }
+      const conflicting = bookingsToSave.filter((item) => item.date === booking.date && timeMinutes(booking.start) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(booking.end));
+      const sharedTutor = (item) => item.tutorIds.some((id) => booking.tutorIds.includes(id));
+      const otherPool = conflicting.find((item) => sharedTutor(item) && !samePool(item, booking));
+      if (otherPool) { errorNode.textContent = booking.date + " 同一時間，所選導師已在「" + (locationNameForId(otherPool.roomId, otherPool.roomName) || "其他泳池") + "」上課，無法安排到不同泳池。"; return; }
+      const sharedStudent = conflicting.find((item) => item.studentIds.some((id) => booking.studentIds.includes(id)));
+      if (sharedStudent) { errorNode.textContent = booking.date + " 有學生已安排同時段課堂。"; return; }
+      const matching = !draft.editingId && conflicting.find((item) =>
+        item.start === booking.start && item.end === booking.end && samePool(item, booking) &&
+        sameCourseValue(item.courseName, booking.courseName) &&
+        item.tutorIds.length === booking.tutorIds.length && item.tutorIds.every((id) => booking.tutorIds.includes(id)));
+      if (matching) {
+        const index = bookingsToSave.indexOf(matching);
+        bookingsToSave[index] = { ...matching, studentIds: [...matching.studentIds, ...booking.studentIds] };
+        joinedCount += booking.studentIds.length;
+      } else {
+        if (conflicting.some(sharedTutor)) { errorNode.textContent = booking.date + " 所選導師已安排同時段課堂；請選擇相同時間、課程及泳池加入現有班別。"; return; }
+        bookingsToSave.push(booking);
+      }
       const legacyOverlap = booking.studentIds.some((id) => {
         const student = findById(state.students, id);
         if (!student || student.bookingManaged || student.nextDate !== booking.date) return false;
@@ -3278,13 +3300,13 @@
       if (legacyOverlap) { errorNode.textContent = booking.date + " 有學生已安排同時段課堂。"; return; }
     }
     for (const [date] of dates) {
-      const intervals = remaining.concat(created).filter((item) => item.date === date).flatMap((item) => [[timeMinutes(item.start), 1], [timeMinutes(item.end), -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const intervals = bookingsToSave.filter((item) => item.date === date).flatMap((item) => [[timeMinutes(item.start), 1], [timeMinutes(item.end), -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       let concurrent = 0;
       if (intervals.some(([, delta]) => (concurrent += delta) > 5)) { errorNode.textContent = date + " 同一時間最多可有五個課堂。"; return; }
     }
     const touched = new Set([...(old?.studentIds || []), ...draft.groups.flatMap((group) => [...group.studentIds])]);
     const snapshots = [...touched].map((id) => { const student = findById(state.students, id); return student && [student, student.nextDate, student.nextTime, student.bookingManaged, student.bookingFallbackDate, student.bookingFallbackTime]; }).filter(Boolean);
-    state.suite.lessonBookings = remaining.concat(created);
+    state.suite.lessonBookings = bookingsToSave;
     touched.forEach(syncBookingStudent);
     try { saveAll(); }
     catch {
@@ -3297,7 +3319,7 @@
     document.body.classList.toggle("modal-open", elements.formDialog.open);
     state.scheduleDate = dates[0][0];
     renderModule();
-    showToast("已預約 " + created.length + " 個日期的課堂");
+    showToast(joinedCount ? "已將 " + joinedCount + " 位學生加入現有班別" : "已預約 " + created.length + " 個日期的課堂");
   }
 
   function completeBooking(booking) {

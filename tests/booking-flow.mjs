@@ -538,4 +538,22 @@ await click({ action: "history-add-choice", value: "other" });
 assert.equal(node("#quick-lesson-dialog").open, true, "other date opens quick add");
 assert.equal(context.bookingFlowState.quickLessonStudentId, "history-shortcut", "other date retains the same student");
 assert.deepEqual([node("#quick-lesson-date").value, node("#quick-lesson-start").value, node("#quick-lesson-end").value], quickDefaults, "other date keeps quick add defaults");
+const sharedLesson = { id: "shared-pool-lesson", date: "2027-01-05", start: "19:00", end: "20:00",
+  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["s1"],
+  roomId: "pool:%E7%94%B2%E6%B3%B3%E6%B1%A0", roomName: "甲泳池", attendance: { s1: { status: "present" } } };
+context.bookingFlowState.suite.lessonBookings.push(sharedLesson);
+const makeJoiningDraft = (date, roomId) => ({ editingId: "", groups: [{ courseId: "reference-0", courseName: "課程甲",
+  tutorIds: new Set(["t1"]), studentIds: new Set(["s3"]), roomId, roomName: "" }],
+  dates: { [date]: { start: "19:00", end: "20:00" } } });
+context.bookingFlowState.bookingDraft = makeJoiningDraft("2027-01-05", sharedLesson.roomId);
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+let joinedLessons = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-05");
+assert.equal(joinedLessons.length, 1, "same tutor, time, course and pool joins the existing class instead of creating a second booking");
+assert.deepEqual(joinedLessons[0].studentIds, ["s1", "s3"], "the added student joins the existing group's student list");
+assert.deepEqual(joinedLessons[0].attendance.s1, { status: "present" }, "joining preserves existing attendance");
+context.bookingFlowState.bookingDraft = makeJoiningDraft("2027-01-05", "pool:%E4%B9%99%E6%B3%B3%E6%B1%A0");
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+assert.match(node("#booking-error").textContent, /導師已在.*甲泳池.*不同泳池/, "same tutor at another pool gives a clear scheduling warning");
+joinedLessons = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-05");
+assert.equal(joinedLessons.length, 1, "rejected cross-pool booking leaves the existing class intact");
 console.log("Booking flow tests passed: course matching, pool filtering, cross-pool students, multi-date save and confirmed cancellation.");
