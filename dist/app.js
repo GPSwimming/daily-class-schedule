@@ -2835,6 +2835,17 @@
     return { attended, deductedAbsent, leave, remaining: Math.max(0, purchased - attended - deductedAbsent) };
   }
 
+  function historyBookingBounds(studentId) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(studentId) && validDate(booking.date))
+      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+    return bookings.length ? { first: bookings[0], last: bookings[bookings.length - 1] } : null;
+  }
+
+  function historyAddLabel(booking, weeks) {
+    const date = formatYmd(addDays(parseDate(booking.date), weeks * 7));
+    return "新增 " + date + " (" + WEEKDAYS[parseDate(date).getDay()] + ") " + booking.start + "-" + booking.end + " 課堂";
+  }
+
   function openStudentHistory(student) {
     if (!student) return;
     state.historyStudentId = student.id;
@@ -4197,19 +4208,25 @@
     }
     if (action === "student-history") return openStudentHistory(findById(state.students, id));
     if (action === "history-add-lesson") {
-      const booking = findById(state.suite.lessonBookings, state.historyAnchorId);
-      if (!booking) return showToast("請先為學員編排一堂課堂，再使用同時段新增。");
-      document.querySelector("#history-add-description").textContent = "以 " + booking.date + " " + booking.start + "–" + booking.end + " 為參考，為同一學員新增課堂。";
+      const bounds = historyBookingBounds(state.historyStudentId);
+      const next = document.querySelector("#history-add-next");
+      const previous = document.querySelector("#history-add-previous");
+      next.textContent = bounds ? historyAddLabel(bounds.last, 1) : "暫未有已編排課堂";
+      previous.textContent = bounds ? historyAddLabel(bounds.first, -1) : "暫未有最早課堂可供補錄";
+      next.disabled = previous.disabled = !bounds;
       document.querySelector("#student-history-dialog").close();
       document.querySelector("#history-add-dialog").showModal();
       return;
     }
-    if (action === "history-add-week") {
-      const booking = findById(state.suite.lessonBookings, state.historyAnchorId);
+    if (action === "history-add-choice") {
       const studentId = state.historyStudentId;
       document.querySelector("#history-add-dialog").close();
-      if (!booking || !studentId) return;
-      openBookingForm({ date: formatYmd(addDays(parseDate(booking.date), Number(button.dataset.delta) * 7)), start: booking.start, end: booking.end, studentId });
+      if (!studentId) return;
+      if (button.dataset.value === "other") return openQuickLesson(null, studentId);
+      const bounds = historyBookingBounds(studentId);
+      const booking = button.dataset.value === "next" ? bounds?.last : bounds?.first;
+      if (!booking) return;
+      openBookingForm({ date: formatYmd(addDays(parseDate(booking.date), button.dataset.value === "next" ? 7 : -7)), start: booking.start, end: booking.end, studentId });
       return;
     }
     if (action === "student-invoice") {

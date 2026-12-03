@@ -136,7 +136,11 @@ summary:focus-visible {
   font-size: 1rem;
 }
 
-.header-actions { gap: 6px; }
+.header-actions { position: relative; gap: 6px; }
+.course-more-button { background: var(--paper); }
+.course-top-menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; display: grid; gap: 3px; width: min(260px, calc(100vw - 30px)); padding: 8px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-large); }
+.course-top-menu button { min-height: 44px; padding: 8px 12px; color: var(--ink); background: transparent; border: 0; border-radius: 8px; font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
+.course-top-menu button:hover { background: var(--blue-soft); }
 .month-pass-link {
   display: inline-flex;
   width: 44px;
@@ -1111,8 +1115,9 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-stats strong { color: var(--ink); font-size: 1.1rem; }
 .student-history-heading { margin: 16px 0 8px; font-size: .95rem; }
 .student-history-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.student-history-add { width: 38px; height: 38px; border: 1px solid var(--teal-dark); border-radius: 10px; color: white; background: var(--teal-dark); font-size: 1.4rem; font-weight: 700; cursor: pointer; }
-.history-add-options { display: grid; gap: 10px; margin-top: 18px; }
+.student-history-add { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--teal); border-radius: 9px; color: var(--paper-strong); background: var(--teal); font-size: 1.25rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.history-add-options { display: grid; gap: 10px; margin-top: 20px; }
+.history-add-options .button { width: 100%; min-width: 0; min-height: 52px; padding: 10px 12px; font-size: .92rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .student-history-rows { display: grid; gap: 8px; }
 .student-history-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .student-history-row[data-booking-id] { cursor: pointer; }

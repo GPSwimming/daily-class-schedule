@@ -510,4 +510,32 @@ node("#quick-lesson-start").value = "14:00";
 node("#quick-lesson-end").value = "15:00";
 handlers.get("submit")({ target: { id: "quick-lesson-form" }, preventDefault() {} });
 assert.match(node("#booking-groups").innerHTML, /data-action="booking-remove-student"[^>]+data-value="s1"/, "quick add preselects the card's student in the booking form");
+await click({ close: "booking-dialog" });
+await click({ action: "student-quick-add", id: "s1" });
+const quickDefaults = [node("#quick-lesson-date").value, node("#quick-lesson-start").value, node("#quick-lesson-end").value];
+await click({ close: "quick-lesson-dialog" });
+const shortcutStudent = context.bookingFlowState.students.find((item) => item.id === "s1");
+context.bookingFlowState.students.push({ ...shortcutStudent, id: "history-shortcut", history: [] });
+for (const [date, id] of [["2026-09-15", "first"], ["2026-12-01", "last"]]) {
+  context.bookingFlowState.suite.lessonBookings.push({ ...historyBaseBooking, id: "shortcut-" + id, date,
+    start: "19:00", end: "20:00", studentIds: ["history-shortcut"], attendance: {} });
+}
+await click({ action: "student-history", id: "history-shortcut" });
+await click({ action: "history-add-lesson" });
+assert.equal(node("#history-add-next").textContent, "新增 2026-12-08 (星期二) 19:00-20:00 課堂", "next option follows the latest scheduled class");
+assert.equal(node("#history-add-previous").textContent, "新增 2026-09-08 (星期二) 19:00-20:00 課堂", "backdate option precedes the first scheduled class");
+await click({ action: "history-add-choice", value: "next" });
+assert.deepEqual(Object.keys(context.bookingFlowState.bookingDraft.dates), ["2026-12-08"], "next option opens the booking form on the right date");
+await click({ close: "booking-dialog" });
+await click({ action: "student-history", id: "history-shortcut" });
+await click({ action: "history-add-lesson" });
+await click({ action: "history-add-choice", value: "previous" });
+assert.deepEqual(Object.keys(context.bookingFlowState.bookingDraft.dates), ["2026-09-08"], "backdate option opens the booking form before the earliest class");
+await click({ close: "booking-dialog" });
+await click({ action: "student-history", id: "history-shortcut" });
+await click({ action: "history-add-lesson" });
+await click({ action: "history-add-choice", value: "other" });
+assert.equal(node("#quick-lesson-dialog").open, true, "other date opens quick add");
+assert.equal(context.bookingFlowState.quickLessonStudentId, "history-shortcut", "other date retains the same student");
+assert.deepEqual([node("#quick-lesson-date").value, node("#quick-lesson-start").value, node("#quick-lesson-end").value], quickDefaults, "other date keeps quick add defaults");
 console.log("Booking flow tests passed: course matching, pool filtering, cross-pool students, multi-date save and confirmed cancellation.");
