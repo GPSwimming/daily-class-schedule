@@ -210,6 +210,16 @@ await click({ action: "booking-filter-pool", group: "1", value: "pool:%E7%94%B2%
 await click({ action: "booking-student", group: "1", value: "s2" });
 await click({ action: "booking-date", date: "2026-11-12" });
 assert.match(node("#booking-selected-count").textContent, /2/, "calendar supports multiple lesson dates");
+handlers.get("change")({ target: { id: "booking-repeat-enabled", checked: true, matches: () => false } });
+assert.equal(node("#booking-repeat-options").hidden, false, "weekly repeat options open on request");
+assert.equal(context.bookingFlowState.bookingDraft.repeat.count, 4, "weekly repeat defaults to four occurrences");
+assert.equal(Object.keys(context.bookingFlowState.bookingDraft.dates).length, 4, "four weekly dates are generated without duplicating manually selected dates");
+await click({ action: "booking-repeat-day", day: "1" });
+assert.equal(Object.keys(context.bookingFlowState.bookingDraft.dates).length, 8, "a second weekday adds four lessons");
+handlers.get("change")({ target: { id: "booking-repeat-interval", value: "2", matches: () => false } });
+assert.equal(Object.keys(context.bookingFlowState.bookingDraft.dates).length, 9, "fortnightly intervals keep four occurrences per weekday plus an independently selected date");
+handlers.get("change")({ target: { id: "booking-repeat-enabled", checked: false, matches: () => false } });
+assert.equal(Object.keys(context.bookingFlowState.bookingDraft.dates).length, 2, "turning off repetition restores only manually selected dates");
 await click({ action: "booking-student", group: "0", value: "s5" });
 await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
 assert.match(node("#booking-error").textContent, /須已報讀該課程/, "save rejects a student enrolled in a different course name");

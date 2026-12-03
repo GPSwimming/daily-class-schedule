@@ -175,7 +175,7 @@ assert.doesNotMatch(content(), /新增課程/, "people header no longer has a co
 assert.match(content(), /匯入學生/, "people header has the clearly labelled student import action");
 assert.match(content(), /新增導師/, "people header has separate tutor action");
 assert.match(content(), /新增學生/, "people header has separate student action");
-assert.equal((content().match(/people-metric-icon/g) || []).length, 5, "all five people metrics render matching SVG icons");
+assert.equal((content().match(/people-metric-icon/g) || []).length, 4, "four people metrics render matching SVG icons without a duplicate tutor tile");
 assert.match(content(), /待確認學員/, "pending student filter is available");
 assert.equal(node("#module-actions").innerHTML, "", "people heading does not duplicate the add-student action");
 assert.equal(node("#theme-toggle").hidden, true, "theme control is hidden outside the homepage");
@@ -251,7 +251,7 @@ assert.match(content(), /課堂泳池/, "swimming location page uses the new poo
 assert.match(content(), /泳池地點/, "swimming location page uses the place selector");
 assert.match(content(), /location-summary-grid/, "swimming location page has the matching information cards");
 assert.doesNotMatch(content(), /舊有地點清單|使用中但未列入的泳班地點|主池 A 線/, "retired location sections and values are absent");
-assert.equal(node(".module-heading").hidden, false, "swimming location page uses the course-style heading");
+assert.equal(node(".module-heading").hidden, true, "swimming location page starts with the public pool box");
 assert.equal(node("#location-top-actions").hidden, false, "swimming location top actions are visible");
 await click({ action: "select-location-pool", value: "測試泳池" });
 await click({ action: "select-location-place", value: "室內池" });

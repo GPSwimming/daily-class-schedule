@@ -54,6 +54,7 @@
     peoplePool: "",
     peopleLayout: "cards",
     peopleMenuOpen: false,
+    courseMenuOpen: false,
     selectedStudentId: null,
     studentFormPhoto: "",
     pendingStudentImport: null,
@@ -121,6 +122,8 @@
     logoutButton: document.querySelector("#logout-button"),
     peopleTopActions: document.querySelector("#people-top-actions"),
     peopleMoreButton: document.querySelector("#people-more-button"),
+    courseMoreButton: document.querySelector("#course-more-button"),
+    courseTopMenu: document.querySelector("#course-top-menu"),
     locationTopActions: document.querySelector("#location-top-actions"),
     locationMoreButton: document.querySelector("#location-more-button"),
     formDialog: document.querySelector("#form-dialog"),
@@ -591,6 +594,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (!moduleMeta[id]) return;
+    if (id !== "courses") state.courseMenuOpen = false;
     state.currentModule = id;
     elements.homeView.hidden = true;
     elements.loggedOutView.hidden = true;
@@ -638,13 +642,16 @@
     setMonthPassChrome();
     elements.peopleTopActions.hidden = meta.id !== "people";
     elements.peopleMoreButton.hidden = meta.id !== "people";
+    elements.courseMoreButton.hidden = meta.id !== "courses";
+    elements.courseMoreButton.setAttribute("aria-expanded", String(meta.id === "courses" && state.courseMenuOpen));
+    elements.courseTopMenu.hidden = meta.id !== "courses" || !state.courseMenuOpen;
     elements.locationTopActions.hidden = meta.id !== "rooms";
     elements.locationMoreButton.hidden = meta.id !== "rooms";
     elements.themeToggle.hidden = true;
     elements.logoutButton.hidden = true;
     elements.peopleMoreButton.setAttribute("aria-expanded", String(meta.id === "people" && state.peopleMenuOpen));
     elements.locationMoreButton.setAttribute("aria-expanded", String(meta.id === "rooms" && state.locationMenuOpen));
-    elements.moduleHeading.hidden = meta.id === "schedule" || meta.id === "month-pass";
+    elements.moduleHeading.hidden = ["schedule", "month-pass", "courses", "rooms"].includes(meta.id);
     elements.moduleActions.innerHTML = moduleActionHtml(meta.id);
     const renderers = {
       schedule: renderSchedule,
@@ -685,7 +692,6 @@
   function moduleActionHtml(id) {
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
-      courses: ["add-course", "＋ 新增課程"],
       payments: ["add-payment", "＋ 記錄收款"],
       manual: ["add-manual", "＋ 新增紀錄"],
       accounts: ["add-tutor", "＋ 新增導師"],
@@ -713,7 +719,7 @@
     const isList = state.scheduleDisplay === "list";
     const listIcon = '<svg class="schedule-view-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1" stroke="currentColor" stroke-width="1.5"/><path d="M3 9.33h18M3 14.67h18M9 4v16" stroke="currentColor" stroke-width="1.4"/><path d="M5.2 6h1.6v1.6H5.2zM5.2 11.2h1.6v1.6H5.2zM5.2 16.4h1.6V18H5.2z" fill="currentColor"/></svg>';
     const calendarIcon = '<svg class="schedule-view-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1.5" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3v4M16.5 3v4M3 9h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M6.2 11.5h2.3v2.3H6.2zM10.9 11.5h2.3v2.3h-2.3zM15.6 11.5h2.3v2.3h-2.3zM6.2 16h2.3v2.3H6.2zM10.9 16h2.3v2.3h-2.3zM15.6 16h2.3v2.3h-2.3z" fill="currentColor"/></svg>';
-    const calendar = isList ? scheduleListHtml(selected, mode) : mode === "month" ? monthGridHtml(selected) : timelineGridHtml(selected, mode);
+    const calendar = isList ? scheduleListHtml(selected, mode) : mode === "month" ? monthGridHtml(selected) : mode === "week" ? weekSwipeHtml(selected) : timelineGridHtml(selected, mode);
     const selectedLessons = lessonsForDate(state.scheduleDate);
     const openText = String(state.suite.bookingOptions.openHour).padStart(2, "0") + ":00 – " + String(state.suite.bookingOptions.closeHour).padStart(2, "0") + ":00";
     return '<section class="schedule-view">' +
@@ -819,7 +825,7 @@
     const slotMinutes = timelineSlotMinutes(state.scheduleZoom);
     const dayHeaders = days.map((date) => {
       const ymd = formatYmd(date);
-      return '<button class="timeline-day-heading' + (ymd === todayYmd() ? " is-today" : "") + '" type="button" data-action="schedule-select-date" data-date="' + ymd + '"><span>' + WEEKDAYS[date.getDay()].replace("星期", "週") +
+      return '<button class="timeline-day-heading' + (ymd === todayYmd() ? " is-today" : "") + (ymd === state.scheduleDate ? " is-selected" : "") + '" type="button" data-action="schedule-select-date" data-date="' + ymd + '"><span>' + WEEKDAYS[date.getDay()].replace("星期", "週") +
         '</span><strong>' + date.getDate() + '</strong></button>';
     }).join("");
     const totalSlots = totalHours * 60 / slotMinutes;
@@ -845,9 +851,15 @@
         const tutorNames = booking ? booking.tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join("、") : findById(state.suite.accounts, student.tutorId)?.name || "";
         return '<button type="button" class="timeline-event timeline-lane-' + (lane % 5) + '" style="top:' + top + '%;height:' + height + '%;left:calc(' + lane + ' * 100% / ' + lanes + ' + 2px);width:calc(100% / ' + lanes + ' - 4px)" data-action="' + (booking ? 'edit-booking' : 'reschedule') + '" data-id="' + escapeHtml(booking ? booking.id : student.id) + '" title="' + escapeHtml(title + ' · ' + tutorNames + ' · ' + (booking?.courseName || course?.name || '') + ' · ' + time) + '"><strong>' + escapeHtml(title || booking?.courseName || "課堂") + '</strong><span>' + escapeHtml(time) + '</span></button>';
       }).join("");
-      return '<div class="timeline-day-column' + (ymd === todayYmd() ? " is-today" : "") + '" data-date="' + ymd + '">' + events + '</div>';
+      return '<div class="timeline-day-column' + (ymd === todayYmd() ? " is-today" : "") + (ymd === state.scheduleDate ? " is-selected" : "") + '" data-date="' + ymd + '">' + events + '</div>';
     }).join("");
     return '<div class="timeline-card" data-open-hour="' + openHour + '" data-total-hours="' + totalHours + '" style="--hour-height:' + hourHeight + 'px;--slot-height:' + (hourHeight * slotMinutes / 60) + 'px"><div class="timeline-head" style="grid-template-columns:var(--axis-width) repeat(' + days.length + ',minmax(0,1fr))"><div class="timeline-corner"></div>' + dayHeaders + '</div><div class="timeline-body" style="height:' + (totalHours * hourHeight) + 'px"><div class="timeline-axis">' + axis + '</div><div class="timeline-columns" style="grid-template-columns:repeat(' + days.length + ',minmax(0,1fr))">' + columns + '</div></div><div class="schedule-zoom" aria-label="時間格縮放"><button type="button" data-action="schedule-zoom" data-delta="-10" aria-label="縮小時間格"' + (state.scheduleZoom <= 50 ? ' disabled' : '') + '>−</button><span>' + state.scheduleZoom + '%</span><button type="button" data-action="schedule-zoom" data-delta="10" aria-label="放大時間格"' + (state.scheduleZoom >= 200 ? ' disabled' : '') + '>＋</button></div></div>';
+  }
+
+  function weekSwipeHtml(selected) {
+    return '<div class="week-swipe-view" aria-label="週曆，可左右滑動切換星期"><div class="week-swipe-track">' +
+      [-1, 0, 1].map((offset) => '<div class="week-swipe-page"' + (offset ? ' inert aria-hidden="true"' : '') + '>' + timelineGridHtml(addDays(selected, offset * 7), "week") + '</div>').join('') +
+      '</div></div>';
   }
 
   function timelineHourHeight(zoom) { return Math.round((40 + (zoom - 50) * 0.72) * 10) / 10; }
@@ -931,8 +943,7 @@
       ["課程時間 (分鐘)", chosen ? chosen.duration + " 分鐘" : "—"],
       ["課堂費用", chosen ? formatMoney(chosen.fee, 2) + "／堂／位" : "—"]
     ];
-    return '<section class="course-page"><div class="course-intro"><div><h2>課程組合</h2><p>依次選擇課程名稱、年齡組別及課程人數；每個組合對應一個完整的課堂時間和每位學生收費。</p></div><button class="button button-secondary" type="button" data-action="import-courses">↧ 匯入／更新課程</button></div>' +
-      '<p class="course-source-note">顯示 <a href="' + escapeHtml(window.SwimCourseImport.SOURCE_URL) + '" target="_blank" rel="noopener noreferrer">Google 課程表</a>的 52 組參考資料；尚未匯入的組合只作預覽，不會改動本機課程或現有學生資料。</p>' +
+    return '<section class="course-page">' +
       courseChipSection("name", "課程名稱", "選擇泳班課程", uniqueCourseValues(nameRows, "name"), selection.name) +
       courseChipSection("ageGroup", "年齡組別", "6-11 代表 6 歲至未滿 12 歲", uniqueCourseValues(ageRows, "ageGroup"), selection.ageGroup) +
       courseChipSection("classSize", "課程人數", "按課程及年齡顯示可選授課方式", uniqueCourseValues(sizeRows, "classSize"), selection.classSize) +
@@ -941,7 +952,7 @@
       (chosen ? '<div class="course-record-actions"><span class="badge ' + (chosen.reference ? 'neutral' : chosen.active === false ? 'neutral' : '') + '">' + (chosen.reference ? '試算表參考 · 尚未匯入' : chosen.active === false ? '已停用' : '已儲存') + '</span>' +
         (chosen.reference ? '<button class="mini-button" type="button" data-action="save-reference-course" data-id="' + escapeHtml(chosen.id) + '">＋ 加入這組課程</button>' :
           '<button class="mini-button" type="button" data-action="toggle-course" data-id="' + escapeHtml(chosen.id) + '">' + (chosen.active === false ? '啟用' : '停用') + '</button><button class="mini-button" type="button" data-action="edit-course" data-id="' + escapeHtml(chosen.id) + '">✎ 編輯整組</button><button class="mini-button danger" type="button" data-action="delete-course" data-id="' + escapeHtml(chosen.id) + '">▤ 刪除整組</button>') + '</div>' : '<p class="course-selection-help">請由上方三個區塊選擇一組課程；更改或刪除會作用於完整五項資料。</p>') + '</section>' +
-      '</section>';
+      '<p class="course-source-note">顯示 <a href="' + escapeHtml(window.SwimCourseImport.SOURCE_URL) + '" target="_blank" rel="noopener noreferrer">Google 課程表</a>的 52 組參考資料；尚未匯入的組合只作預覽，不會改動本機課程或現有學生資料。</p></section>';
   }
 
   function sameCourseValue(a, b) {
@@ -1081,11 +1092,10 @@
     const unassigned = state.students.filter((student) => student.enrollmentStatus !== "pending" && !nextScheduledDate(student)).length;
     const pending = state.students.filter((student) => student.enrollmentStatus === "pending").length;
     const metrics = [
-      ["all", "學生總數", state.students.length, "blue"],
+      ["all", state.peopleTab === "tutors" ? "導師總數" : "學生總數", state.peopleTab === "tutors" ? tutors.length : state.students.length, "blue"],
       ["unassigned", "未排課", unassigned, "yellow"],
       ["low", "需繳費", low, "pink"],
-      ["pending", "待確認學員", pending, "purple"],
-      ["tutors", "導師總數", tutors.length, "sand"]
+      ["pending", "待確認學員", pending, "purple"]
     ];
     return '<section class="people-page"><div class="people-mobile-menu"' + (state.peopleMenuOpen ? '' : ' hidden') + '>' +
       peopleActionHtml("import-students", "匯入學生") +
@@ -1458,7 +1468,6 @@
         (pools.length ? pools.map((name, index) => '<div class="location-pool-option"><span class="location-pool-dot location-pool-dot-' + (index % 4) + '" aria-hidden="true"></span><button class="course-chip' + (selection.pool === name && (selection.poolType || "public") === type ? ' is-selected' : '') + '" type="button" data-action="select-location-pool" data-value="' + escapeHtml(name) + '" data-pool-type="' + type + '" aria-pressed="' + (selection.pool === name && (selection.poolType || "public") === type) + '">' + escapeHtml(name) + '</button><button class="location-pool-manage" type="button" data-action="manage-pool" data-value="' + escapeHtml(name) + '" data-pool-type="' + type + '" aria-label="管理 ' + escapeHtml(name) + ' 的地點組合" title="管理／刪除地點組合">' + trashIconHtml() + '</button></div>').join('') : '<span class="course-empty-options">尚未有' + title + '。按右上角「新增泳池」或「匯入」。</span>') + '</div></section>';
     };
     return '<section class="course-page location-page"><div class="location-mobile-menu"' + (state.locationMenuOpen ? '' : ' hidden') + '><button type="button" data-action="add-pool">＋ 新增泳池</button><button type="button" data-action="import-locations">↧ 匯入</button><button type="button" data-action="manage-locations">✎ 更新／刪除</button></div>' +
-      '<p class="course-source-note">內附 <a href="' + escapeHtml(window.SwimLocationImport.SOURCE_URL) + '" target="_blank" rel="noopener noreferrer">Google 泳班地點表</a>的 17 組首批資料作為初始清單。匯入新表格前可先預覽新增及更新內容。</p>' +
       poolSection('public', '公眾泳池') + poolSection('private', '私人泳池/其他') +
       locationChipSection('泳池地點', '按所選泳池顯示可選地點', places, selection.place, 'select-location-place') +
       '<section class="course-summary location-summary"><div class="course-summary-heading"><h2>所選泳班地點</h2><p>選定課堂泳池及泳池地點後，自動顯示該組的集合資訊。</p></div><div class="location-summary-grid">' +
@@ -2736,9 +2745,13 @@
   function renderBookingCalendar() {
     const draft = state.bookingDraft;
     const first = new Date(draft.month.getFullYear(), draft.month.getMonth(), 1);
-    const start = addDays(first, -first.getDay());
     document.querySelector("#booking-month-label").textContent = first.getFullYear() + "年" + (first.getMonth() + 1) + "月";
-    document.querySelector("#booking-calendar-days").innerHTML = Array.from({ length: 42 }, (_, index) => {
+    document.querySelector("#booking-calendar-days").innerHTML = [-1, 0, 1].map((offset) => '<div class="booking-calendar-page"' + (offset ? ' inert aria-hidden="true"' : '') + '><div class="booking-calendar-days">' + bookingCalendarPage(new Date(first.getFullYear(), first.getMonth() + offset, 1), draft) + '</div></div>').join("");
+  }
+
+  function bookingCalendarPage(first, draft) {
+    const start = addDays(first, -first.getDay());
+    return Array.from({ length: 42 }, (_, index) => {
       const date = addDays(start, index), ymd = formatYmd(date);
       const classes = [date.getMonth() !== first.getMonth() ? "is-outside" : "", ymd === todayYmd() ? "is-today" : "", draft.dates[ymd] ? "is-selected" : ""].filter(Boolean).join(" ");
       return '<button type="button" class="' + classes + '" data-action="booking-date" data-date="' + ymd + '" aria-label="' + escapeHtml(ymd) + '" aria-pressed="' + Boolean(draft.dates[ymd]) + '">' + date.getDate() + '</button>';
@@ -2752,6 +2765,44 @@
       const label = (parseDate(date).getMonth() + 1) + "月" + parseDate(date).getDate() + "日";
       return '<div class="booking-date-row" data-date="' + date + '"><strong>' + label + '</strong><div class="booking-time-control"><input id="booking-start-' + date + '" type="text" inputmode="numeric" data-time-input value="' + escapeHtml(slot.start) + '" placeholder="開始" aria-label="' + label + '開始時間"><button type="button" data-action="pick-lesson-time" data-target="booking-start-' + date + '" aria-label="選擇' + label + '開始時間">◷</button></div><span>→</span><div class="booking-time-control"><input id="booking-end-' + date + '" type="text" inputmode="numeric" data-time-input data-time-end="true" value="' + escapeHtml(slot.end) + '" placeholder="結束" aria-label="' + label + '結束時間"><button type="button" data-action="pick-lesson-time" data-target="booking-end-' + date + '" aria-label="選擇' + label + '結束時間">◷</button></div><button class="booking-date-remove" type="button" data-action="booking-date" data-date="' + date + '" aria-label="移除' + label + '">×</button></div>';
     }).join('');
+  }
+
+  function updateBookingRepeatDates() {
+    const draft = state.bookingDraft;
+    draft.repeatGenerated.forEach((date) => delete draft.dates[date]);
+    draft.repeatGenerated = [];
+    Object.entries(draft.baseDates).forEach(([date, slot]) => { draft.dates[date] = { ...slot }; });
+    if (!draft.repeat.enabled) return;
+    const anchor = Object.keys(draft.baseDates).sort()[0];
+    if (!anchor) return;
+    const anchorDate = parseDate(anchor);
+    Object.keys(draft.baseDates).forEach((date) => {
+      const day = parseDate(date).getDay();
+      if (draft.repeat.days.has(day)) draft.dates[date] = { ...(draft.repeat.slots[day] || draft.defaultSlot) };
+    });
+    for (const day of draft.repeat.days) {
+      const first = addDays(anchorDate, (day - anchorDate.getDay() + 7) % 7);
+      for (let index = 0; index < draft.repeat.count; index += 1) {
+        const date = formatYmd(addDays(first, index * draft.repeat.interval * 7));
+        if (draft.baseDates[date]) continue;
+        draft.dates[date] = { ...(draft.repeat.slots[day] || draft.defaultSlot) };
+        draft.repeatGenerated.push(date);
+      }
+    }
+  }
+
+  function renderBookingRepeat() {
+    const draft = state.bookingDraft, repeat = draft.repeat;
+    document.querySelector("#booking-repeat-enabled").checked = repeat.enabled;
+    document.querySelector("#booking-repeat-options").hidden = !repeat.enabled;
+    document.querySelector("#booking-repeat-interval").value = String(repeat.interval);
+    document.querySelector("#booking-repeat-count").textContent = String(repeat.count);
+    document.querySelector("#booking-repeat-weekdays").innerHTML = [0, 1, 2, 3, 4, 5, 6].map((day) => '<button type="button" data-action="booking-repeat-day" data-day="' + day + '" class="' + (repeat.days.has(day) ? 'is-selected' : '') + '" aria-pressed="' + repeat.days.has(day) + '">' + ["日", "一", "二", "三", "四", "五", "六"][day] + '</button>').join('');
+    document.querySelector("#booking-repeat-times").innerHTML = [...repeat.days].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map((day) => {
+      const slot = repeat.slots[day] || draft.defaultSlot;
+      return '<div class="booking-repeat-time"><strong>星期' + ["日", "一", "二", "三", "四", "五", "六"][day] + '</strong><label>開始 <input type="time" data-repeat-time="start" data-day="' + day + '" value="' + escapeHtml(slot.start) + '"></label><label>結束 <input type="time" data-repeat-time="end" data-day="' + day + '" value="' + escapeHtml(slot.end) + '"></label></div>';
+    }).join('');
+    document.querySelector("#booking-repeat-summary").textContent = repeat.enabled ? '每 ' + repeat.interval + ' 週重複，共 ' + repeat.count + ' 次；目前已選 ' + Object.keys(draft.dates).length + ' 個日期。' : '';
   }
 
   function lessonRecord(booking, studentId) {
@@ -2799,12 +2850,13 @@
     })
       .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? entry.attendanceStatus === "absent" ? "absent" : "present" : entry.parentLeave ? "leave" : "absent", bookingId: "" })))
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    if (!state.historyAnchorId || !bookings.some((booking) => booking.id === state.historyAnchorId)) state.historyAnchorId = rows.find((row) => row.bookingId)?.bookingId || "";
     document.querySelector("#student-history-title").textContent = "歷史課堂資訊";
     document.querySelector("#student-history-content").innerHTML =
       '<div class="student-history-person"><span><strong>' + escapeHtml(student.name) + '</strong>' + (student.studentNumber ? ' (' + escapeHtml(student.studentNumber) + ')' : '') + '</span>' +
       (student.unpaidLessons ? '<span class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</span>' : '') + '</div>' +
       '<div class="student-history-stats"><div>已買課堂<strong>' + balance.purchased + ' 堂</strong></div><div>已編排課堂<strong>' + balance.scheduled + ' 堂</strong></div><div>已出席課堂<strong>' + counts.attended + ' 堂</strong></div><div>缺席課堂 (扣堂)<strong>' + counts.deductedAbsent + ' 堂</strong></div><div>已請假課堂<strong>' + counts.leave + ' 堂</strong></div><div>剩餘課堂<strong>' + counts.remaining + ' 堂</strong></div></div>' +
-      '<h3 class="student-history-heading">已編排課堂</h3>' +
+      '<div class="student-history-heading-row"><h3 class="student-history-heading">已編排課堂</h3><button type="button" class="student-history-add" data-action="history-add-lesson" aria-label="為此學員新增課堂">＋</button></div>' +
       (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
         (row.bookingId ? '<div class="student-history-row-actions">' + (row.status === "pending" ? '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">出席</button><button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">缺席</button>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] + '</span>') + '</div>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假", pending: "未點名" })[row.status] + '</span>') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
     document.querySelector("#student-history-dialog").showModal();
@@ -2830,6 +2882,7 @@
   function openHistoryBooking(bookingId) {
     const booking = findById(state.suite.lessonBookings, bookingId);
     if (!booking) return;
+    state.historyAnchorId = bookingId;
     document.querySelector("#student-history-dialog").close();
     openLessonDetail(booking, state.historyStudentId);
   }
@@ -3086,7 +3139,9 @@
         classSize: existing?.classSize || course?.classSize || "", studentIds: new Set(existing?.studentIds || (course ? [selectedStudent.id] : [])),
         filterPoolIds: new Set(existing?.studentIds ? existing.studentIds.map((id) => studentPreferredPoolId(findById(state.students, id) || {})).filter(Boolean) : preferredPool ? [preferredPool] : []),
         roomId: existing?.roomId || selectedStudent?.roomId || "", roomName: existing?.roomName || selectedStudent?.roomName || "" }],
-      dates: { [firstDate]: { start: slot.start, end: slot.end } }, defaultSlot: { start: slot.start, end: slot.end }, month: parseDate(firstDate)
+      dates: { [firstDate]: { start: slot.start, end: slot.end } }, baseDates: { [firstDate]: { start: slot.start, end: slot.end } }, repeatGenerated: [],
+      repeat: { enabled: false, interval: 1, count: 4, days: new Set([parseDate(firstDate).getDay()]), slots: { [parseDate(firstDate).getDay()]: { start: slot.start, end: slot.end } } },
+      defaultSlot: { start: slot.start, end: slot.end }, month: parseDate(firstDate)
     };
     showBookingDraft();
   }
@@ -3102,6 +3157,7 @@
     renderBookingChoices();
     renderBookingCalendar();
     renderBookingDates();
+    renderBookingRepeat();
     elements.bookingDialog.showModal();
     document.body.classList.add("modal-open");
   }
@@ -3927,6 +3983,10 @@
         return openStudentHistory(findById(state.students, studentId));
       }
       if (button.dataset.close === "history-absence-dialog") state.historyPendingAbsence = null;
+      if (button.dataset.close === "history-add-dialog") {
+        document.querySelector("#history-add-dialog").close();
+        return openStudentHistory(findById(state.students, state.historyStudentId));
+      }
       if (button.dataset.close === "form-dialog" && state.bookingLocationReturn) {
         closeForm();
         return returnToBookingFromPoolForm();
@@ -4108,20 +4168,50 @@
       return renderBookingCalendar();
     }
     if (action === "booking-date") {
+      if (Date.now() < suppressMonthClickUntil) return;
       const draft = state.bookingDraft, date = button.dataset.date;
-      if (draft.dates[date]) delete draft.dates[date];
-      else draft.dates[date] = { ...draft.defaultSlot };
-      renderBookingCalendar(); renderBookingDates(); return;
+      if (draft.baseDates[date]) { delete draft.baseDates[date]; delete draft.dates[date]; }
+      else { draft.baseDates[date] = { ...draft.defaultSlot }; draft.dates[date] = { ...draft.defaultSlot }; }
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
     }
     if (action === "booking-clear-dates") {
       state.bookingDraft.dates = {};
-      renderBookingCalendar(); renderBookingDates(); return;
+      state.bookingDraft.baseDates = {};
+      state.bookingDraft.repeatGenerated = [];
+      renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
+    }
+    if (action === "booking-repeat-day") {
+      const repeat = state.bookingDraft.repeat, day = Number(button.dataset.day);
+      if (repeat.days.has(day)) repeat.days.delete(day); else repeat.days.add(day);
+      if (!repeat.slots[day]) repeat.slots[day] = { ...state.bookingDraft.defaultSlot };
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
+    }
+    if (action === "booking-repeat-count") {
+      const repeat = state.bookingDraft.repeat;
+      repeat.count = Math.max(1, Math.min(52, repeat.count + Number(button.dataset.delta)));
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
     }
     if (action === "edit-booking") {
       const booking = findById(state.suite.lessonBookings, id);
       return booking && openLessonDetail(booking);
     }
     if (action === "student-history") return openStudentHistory(findById(state.students, id));
+    if (action === "history-add-lesson") {
+      const booking = findById(state.suite.lessonBookings, state.historyAnchorId);
+      if (!booking) return showToast("請先為學員編排一堂課堂，再使用同時段新增。");
+      document.querySelector("#history-add-description").textContent = "以 " + booking.date + " " + booking.start + "–" + booking.end + " 為參考，為同一學員新增課堂。";
+      document.querySelector("#student-history-dialog").close();
+      document.querySelector("#history-add-dialog").showModal();
+      return;
+    }
+    if (action === "history-add-week") {
+      const booking = findById(state.suite.lessonBookings, state.historyAnchorId);
+      const studentId = state.historyStudentId;
+      document.querySelector("#history-add-dialog").close();
+      if (!booking || !studentId) return;
+      openBookingForm({ date: formatYmd(addDays(parseDate(booking.date), Number(button.dataset.delta) * 7)), start: booking.start, end: booking.end, studentId });
+      return;
+    }
     if (action === "student-invoice") {
       const student = findById(state.students, id);
       return student && showLessonInvoice(student, invoiceBookingForStudent(student));
@@ -4232,7 +4322,9 @@
     if (action === "schedule-hours") return openScheduleHours();
     if (action === "schedule-select-date") {
       if (button.closest(".month-calendar") && Date.now() < suppressMonthClickUntil) return;
+      if (button.closest(".week-swipe-view") && Date.now() < suppressMonthClickUntil) return;
       state.scheduleDate = button.dataset.date;
+      if (button.closest(".month-calendar")) state.scheduleMode = "week";
       return renderModule();
     }
     if (action === "schedule-shift") {
@@ -4243,9 +4335,15 @@
       state.scheduleDate = formatYmd(current);
       return renderModule();
     }
+    if (action === "course-menu") {
+      state.courseMenuOpen = !state.courseMenuOpen;
+      elements.courseTopMenu.hidden = !state.courseMenuOpen;
+      elements.courseMoreButton.setAttribute("aria-expanded", String(state.courseMenuOpen));
+      return;
+    }
     if (action === "people-menu") { state.peopleMenuOpen = !state.peopleMenuOpen; return renderModule(); }
     if (action === "location-menu") { state.locationMenuOpen = !state.locationMenuOpen; return renderModule(); }
-    if (action === "people-filter") { state.peopleFilter = button.dataset.value; state.peopleTab = state.peopleFilter === "tutors" ? "tutors" : "students"; state.peopleMenuOpen = false; return renderModule(); }
+    if (action === "people-filter") { state.peopleFilter = button.dataset.value; state.peopleMenuOpen = false; return renderModule(); }
     if (action === "people-tab") { state.peopleTab = button.dataset.value; state.peopleFilter = state.peopleTab === "tutors" ? "tutors" : "all"; return renderModule(); }
     if (action === "people-layout") { state.peopleLayout = state.peopleLayout === "table" ? "cards" : "table"; return renderModule(); }
     if (action === "people-select-student") { state.selectedStudentId = id; return renderModule(); }
@@ -4326,8 +4424,12 @@
       state.courseSelection.classSize = sameCourseValue(state.courseSelection.classSize, button.dataset.value) ? "" : button.dataset.value;
       return renderModule();
     }
-    if (action === "add-course") return openCourseForm();
-    if (action === "import-courses") return openCourseImport();
+    if (action === "add-course" || action === "import-courses") {
+      state.courseMenuOpen = false;
+      elements.courseTopMenu.hidden = true;
+      elements.courseMoreButton.setAttribute("aria-expanded", "false");
+      return action === "add-course" ? openCourseForm() : openCourseImport();
+    }
     if (action === "download-course-template") return downloadCourseTemplate();
     if (action === "course-reference-preview") return previewCourseImport(window.SwimCourseImport.referenceRows);
     if (action === "save-reference-course") return saveReferenceCourse(id);
@@ -4640,7 +4742,11 @@
     const bookingRow = event.target.closest(".booking-date-row");
     if (bookingRow && state.bookingDraft) {
       const slot = state.bookingDraft.dates[bookingRow.dataset.date];
-      if (slot) slot[event.target.id.startsWith("booking-end-") ? "end" : "start"] = event.target.value.trim();
+      if (slot) {
+        const field = event.target.id.startsWith("booking-end-") ? "end" : "start";
+        slot[field] = event.target.value.trim();
+        if (state.bookingDraft.baseDates[bookingRow.dataset.date]) state.bookingDraft.baseDates[bookingRow.dataset.date][field] = slot[field];
+      }
     }
     if (event.target.name === "recordDate" && elements.formDialog.open && elements.formDialog.classList.contains("student-dialog")) {
       const value = event.target.value.trim();
@@ -4671,6 +4777,19 @@
 
   document.addEventListener("change", (event) => {
     if (syncStudentDatePicker(event.target)) return;
+    if (state.bookingDraft && event.target.id === "booking-repeat-enabled") {
+      state.bookingDraft.repeat.enabled = event.target.checked;
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
+    }
+    if (state.bookingDraft && event.target.id === "booking-repeat-interval") {
+      state.bookingDraft.repeat.interval = Number(event.target.value);
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
+    }
+    if (state.bookingDraft && event.target.matches?.("[data-repeat-time]")) {
+      const day = Number(event.target.dataset.day);
+      state.bookingDraft.repeat.slots[day][event.target.dataset.repeatTime] = event.target.value;
+      updateBookingRepeatDates(); renderBookingCalendar(); renderBookingDates(); renderBookingRepeat(); return;
+    }
     if (event.target.id === "people-pool-filter") {
       state.peoplePool = event.target.value;
       document.querySelector("#people-results").innerHTML = peopleResultsHtml();
@@ -4842,6 +4961,65 @@
   };
   elements.moduleContent.addEventListener("touchend", (event) => finishMonthSwipe(event), { passive: true });
   elements.moduleContent.addEventListener("touchcancel", (event) => finishMonthSwipe(event, true), { passive: true });
+
+  function attachPagedSwipe(host, surfaceSelector, trackSelector, commit) {
+    let gesture = null;
+    host.addEventListener("touchstart", (event) => {
+      if (event.touches.length !== 1) return;
+      const surface = event.target.closest?.(surfaceSelector);
+      const track = surface?.querySelector(trackSelector);
+      if (!track || event.target.closest("input, select, textarea, .timeline-event")) return;
+      const touch = event.touches[0];
+      gesture = { track, x: touch.clientX, y: touch.clientY, dx: 0, started: Date.now(), horizontal: false };
+      track.style.transition = "none";
+    }, { passive: true });
+    host.addEventListener("touchmove", (event) => {
+      if (!gesture || event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - gesture.x;
+      const dy = event.touches[0].clientY - gesture.y;
+      if (!gesture.horizontal && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { gesture = null; return; }
+      if (!gesture.horizontal && (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy))) return;
+      gesture.horizontal = true;
+      event.preventDefault();
+      const width = gesture.track.getBoundingClientRect().width;
+      gesture.dx = Math.max(-width, Math.min(width, dx));
+      gesture.track.style.transform = "translate3d(" + (-width + gesture.dx) + "px,0,0)";
+    }, { passive: false });
+    const finish = (event, cancelled) => {
+      if (!gesture || event.touches?.length) return;
+      const current = gesture;
+      gesture = null;
+      if (!current.horizontal) return;
+      const width = current.track.getBoundingClientRect().width;
+      const velocity = Math.abs(current.dx) / Math.max(1, Date.now() - current.started);
+      const shift = !cancelled && (Math.abs(current.dx) >= width * .25 || (Math.abs(current.dx) > 30 && velocity > .45)) ? (current.dx > 0 ? -1 : 1) : 0;
+      suppressMonthClickUntil = Date.now() + 450;
+      suppressTimelineClickUntil = Date.now() + 450;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      let done = false;
+      const complete = () => {
+        if (done) return;
+        done = true;
+        current.track.removeEventListener("transitionend", complete);
+        if (shift && current.track.isConnected) commit(shift);
+      };
+      current.track.addEventListener("transitionend", complete);
+      current.track.style.transition = reduced ? "none" : "transform 240ms cubic-bezier(.2,.8,.2,1)";
+      current.track.style.transform = "translate3d(" + (shift < 0 ? 0 : shift > 0 ? -2 * width : -width) + "px,0,0)";
+      if (reduced) complete(); else setTimeout(complete, 300);
+    };
+    host.addEventListener("touchend", (event) => finish(event, false), { passive: true });
+    host.addEventListener("touchcancel", (event) => finish(event, true), { passive: true });
+  }
+  attachPagedSwipe(elements.moduleContent, ".week-swipe-view", ".week-swipe-track", (shift) => {
+    state.scheduleDate = formatYmd(addDays(parseDate(state.scheduleDate), shift * 7));
+    renderModule();
+  });
+  attachPagedSwipe(elements.bookingDialog, ".booking-calendar-viewport", ".booking-calendar-track", (shift) => {
+    const month = state.bookingDraft.month;
+    state.bookingDraft.month = new Date(month.getFullYear(), month.getMonth() + shift, 1);
+    renderBookingCalendar();
+  });
 
   let schedulePinch = null;
   const touchDistance = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);

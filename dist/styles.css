@@ -848,7 +848,12 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
   box-shadow: var(--shadow);
 }
 .timeline-card { --axis-width: 58px; touch-action: pan-y; }
-.timeline-head { display: grid; min-height: 50px; background: var(--canvas); border-bottom: 1px solid var(--line); }
+.week-swipe-view, .booking-calendar-viewport { min-width: 0; overflow: clip; touch-action: pan-y; overscroll-behavior-x: contain; }
+.week-swipe-track, .booking-calendar-track { display: flex; width: 100%; transform: translate3d(-100%, 0, 0); will-change: transform; }
+.week-swipe-page, .booking-calendar-page { flex: 0 0 100%; min-width: 0; }
+.week-swipe-page .timeline-card { overflow: clip; }
+.week-swipe-page[inert] .schedule-zoom { display: none; }
+.timeline-head { position: sticky; top: 0; z-index: 5; display: grid; min-height: 50px; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .timeline-corner,
 .timeline-day-heading { border-right: 1px solid var(--line); }
 .timeline-day-heading {
@@ -866,6 +871,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 }
 .timeline-day-heading strong { font-size: 0.95rem; }
 .timeline-day-heading.is-today { color: var(--teal-dark); background: var(--teal-soft); }
+.timeline-day-heading.is-selected { color: var(--teal-dark); background: var(--teal-soft); }
 .timeline-body { display: grid; grid-template-columns: var(--axis-width) minmax(0, 1fr); overflow: hidden; }
 .timeline-axis { position: relative; height: 100%; color: var(--muted); background: var(--paper); }
 .timeline-hour { position: absolute; right: 6px; padding: 0 2px; background: var(--paper); font-size: 0.76rem; font-variant-numeric: tabular-nums; line-height: 1; transform: translateY(-50%); }
@@ -884,6 +890,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--slot-height) - 1px), color-mix(in srgb, var(--line) 75%, transparent) calc(var(--slot-height) - 1px), color-mix(in srgb, var(--line) 75%, transparent) var(--slot-height));
 }
 .timeline-day-column.is-today { background-color: color-mix(in srgb, var(--yellow-soft) 30%, var(--paper)); }
+.timeline-day-column.is-selected { background-color: color-mix(in srgb, var(--teal-soft) 44%, var(--paper)); }
 .timeline-event {
   position: absolute;
   z-index: 1;
@@ -1103,6 +1110,9 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-stats > div { display: grid; gap: 4px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); background: var(--paper-strong); font-size: .8rem; }
 .student-history-stats strong { color: var(--ink); font-size: 1.1rem; }
 .student-history-heading { margin: 16px 0 8px; font-size: .95rem; }
+.student-history-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.student-history-add { width: 38px; height: 38px; border: 1px solid var(--teal-dark); border-radius: 10px; color: white; background: var(--teal-dark); font-size: 1.4rem; font-weight: 700; cursor: pointer; }
+.history-add-options { display: grid; gap: 10px; margin-top: 18px; }
 .student-history-rows { display: grid; gap: 8px; }
 .student-history-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
 .student-history-row[data-booking-id] { cursor: pointer; }
@@ -1186,6 +1196,21 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .booking-selected-heading strong { font-size: .85rem; }
 .booking-selected-heading button { border: 0; color: #2879a9; background: transparent; font: inherit; font-size: .76rem; cursor: pointer; }
 .booking-selected-dates { display: grid; gap: 8px; }
+.booking-repeat { margin: 20px 0 8px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); }
+.booking-repeat-head, .booking-repeat-cycle, .booking-repeat-count { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.booking-repeat-head .switch { display: inline-flex; align-items: center; cursor: pointer; }
+.booking-repeat-head .switch input { width: 24px; height: 24px; margin: 0; accent-color: var(--teal); }
+.booking-repeat-head .switch span { display: none; }
+.booking-repeat-cycle, .booking-repeat-count { margin-top: 15px; }
+.booking-repeat-cycle select { min-height: 40px; padding: 5px 12px; color: var(--ink); background: var(--paper-strong); border: 1px solid var(--line); border-radius: 10px; }
+.booking-repeat-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 12px 0; }
+.booking-repeat-weekdays button { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--paper-strong); font: inherit; cursor: pointer; }
+.booking-repeat-weekdays button.is-selected { color: var(--teal-dark); background: var(--teal-soft); border-color: var(--teal); font-weight: 700; }
+.booking-repeat-times { display: grid; gap: 8px; }
+.booking-repeat-time { display: grid; grid-template-columns: minmax(54px, 1fr) repeat(2, minmax(0, 1.4fr)); align-items: end; gap: 8px; }
+.booking-repeat-time label { display: grid; gap: 3px; color: var(--muted); font-size: .75rem; }
+.booking-repeat-time input { min-width: 0; width: 100%; min-height: 40px; padding: 5px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--paper-strong); font: inherit; font-size: .9rem; }
+.booking-repeat-count button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: var(--paper-strong); font-size: 1.3rem; }
 .booking-date-row { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 112px) 18px minmax(0, 112px) 32px; align-items: center; gap: 8px; min-height: 54px; }
 .booking-date-row strong { font-size: .87rem; }
 .booking-time-control { display: flex; min-width: 0; height: 42px; align-items: center; border: 1px solid #d4cec1; border-radius: 9px; background: var(--paper-strong); }
@@ -1576,7 +1601,7 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .people-mobile-menu button { display: flex; width: 100%; min-height: 46px; justify-content: flex-start; padding: 10px 14px; color: var(--ink); background: transparent; border: 0; border-radius: 10px; font-size: .89rem; }
 .people-mobile-menu button:hover { background: var(--blue-soft); }
 .people-mobile-menu button .people-action-icon { display: block; width: 30px; height: 18px; padding-right: 12px; color: #347fae; }
-.people-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 24px 0 18px; }
+.people-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 24px 0 18px; }
 .people-metric { display: flex; min-width: 0; align-items: center; gap: 10px; min-height: 64px; padding: 12px 16px; color: #283d46; border: 1px solid #e2dacc; border-radius: 14px; text-align: left; }
 .people-metric.blue { background: #dceef6; }.people-metric.yellow { background: #f7eac5; }.people-metric.pink { background: #f4dbd5; }.people-metric.sand { background: #eee8d9; }
 .people-metric.purple { background: #eee4f6; }
@@ -1813,7 +1838,7 @@ body[data-module="schedule"], body[data-module="schedule"] .module-view, body[da
 @media (max-width: 650px) {
   .module-view, .module-content, .people-page, .people-mobile-cards, .people-mobile-card { min-width: 0; width: 100%; max-width: 100%; }
   .people-mobile-cards { grid-template-columns: minmax(0, 1fr); }
-  .people-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
+  .people-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
   .people-metric { width: 100%; }
   .people-tools > *, .people-person-head > * { min-width: 0; }
   .topbar { min-width: 0; width: 100%; }
