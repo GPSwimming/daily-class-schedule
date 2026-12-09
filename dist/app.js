@@ -42,6 +42,7 @@
     scheduleDate: todayYmd(),
     quickLesson: null,
     bookingDraft: null,
+    bookingStudentReturn: false,
     lessonDetail: null,
     lessonDetailReturnStudentId: "",
     historyStudentId: "",
@@ -56,6 +57,7 @@
     peopleMenuOpen: false,
     courseMenuOpen: false,
     selectedStudentId: null,
+    expandedStudentId: null,
     studentFormPhoto: "",
     pendingStudentImport: null,
     pendingStudentImportCounters: null,
@@ -71,6 +73,8 @@
     messageStudentId: null,
     messageType: "lesson",
     formHandler: null,
+    announcementImages: [],
+    announcementViewer: null,
     loggedIn: false,
     role: "",
     tutorPortal: null,
@@ -133,6 +137,15 @@
     formFields: document.querySelector("#form-fields"),
     formSubmit: document.querySelector("#form-submit"),
     formError: document.querySelector("#form-error"),
+    announcementImageDialog: document.querySelector("#announcement-image-dialog"),
+    announcementImageFull: document.querySelector("#announcement-image-full"),
+    announcementImagePosition: document.querySelector("#announcement-image-position"),
+    announcementImagePrevious: document.querySelector("#announcement-image-previous"),
+    announcementImageNext: document.querySelector("#announcement-image-next"),
+    studentHistoryDialog: document.querySelector("#student-history-dialog"),
+    studentHistoryContent: document.querySelector("#student-history-content"),
+    lessonDetailDialog: document.querySelector("#lesson-detail-dialog"),
+    lessonDetailContent: document.querySelector("#lesson-detail-content"),
     studentBookingPromptDialog: document.querySelector("#student-booking-prompt-dialog"),
     studentProfileDialog: document.querySelector("#student-profile-dialog"),
     studentProfileContent: document.querySelector("#student-profile-content"),
@@ -651,7 +664,7 @@
     elements.logoutButton.hidden = true;
     elements.peopleMoreButton.setAttribute("aria-expanded", String(meta.id === "people" && state.peopleMenuOpen));
     elements.locationMoreButton.setAttribute("aria-expanded", String(meta.id === "rooms" && state.locationMenuOpen));
-    elements.moduleHeading.hidden = ["schedule", "month-pass", "courses", "rooms"].includes(meta.id);
+    elements.moduleHeading.hidden = ["schedule", "month-pass", "courses", "rooms", "announcements"].includes(meta.id);
     elements.moduleActions.innerHTML = moduleActionHtml(meta.id);
     const renderers = {
       schedule: renderSchedule,
@@ -1584,7 +1597,7 @@
   }
 
   function renderAdminAttendance() {
-    return '<section class="panel"><div class="panel-heading"><div><h2>導師點名待處理</h2><p>導師只記錄出席或缺席。管理員決定缺席原因及補堂方式，再套用至本機學生紀錄。</p></div><button class="button button-secondary" type="button" data-action="refresh-attendance">更新點名</button></div>' +
+    return '<section id="admin-attendance" class="panel"><div class="panel-heading"><div><h2>導師點名待處理</h2><p>導師只記錄出席或缺席。管理員決定缺席原因及補堂方式，再套用至本機學生紀錄。</p></div><button class="button button-secondary" type="button" data-action="refresh-attendance">更新點名</button></div>' +
       (state.tutorAttendance.length ? '<div class="list-stack">' + state.tutorAttendance.map((item) => {
         const student = findById(state.students, item.student_id);
         const lesson = attendanceLessonDetails(item);
@@ -1672,26 +1685,67 @@
   }
 
   function renderAnnouncements() {
-    const active = state.suite.announcements.filter((item) => item.status === "active");
-    return statsHtml([
-      { label: "公告總數", value: state.suite.announcements.length, unit: "則" },
-      { label: "現正顯示", value: active.length, unit: "則" },
-      { label: "停課通告", value: state.suite.announcements.filter((item) => item.type === "closure").length, unit: "則" },
-      { label: "活動消息", value: state.suite.announcements.filter((item) => item.type === "event").length, unit: "則" }
-    ]) + '<section class="panel"><div class="panel-heading"><div><h2>公告清單</h2><p>活動、課程消息與停課安排</p></div></div>' +
-      (state.suite.announcements.length ? '<div class="list-stack">' + [...state.suite.announcements].sort((a, b) => b.date.localeCompare(a.date)).map((notice) =>
-        '<article class="list-row notice-card"><div class="row-main"><div class="card-top"><strong>' + escapeHtml(notice.title) + '</strong><span class="badge ' +
-        (notice.status === "active" ? "" : "neutral") + '">' + (notice.status === "active" ? "顯示中" : "草稿") + '</span></div><span>' +
-        announcementType(notice.type) + " · " + escapeHtml(notice.date) + " · " + escapeHtml(notice.audience) + '</span><span>' + escapeHtml(notice.content) +
-        '</span></div><div class="row-actions"><button class="mini-button" type="button" data-action="toggle-announcement" data-id="' + notice.id + '">' +
-        (notice.status === "active" ? "隱藏" : "發布") + '</button><button class="mini-button" type="button" data-action="edit-announcement" data-id="' + notice.id +
-        '">編輯</button><button class="mini-button danger" type="button" data-action="delete-announcement" data-id="' + notice.id + '">刪除</button></div></article>'
-      ).join("") + "</div>" : emptyHtml("📣", "未有公告", "新增活動、課程或停課通告。")) + "</section>";
+    const notices = [...state.suite.announcements].sort((a, b) =>
+      Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+      String(b.createdAt || b.date || "").localeCompare(String(a.createdAt || a.date || "")));
+    return '<div class="announcement-board"><div class="announcement-toolbar"><div class="announcement-heading"><button type="button" class="announcement-home" data-action="go-home" aria-label="返回主頁">⌂</button><h1>公告欄</h1></div>' +
+      '<button type="button" class="announcement-add" data-action="add-announcement"><span aria-hidden="true">＋</span> 新增公告</button></div>' +
+      (notices.length ? '<div class="announcement-list">' + notices.map(renderAnnouncementCard).join("") + '</div>' :
+        '<div class="announcement-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h3l10 4V6L6 10H3Zm16-1v6m2-8v10M6 14l1.5 5h3L9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<p>暫無公告 — 發布第一則公告，讓家長、學生與導師都能看到</p>' +
+        '<button type="button" class="announcement-add announcement-add-empty" data-action="add-announcement"><span aria-hidden="true">＋</span> 新增公告</button></div>') + '</div>';
+  }
+
+  const ANNOUNCEMENT_TYPES = {
+    event: { icon: "🎉", label: "活動" },
+    course: { icon: "📚", label: "新課程" },
+    closure: { icon: "🚫", label: "停課 / 休息" },
+    general: { icon: "📌", label: "一般" }
+  };
+
+  function announcementAudienceLabel(notice) {
+    if (notice.audienceMode !== "custom") return notice.audience && notice.audience !== "所有人" ? notice.audience : "全部";
+    const recipients = Array.isArray(notice.recipients) ? notice.recipients : [];
+    const labels = recipients.map((value) => value === "students" ? "學生" : value === "tutors" ? "導師" : "");
+    const courses = Array.isArray(notice.courseNames) ? notice.courseNames : [];
+    return [labels.filter(Boolean).join("、"), courses.length ? courses.length + " 個課程" : "", notice.birthMonth ? "出生月份：" + ((Number(notice.birthMonth) % 12) + 1) + " 月" : ""].filter(Boolean).join(" · ");
+  }
+
+  function announcementMatchesStudent(notice, student) {
+    if (notice.status !== 'active') return false;
+    if (notice.audienceMode !== 'custom') return notice.audience !== '導師';
+    if (!notice.recipients?.includes('students')) return false;
+    const courses = notice.courseNames || [];
+    if (courses.length && !courses.some((name) =>
+      (student.enrollments || []).some((enrollment) => sameCourseValue(enrollment.courseName, name)) ||
+      sameCourseValue(courseForStudent(student)?.name, name))) return false;
+    if (notice.birthMonth) {
+      if (!isMinorAge(student.ageGroup)) return false;
+      const targetMonth = Number(notice.birthMonth) % 12 + 1;
+      if (Number(student.birthMonth || student.birthDate?.slice(5, 7)) !== targetMonth) return false;
+    }
+    return true;
+  }
+
+  function renderAnnouncementCard(notice) {
+    const type = ANNOUNCEMENT_TYPES[notice.type] || ANNOUNCEMENT_TYPES.general;
+    const date = new Date(notice.createdAt || (notice.date ? notice.date + "T00:00:00" : Date.now()));
+    const dateLabel = Number.isNaN(date.getTime()) ? String(notice.date || "") : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const images = Array.isArray(notice.images) ? notice.images.filter((url) => typeof url === "string" && url.startsWith("data:image/")) : [];
+    return '<article class="announcement-card"><div class="announcement-card-head"><div class="announcement-card-tags"><span class="announcement-category announcement-category-' + escapeHtml(notice.type || "general") + '">' + type.icon + ' ' + type.label + '</span>' +
+      (notice.audienceMode === "custom" || (notice.audience && notice.audience !== "所有人") ? '<span class="announcement-audience">對象：' + escapeHtml(announcementAudienceLabel(notice)) + (notice.audienceMode === 'custom' && notice.recipients?.includes('students') ? ' · ' + state.students.filter((student) => announcementMatchesStudent(notice, student)).length + ' 位學生' : '') + '</span>' : '') +
+      (notice.pinned ? '<span class="announcement-pin" title="已置頂" aria-label="已置頂">📌</span>' : '') + '</div><time>' + escapeHtml(dateLabel) + '</time></div>' +
+      '<h2>' + escapeHtml(notice.title) + '</h2><p class="announcement-body">' + escapeHtml(notice.content) + '</p>' +
+      (images.length ? '<div class="announcement-images">' + images.map((url, index) => '<button type="button" class="announcement-image-thumb" data-action="open-announcement-image" data-id="' + escapeHtml(notice.id) + '" data-index="' + index + '" aria-label="放大檢視公告圖片 ' + (index + 1) + '"><img src="' + escapeHtml(url) + '" alt=""></button>').join('') + '</div>' : '') +
+      '<div class="announcement-card-actions"><button type="button" data-action="edit-announcement" data-id="' + escapeHtml(notice.id) + '">✎　編輯</button>' +
+      '<button type="button" data-action="pin-announcement" data-id="' + escapeHtml(notice.id) + '">' + (notice.pinned ? '⚊　取消置頂' : '♟　置頂') + '</button>' +
+      (notice.status !== 'active' ? '<button type="button" data-action="toggle-announcement" data-id="' + escapeHtml(notice.id) + '">發布</button>' : '') +
+      '<button type="button" class="announcement-delete" data-action="delete-announcement" data-id="' + escapeHtml(notice.id) + '">▤　刪除</button></div></article>';
   }
 
   function renderSettings() {
     const settings = state.suite.settings;
-    return '<form id="settings-form" class="setting-grid"><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
+    return '<form id="settings-form" class="setting-grid"><div class="settings-close-row"><button class="icon-button" type="button" data-action="go-home" aria-label="關閉設定並返回主頁">×</button></div><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
       fieldInline("品牌名稱", "brandName", "text", settings.brandName, true) + fieldInline("教練稱呼", "coachName", "text", settings.coachName, true) +
       '<label class="field field-wide"><span>帳戶類別</span><select name="accountType">' +
       ["個人教練", "游泳學校", "會所／泳會"].map((value) => '<option ' + (value === settings.accountType ? "selected" : "") + '>' + value + "</option>").join("") +
@@ -1751,7 +1805,7 @@
   }
 
   function openForm(config) {
-    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.remove("student-dialog", "announcement-dialog");
     elements.formFields.classList.remove("student-form-fields");
     elements.formDialog.classList.remove("pool-location-form");
     state.formHandler = config.onSubmit;
@@ -1854,7 +1908,7 @@
     if (item.roomId && item.roomId !== OTHER_POOL_OPTION && !roomOptions.some((option) => option.value === item.roomId)) roomOptions.push({ value: item.roomId, label: item.roomName || "舊有地點" });
     return '<input type="hidden" name="id" value="' + escapeHtml(item.id || "") + '">' +
       '<div class="student-photo-row"><span class="student-photo-preview" id="student-photo-preview">' + (item.photo ? '<img src="' + escapeHtml(item.photo) + '" alt="學生相片預覽">' : '<span aria-hidden="true">👤</span>') + '</span><label class="student-photo-upload"><input id="student-photo-file" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif">▣ 上載相片</label><small>PNG、JPG、WebP 或 GIF，最多 1MB</small></div>' +
-      studentFloatingField("name", "學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
+      studentFloatingField("name", "家長姓名/學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
       '<fieldset class="student-choice-group student-segmented student-age-group student-wide"><legend>年齡組別 <b>*</b></legend>' + studentChoices("ageGroup", ageOptions, age, !legacy, (value) => Boolean(item.studentNumber) && isMinorAge(value) !== isMinorAge(age)) + '</fieldset>' +
       '<div class="student-birth-fields student-wide" id="student-birth-fields"' + (isMinorAge(age) ? '' : ' hidden') + '>' +
       studentBirthSelectField("birthMonth", "出生月份", birthMonth, Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: (index + 1) + " 月" }))) +
@@ -2030,6 +2084,11 @@
     const item = student || null;
     openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", submitLabel: student ? "確認修改" : "確認", fields: [], onSubmit: (data, form) => saveStudentProfile(data, form) });
     elements.formDialog.classList.add("student-dialog");
+    if (state.bookingStudentReturn) state.formHandler = (data, form) => {
+      if (!studentEnrollmentDrafts(form).length) throw new Error("請先為新學生選擇報讀課程。");
+      const saved = saveStudentProfile(data, form);
+      if (saved) resumeBookingAfterStudent(saved);
+    };
     elements.formFields.classList.add("student-form-fields");
     elements.formFields.innerHTML = studentFormHtml(item);
     state.studentFormPhoto = item ? item.photo || "" : "";
@@ -2118,11 +2177,12 @@
       }
       throw new Error("未能儲存學生資料；請檢查瀏覽器儲存空間。" + (error.message || ""));
     }
-    if (!existing) {
+    if (!existing && !state.bookingStudentReturn) {
       if (state.currentModule !== "people") openModule("people");
       elements.studentBookingPromptDialog.showModal();
       document.body.classList.add("modal-open");
     }
+    return payload;
   }
 
   function openCourseForm(course) {
@@ -2870,6 +2930,25 @@
       '<div class="student-history-heading-row"><h3 class="student-history-heading">已編排課堂</h3><button type="button" class="student-history-add" data-action="history-add-lesson" aria-label="為此學員新增課堂">＋</button></div>' +
       (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
         (row.bookingId ? '<div class="student-history-row-actions">' + (row.status === "pending" ? '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">出席</button><button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">缺席</button>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] + '</span>') + '</div>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假", pending: "未點名" })[row.status] + '</span>') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
+    const historyContent = document.querySelector("#student-history-content");
+    if (typeof historyContent?.querySelectorAll === "function") {
+      historyContent.querySelectorAll(".student-history-row[data-booking-id]").forEach((node) => {
+        const row = rows.find((item) => item.bookingId === node.dataset.bookingId);
+        if (!row) return;
+        const date = node.querySelector(".student-history-row-date");
+        if (row.status !== "pending" && date) {
+          const badge = document.createElement("span");
+          badge.className = "student-history-badge desktop-history-badge is-" + row.status;
+          badge.textContent = ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] || "";
+          date.append(badge);
+        }
+        const actions = document.createElement("div");
+        actions.className = "student-history-desktop-actions";
+        actions.innerHTML = '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '" aria-pressed="' + (row.status === "present") + '">出席</button>' +
+          '<button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '" aria-pressed="' + (row.status === "absent" || row.status === "leave") + '">缺席</button>';
+        node.append(actions);
+      });
+    }
     document.querySelector("#student-history-dialog").showModal();
     document.body.classList.add("modal-open");
   }
@@ -2877,7 +2956,7 @@
   function markHistoryAttendance(bookingId, studentId, status, deduct, leave) {
     const booking = findById(state.suite.lessonBookings, bookingId);
     const student = findById(state.students, studentId);
-    if (!booking || !student || !booking.studentIds.includes(studentId) || lessonRecord(booking, studentId).status !== "pending") return;
+    if (!booking || !student || !booking.studentIds.includes(studentId)) return;
     state.lessonDetail = lessonDetailDraft(booking);
     state.lessonDetailReturnStudentId = studentId;
     Object.assign(state.lessonDetail.attendance[studentId], { status, deduct, leave });
@@ -3187,6 +3266,37 @@
     document.querySelectorAll(".booking-location-pick")[target.groupIndex]?.scrollIntoView({ block: "center" });
   }
 
+  function resumeBookingAfterStudent(student) {
+    state.bookingStudentReturn = false;
+    const draft = state.bookingDraft;
+    if (!draft || !student) return;
+    const enrollment = student.enrollments?.[0];
+    if (enrollment) {
+      const course = displayCourses().find((item) => sameCourseValue(item.name, enrollment.courseName) &&
+        sameCourseValue(item.classSize, enrollment.classSize) &&
+        (sameCourseValue(item.ageGroup, enrollment.pricingAgeGroup) || sameCourseValue(item.ageGroup, enrollment.ageGroup)));
+      let group = draft.groups.find((item) => item.courseId === course?.id) || draft.groups.find((item) => !item.courseId && !item.courseName);
+      if (!group && draft.groups.length < 5) {
+        group = { tutorIds: new Set(), courseId: "", courseName: "", ageGroup: "", classSize: "", studentIds: new Set(), filterPoolIds: new Set(), roomId: "", roomName: "" };
+        draft.groups.push(group);
+      }
+      if (group) {
+        group.courseId = course?.id || enrollment.courseId || "";
+        group.courseName = enrollment.courseName;
+        group.ageGroup = course?.ageGroup || enrollment.pricingAgeGroup || enrollment.ageGroup || "";
+        group.classSize = enrollment.classSize;
+        group.studentIds.add(student.id);
+        group.roomId = student.roomId || "";
+        group.roomName = student.roomName || "";
+      }
+    }
+    renderBookingChoices();
+    renderBookingCalendar();
+    renderBookingDates();
+    elements.bookingDialog.showModal();
+    document.body.classList.add("modal-open");
+  }
+
   function syncBookingStudent(studentId) {
     const student = findById(state.students, studentId);
     if (!student) return;
@@ -3217,7 +3327,7 @@
     errorNode.textContent = "";
     if (!draft.groups.length || draft.groups.length > 5) { errorNode.textContent = "同一時段最多可新增五個課堂。"; return; }
     const validTutors = new Map(state.suite.accounts.filter((item) => item.role === "tutor").map((item) => [item.id, item]));
-    const selectedTutorIds = new Set(), selectedStudentIds = new Set();
+    const selectedStudentIds = new Set();
     for (let index = 0; index < draft.groups.length; index += 1) {
       const group = draft.groups[index];
       if (!group.courseName || !group.tutorIds.size || !group.studentIds.size) {
@@ -3230,8 +3340,7 @@
         errorNode.textContent = "每班最多可選兩位導師。"; return;
       }
       for (const id of group.tutorIds) {
-        if (!validTutors.has(id) || selectedTutorIds.has(id)) { errorNode.textContent = "同一時段的課堂必須由不同導師身分負責。"; return; }
-        selectedTutorIds.add(id);
+        if (!validTutors.has(id)) { errorNode.textContent = "請重新選擇有效導師。"; return; }
       }
       const course = displayCourses().find((item) => item.active !== false && sameCourseValue(item.name, group.courseName));
       const old = state.suite.lessonBookings.find((item) => item.id === draft.editingId);
@@ -3266,6 +3375,7 @@
     const remaining = previous.filter((item) => item.id !== draft.editingId);
     const bookingsToSave = remaining.slice();
     let joinedCount = 0;
+    const tutorConflicts = new Map();
     const samePool = (a, b) => {
       const first = String(locationNameForId(a.roomId, a.roomName) || "").trim();
       const second = String(locationNameForId(b.roomId, b.roomName) || "").trim();
@@ -3287,7 +3397,13 @@
         bookingsToSave[index] = { ...matching, studentIds: [...matching.studentIds, ...booking.studentIds] };
         joinedCount += booking.studentIds.length;
       } else {
-        if (conflicting.some(sharedTutor)) { errorNode.textContent = booking.date + " 所選導師已安排同時段課堂；請選擇相同時間、課程及泳池加入現有班別。"; return; }
+        for (const item of conflicting.filter(sharedTutor)) {
+          for (const tutorId of item.tutorIds.filter((id) => booking.tutorIds.includes(id))) {
+            const tutorName = validTutors.get(tutorId)?.name || "所選導師";
+            const key = [item.date, tutorId, item.start, item.end].join("|");
+            tutorConflicts.set(key, item.date + " " + tutorName + " 已有 " + item.start + "–" + item.end + " 課堂");
+          }
+        }
         bookingsToSave.push(booking);
       }
       const legacyOverlap = booking.studentIds.some((id) => {
@@ -3304,6 +3420,7 @@
       let concurrent = 0;
       if (intervals.some(([, delta]) => (concurrent += delta) > 5)) { errorNode.textContent = date + " 同一時間最多可有五個課堂。"; return; }
     }
+    if (tutorConflicts.size && !window.confirm([...tutorConflicts.values()].join("\n") + "\n\n時間重疊，是否繼續新增課堂？")) return;
     const touched = new Set([...(old?.studentIds || []), ...draft.groups.flatMap((group) => [...group.studentIds])]);
     const snapshots = [...touched].map((id) => { const student = findById(state.students, id); return student && [student, student.nextDate, student.nextTime, student.bookingManaged, student.bookingFallbackDate, student.bookingFallbackTime]; }).filter(Boolean);
     state.suite.lessonBookings = bookingsToSave;
@@ -3324,6 +3441,7 @@
 
   function completeBooking(booking) {
     if (!booking) return;
+    if (Object.values(booking.attendance || {}).some((mark) => mark?.status)) return showToast("課堂已有點名紀錄，請喺歷史課堂資訊逐位處理，避免重複扣堂。");
     const students = booking.studentIds.map((id) => findById(state.students, id)).filter(Boolean);
     if (students.some((student) => student.remaining <= 0)) return showToast("有學生堂數已用完，請先記錄收款");
     if (!window.confirm("確認完成 " + booking.date + " 的課堂，並為 " + students.length + " 位學生各扣一堂？")) return;
@@ -3811,22 +3929,109 @@
   }
 
   function openAnnouncementForm(item) {
-    openForm({
-      kicker: "公告欄",
-      title: item ? "編輯公告" : "新增公告",
-      fields: [
-        { name: "id", type: "hidden", value: item ? item.id : "" },
-        { name: "title", label: "標題", type: "text", value: item ? item.title : "", required: true, wide: true },
-        { name: "type", label: "類型", type: "select", value: item ? item.type : "course", options: [{ value: "event", label: "活動" }, { value: "course", label: "課程消息" }, { value: "closure", label: "停課通告" }] },
-        { name: "audience", label: "對象", type: "select", value: item ? item.audience : "所有人", options: ["所有人", "學生及家長", "導師"] },
-        { name: "date", label: "日期", type: "date", value: item ? item.date : todayYmd(), required: true },
-        { name: "status", label: "狀態", type: "select", value: item ? item.status : "active", options: [{ value: "active", label: "發布" }, { value: "draft", label: "草稿" }] },
-        { name: "content", label: "內容", type: "textarea", value: item ? item.content : "", required: true, wide: true }
-      ],
-      onSubmit: (data) => upsertCollection("announcements", data, {
-        title: String(data.title).trim(), type: data.type, audience: data.audience, date: data.date, status: data.status, content: String(data.content).trim()
-      }, "公告")
+    if (item === null) return;
+    const legacyAudience = String(item?.audience || '所有人');
+    const mode = item?.audienceMode || (legacyAudience === '所有人' ? 'all' : 'custom');
+    const recipients = item?.recipients || (legacyAudience === '導師' ? ['tutors'] : legacyAudience === '學生及家長' ? ['students'] : []);
+    const courseNames = item?.courseNames || [];
+    const names = uniqueCourseValues(displayCourses().filter((course) => course.active !== false), "name");
+    state.announcementImages = Array.isArray(item?.images) ? [...item.images] : [];
+    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.add("announcement-dialog");
+    elements.formFields.classList.remove("student-form-fields");
+    elements.formKicker.textContent = "";
+    elements.formTitle.textContent = item ? "編輯公告" : "新增公告";
+    elements.formSubmit.textContent = item ? "儲存" : "發佈";
+    elements.formError.textContent = "";
+    elements.formFields.innerHTML = '<input type="hidden" name="id" value="' + escapeHtml(item?.id || "") + '">' +
+      '<input class="announcement-input" name="title" aria-label="標題" placeholder="標題" value="' + escapeHtml(item?.title || "") + '" maxlength="120" required>' +
+      '<textarea class="announcement-input announcement-content" name="content" aria-label="內容" placeholder="內容" maxlength="10000" required>' + escapeHtml(item?.content || "") + '</textarea>' +
+      '<fieldset class="announcement-fieldset"><legend>分類</legend><div class="announcement-choice-row">' +
+      Object.entries(ANNOUNCEMENT_TYPES).map(([key, type]) => '<label class="announcement-choice announcement-type-' + key + '"><input type="radio" name="type" value="' + key + '"' + ((item?.type || "general") === key ? ' checked' : '') + '><span>' + type.icon + ' ' + type.label + '</span></label>').join('') + '</div></fieldset>' +
+      '<fieldset class="announcement-fieldset"><legend>發送對象</legend><div class="announcement-choice-row announcement-audience-main">' +
+      ['all', 'custom'].map((value) => '<label class="announcement-choice announcement-choice-filled"><input type="radio" name="audienceMode" value="' + value + '"' + (mode === value ? ' checked' : '') + '><span>' + (value === 'all' ? '全部' : '自訂') + '</span></label>').join('') + '</div>' +
+      '<div class="announcement-custom"' + (mode !== 'custom' ? ' hidden' : '') + '><div class="announcement-choice-row">' +
+      [['students', '學生'], ['tutors', '導師']].map(([value, label]) => '<label class="announcement-choice announcement-choice-filled"><input type="checkbox" name="recipients" value="' + value + '"' + (recipients.includes(value) ? ' checked' : '') + '><span>' + label + '</span></label>').join('') + '</div>' +
+      '<div class="announcement-student-options"' + (!recipients.includes('students') ? ' hidden' : '') + '><input class="announcement-input announcement-search" type="search" placeholder="⌕　搜尋班級" aria-label="搜尋班級">' +
+      '<div class="announcement-choice-row announcement-courses">' + names.map((name) => '<label class="announcement-choice announcement-choice-filled"><input type="checkbox" name="courseNames" value="' + escapeHtml(name) + '"' + (courseNames.some((value) => sameCourseValue(value, name)) ? ' checked' : '') + '><span>' + escapeHtml(name) + '</span></label>').join('') + '</div>' +
+      '<label class="announcement-month-label">生日月份 <select name="birthMonth"><option value="">全部</option>' + Array.from({ length: 12 }, (_, index) => '<option value="' + (index + 1) + '"' + (String(item?.birthMonth || '') === String(index + 1) ? ' selected' : '') + '>' + (index + 1) + ' 月</option>').join('') + '</select></label>' +
+      '<p class="announcement-hint">選擇月份後，只有出生於下一個月的未成年學生家長會看到這則公告；例如選擇 3 月，會對應 4 月出生的學生。</p>' +
+      '<p class="announcement-hint">自訂對象的公告只會顯示給指定群組；選擇課程後，只會對應已報讀該課程的學生。</p></div></div></fieldset>' +
+      '<div class="announcement-upload"><strong>圖片（<span id="announcement-image-count">' + state.announcementImages.length + '</span>/5）</strong><div class="announcement-upload-row" id="announcement-upload-row"><label class="announcement-upload-add"><input id="announcement-image-file" type="file" accept="image/*" multiple aria-label="新增公告圖片"><span aria-hidden="true">＋</span></label></div>' +
+      '<p>最多 5 張；每張會自動壓縮至 1 MB 以內。</p></div>' +
+      '<label class="announcement-pin-switch"><span>置頂公告</span><input type="checkbox" name="pinned"' + (item?.pinned ? ' checked' : '') + '><span class="announcement-switch-track" aria-hidden="true"></span></label>';
+    renderAnnouncementImagePreviews();
+    state.formHandler = async (data, form) => {
+      const selectedMode = data.audienceMode;
+      const selectedRecipients = selectedMode === 'custom' ? new FormData(form).getAll('recipients') : [];
+      const selectedCourses = selectedRecipients.includes('students') ? new FormData(form).getAll('courseNames') : [];
+      if (!String(data.title || '').trim() || !String(data.content || '').trim()) throw new Error('請填寫標題及內容。');
+      if (selectedMode === 'custom' && !selectedRecipients.length) throw new Error('請選擇學生或導師。');
+      const existing = data.id ? findById(state.suite.announcements, data.id) : null;
+      const payload = { title: String(data.title).trim(), content: String(data.content).trim(), type: data.type,
+        audience: selectedMode === 'all' ? '所有人' : selectedRecipients.includes('students') && selectedRecipients.includes('tutors') ? '學生及導師' : selectedRecipients.includes('students') ? '學生' : '導師',
+        audienceMode: selectedMode, recipients: selectedRecipients, courseNames: selectedCourses,
+        birthMonth: selectedRecipients.includes('students') ? String(data.birthMonth || '') : '', images: [...state.announcementImages],
+        pinned: data.pinned === 'on', status: 'active', date: existing?.date || todayYmd(), createdAt: existing?.createdAt || new Date().toISOString() };
+      const previous = existing ? { ...existing } : null;
+      if (existing) Object.assign(existing, payload);
+      else state.suite.announcements.push({ id: makeId(), ...payload });
+      try { commit(existing ? '公告已更新' : '公告已發佈'); }
+      catch (error) { if (existing) Object.assign(existing, previous); else state.suite.announcements.pop(); throw error; }
+    };
+    elements.formDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function renderAnnouncementImagePreviews() {
+    const row = document.querySelector('#announcement-upload-row');
+    if (!row) return;
+    row.querySelectorAll('.announcement-image-preview').forEach((node) => node.remove());
+    state.announcementImages.forEach((url, index) => {
+      const preview = document.createElement('div');
+      preview.className = 'announcement-image-preview';
+      const img = document.createElement('img'); img.src = url; img.alt = '已選圖片 ' + (index + 1);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.action = 'remove-announcement-image'; remove.dataset.index = String(index); remove.setAttribute('aria-label', '移除圖片 ' + (index + 1)); remove.textContent = '×';
+      preview.append(img, remove); row.append(preview);
     });
+    document.querySelector('#announcement-image-count').textContent = state.announcementImages.length;
+    row.querySelector('.announcement-upload-add').hidden = state.announcementImages.length >= 5;
+  }
+
+  function openAnnouncementImage(noticeId, index) {
+    const notice = findById(state.suite.announcements, noticeId);
+    const images = Array.isArray(notice?.images) ? notice.images.filter((url) => typeof url === 'string' && url.startsWith('data:image/')) : [];
+    if (!images.length) return;
+    state.announcementViewer = { images, index: Math.max(0, Math.min(images.length - 1, Number(index) || 0)) };
+    updateAnnouncementImageViewer();
+    elements.announcementImageDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function updateAnnouncementImageViewer() {
+    const viewer = state.announcementViewer;
+    if (!viewer) return;
+    elements.announcementImageFull.src = viewer.images[viewer.index];
+    elements.announcementImageFull.alt = '公告圖片 ' + (viewer.index + 1) + '，共 ' + viewer.images.length + ' 張';
+    elements.announcementImagePosition.textContent = (viewer.index + 1) + ' / ' + viewer.images.length;
+    elements.announcementImagePrevious.hidden = viewer.images.length < 2;
+    elements.announcementImageNext.hidden = viewer.images.length < 2;
+  }
+
+  async function compressAnnouncementImage(file) {
+    if (!file.type.startsWith('image/')) throw new Error('請選擇圖片檔案。');
+    const image = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.84, 0.7, 0.55, 0.4]) {
+        const url = canvas.toDataURL('image/jpeg', quality);
+        if (url.length * 0.75 < 1024 * 1024) return url;
+      }
+      throw new Error('圖片無法壓縮至 1 MB，請選擇較小的圖片。');
+    } finally { image.close(); }
   }
 
   function upsertCollection(name, data, payload, label) {
@@ -3921,7 +4126,7 @@
 
   function closeForm() {
     if (elements.formDialog.open) elements.formDialog.close();
-    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.remove("student-dialog", "announcement-dialog");
     elements.formFields.classList.remove("student-form-fields");
     state.formHandler = null;
     document.body.classList.remove("modal-open");
@@ -3940,14 +4145,25 @@
     commit(label + "已刪除");
   }
 
-  function exportData() {
+  async function exportData() {
     const payload = { version: 2, exportedAt: new Date().toISOString(), students: state.students, suite: state.suite };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const filename = "swim-class-balance-backup-" + todayYmd() + ".json";
+    if (typeof File !== 'undefined' && typeof navigator.share === 'function') {
+      const file = new File([blob], filename, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: '泳堂管家備份' }); showToast('備份已匯出'); }
+        catch (error) { if (error?.name !== 'AbortError') showToast('未能開啟分享；請再試一次。'); }
+        return;
+      }
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "swim-class-balance-backup-" + todayYmd() + ".json";
+    link.download = filename;
+    document.body.append(link);
     link.click();
-    URL.revokeObjectURL(link.href);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     showToast("備份檔已下載");
   }
 
@@ -4023,6 +4239,16 @@
       if (button.dataset.close === "form-dialog" && state.bookingLocationReturn) {
         closeForm();
         return returnToBookingFromPoolForm();
+      }
+      if (button.dataset.close === "form-dialog" && state.bookingStudentReturn) {
+        closeForm();
+        state.bookingStudentReturn = false;
+        renderBookingChoices();
+        renderBookingCalendar();
+        renderBookingDates();
+        elements.bookingDialog.showModal();
+        document.body.classList.add("modal-open");
+        return;
       }
       if (button.dataset.close === "tutor-dialog") {
         elements.tutorDialog.close();
@@ -4136,6 +4362,12 @@
       if (state.bookingDraft.groups.length < 5) state.bookingDraft.groups.push({ tutorIds: new Set(), courseId: "", courseName: "", ageGroup: "", classSize: "", studentIds: new Set(), filterPoolIds: new Set(), roomId: "", roomName: "" });
       return renderBookingChoices();
     }
+    if (action === "booking-add-tutor") return openTutorForm(null);
+    if (action === "booking-add-student") {
+      elements.bookingDialog.close();
+      state.bookingStudentReturn = true;
+      return openStudentForm(null);
+    }
     if (action === "booking-remove-group") {
       if (state.bookingDraft.groups.length > 1) state.bookingDraft.groups.splice(Number(button.dataset.group), 1);
       return renderBookingChoices();
@@ -4158,7 +4390,7 @@
       const course = selectedAgain ? null : displayCourses().find((item) => item.id === button.dataset.value);
       group.courseId = course?.id || ""; group.courseName = course?.name || "";
       group.ageGroup = course?.ageGroup || ""; group.classSize = course?.classSize || "";
-      group.studentIds.clear();
+      group.studentAreaId = ''; group.studentIds.clear();
       return renderBookingChoices();
     }
     if (action === "booking-student") {
@@ -4197,7 +4429,8 @@
       return openPoolForm(null, group.roomName);
     }
     if (action === "booking-month") {
-      state.bookingDraft.month.setMonth(state.bookingDraft.month.getMonth() + Number(button.dataset.delta));
+      const month = state.bookingDraft.month;
+      state.bookingDraft.month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.delta), 1);
       return renderBookingCalendar();
     }
     if (action === "booking-date") {
@@ -4256,8 +4489,15 @@
       return student && showLessonInvoice(student, invoiceBookingForStudent(student));
     }
     if (action === "history-open-booking") return openHistoryBooking(id);
-    if (action === "history-mark-present") return markHistoryAttendance(id, button.dataset.studentId, "present", true, false);
+    if (action === "history-mark-present") {
+      const booking = findById(state.suite.lessonBookings, id);
+      const current = booking && lessonRecord(booking, button.dataset.studentId);
+      return markHistoryAttendance(id, button.dataset.studentId, current?.status === "present" ? "pending" : "present", current?.status !== "present", false);
+    }
     if (action === "history-mark-absent") {
+      const booking = findById(state.suite.lessonBookings, id);
+      const current = booking && lessonRecord(booking, button.dataset.studentId);
+      if (current?.status === "absent") return markHistoryAttendance(id, button.dataset.studentId, "pending", false, false);
       state.historyPendingAbsence = { bookingId: id, studentId: button.dataset.studentId };
       document.querySelector("#history-absence-dialog").showModal();
       document.body.classList.add("modal-open");
@@ -4382,10 +4622,25 @@
     }
     if (action === "people-menu") { state.peopleMenuOpen = !state.peopleMenuOpen; return renderModule(); }
     if (action === "location-menu") { state.locationMenuOpen = !state.locationMenuOpen; return renderModule(); }
-    if (action === "people-filter") { state.peopleFilter = button.dataset.value; state.peopleMenuOpen = false; return renderModule(); }
+    if (action === "people-filter") {
+      state.peopleFilter = button.dataset.value;
+      state.peopleTab = state.peopleFilter === "tutors" ? "tutors" : "students";
+      state.peopleMenuOpen = false;
+      return renderModule();
+    }
     if (action === "people-tab") { state.peopleTab = button.dataset.value; state.peopleFilter = state.peopleTab === "tutors" ? "tutors" : "all"; return renderModule(); }
     if (action === "people-layout") { state.peopleLayout = state.peopleLayout === "table" ? "cards" : "table"; return renderModule(); }
-    if (action === "people-select-student") { state.selectedStudentId = id; return renderModule(); }
+    if (action === "people-select-student") { state.selectedStudentId = id; state.expandedStudentId = null; return renderModule(); }
+    if (action === 'toggle-student-details') {
+      const student = findById(state.students, id);
+      const holder = elements.moduleContent.querySelector('.people-selected-detail');
+      if (!student || !holder) return;
+      state.expandedStudentId = state.expandedStudentId === id ? null : id;
+      holder.innerHTML = studentDetailHtml(student);
+      holder.querySelector('.people-desktop-expand')?.focus();
+      return;
+    }
+    if (action === 'student-lesson-history') return openStudentHistory(findById(state.students, id));
     if (state.currentModule === "people" && state.peopleMenuOpen) {
       state.peopleMenuOpen = false;
       document.querySelector(".people-mobile-menu")?.setAttribute("hidden", "");
@@ -4516,6 +4771,23 @@
     if (action === "delete-product") return deleteFrom("products", id, "產品");
     if (action === "add-announcement") return openAnnouncementForm();
     if (action === "edit-announcement") return openAnnouncementForm(findById(state.suite.announcements, id));
+    if (action === 'open-announcement-image') return openAnnouncementImage(id, button.dataset.index);
+    if (action === 'announcement-image-previous' || action === 'announcement-image-next') {
+      const viewer = state.announcementViewer;
+      if (!viewer) return;
+      viewer.index = (viewer.index + (action === 'announcement-image-next' ? 1 : -1) + viewer.images.length) % viewer.images.length;
+      return updateAnnouncementImageViewer();
+    }
+    if (action === "remove-announcement-image") {
+      state.announcementImages.splice(Number(button.dataset.index), 1);
+      return renderAnnouncementImagePreviews();
+    }
+    if (action === "pin-announcement") {
+      const item = findById(state.suite.announcements, id);
+      if (!item) return;
+      item.pinned = !item.pinned;
+      return commit(item.pinned ? "公告已置頂" : "已取消置頂");
+    }
     if (action === "toggle-announcement") {
       const item = findById(state.suite.announcements, id); item.status = item.status === "active" ? "draft" : "active"; return commit("公告狀態已更新");
     }
@@ -4530,6 +4802,15 @@
   });
 
   document.addEventListener("keydown", (event) => {
+    if (elements.announcementImageDialog.open && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      const viewer = state.announcementViewer;
+      if (viewer?.images.length > 1) {
+        viewer.index = (viewer.index + (event.key === "ArrowRight" ? 1 : -1) + viewer.images.length) % viewer.images.length;
+        updateAnnouncementImageViewer();
+      }
+      return;
+    }
     if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".student-history-row[data-booking-id]")) {
       event.preventDefault();
       openHistoryBooking(event.target.dataset.bookingId);
@@ -4814,7 +5095,35 @@
     }
   }, true);
 
-  document.addEventListener("change", (event) => {
+  document.addEventListener("change", async (event) => {
+    if (elements.formDialog.open && elements.formDialog.classList.contains("announcement-dialog")) {
+      if (event.target.name === "audienceMode" || event.target.name === "recipients") {
+        const form = elements.dynamicForm;
+        const custom = form.elements.audienceMode.value === "custom";
+        form.querySelector(".announcement-custom").hidden = !custom;
+        form.querySelector(".announcement-student-options").hidden = !custom || !form.querySelector('input[name="recipients"][value="students"]').checked;
+        return;
+      }
+      if (event.target.id === "announcement-image-file") {
+        const files = [...event.target.files];
+        event.target.value = "";
+        if (files.length + state.announcementImages.length > 5) {
+          elements.formError.textContent = "最多可加入 5 張圖片。";
+          return;
+        }
+        elements.formSubmit.disabled = true;
+        try {
+          for (const file of files) state.announcementImages.push(await compressAnnouncementImage(file));
+          renderAnnouncementImagePreviews();
+          elements.formError.textContent = "";
+        } catch (error) {
+          elements.formError.textContent = error.message;
+        } finally {
+          elements.formSubmit.disabled = false;
+        }
+        return;
+      }
+    }
     if (syncStudentDatePicker(event.target)) return;
     if (state.bookingDraft && event.target.id === "booking-repeat-enabled") {
       state.bookingDraft.repeat.enabled = event.target.checked;
@@ -5162,6 +5471,16 @@
   }));
   elements.studentBookingPromptDialog.addEventListener("close", () => {
     document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
+  });
+
+  elements.formDialog.addEventListener("cancel", (event) => {
+    if (elements.formDialog.classList.contains("student-dialog")) event.preventDefault();
+  });
+
+  elements.announcementImageDialog.addEventListener('close', () => {
+    state.announcementViewer = null;
+    elements.announcementImageFull.removeAttribute('src');
+    document.body.classList.remove('modal-open');
   });
 
   elements.formDialog.addEventListener("cancel", (event) => {

@@ -244,6 +244,8 @@ await click({ action: "people-layout" });
 assert.match(content(), /people-table/, "desktop table toggle renders a table");
 await click({ action: "people-filter", value: "tutors" });
 assert.match(content(), /未有導師資料/, "tutor filter renders tutor list");
+assert.match(content(), /導師總數/, "the blue metric changes to tutor count in the tutor tab");
+assert.doesNotMatch(content(), /學生總數/, "the separate student count tile is removed in the tutor tab");
 await click({ action: "people-menu" });
 assert.doesNotMatch(content(), /新增課程|切換顯示模式|登出/, "personal information mobile menu contains only the three requested shortcuts");
 await click({ module: "rooms" });

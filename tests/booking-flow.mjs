@@ -297,6 +297,15 @@ assert.equal(markedStudent.history.filter((entry) => entry.bookingId === pastBoo
 await click({ action: "student-history", id: "s1" });
 assert.match(node("#student-history-content").innerHTML, /已出席課堂<strong>1 堂/, "saved attendance immediately updates attended lesson total");
 assert.match(node("#student-history-content").innerHTML, /student-history-badge is-present">出席/, "marked attendance replaces both action buttons with a green badge");
+await click({ action: "history-mark-present", id: pastBookingId, studentId: "s1" });
+assert.match(node("#student-history-content").innerHTML, /student-history-badge is-pending">未點名/, "clicking attended again restores unmarked status");
+assert.equal(JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s1").remaining, 4, "undoing attendance refunds the lesson once");
+await click({ action: "history-mark-absent", id: pastBookingId, studentId: "s1" });
+await click({ action: "history-absence-choice", value: "leave" });
+assert.match(node("#student-history-content").innerHTML, /student-history-badge is-leave">請假/, "absence choice can mark leave without deduction");
+await click({ action: "history-mark-absent", id: pastBookingId, studentId: "s1" });
+assert.match(node("#student-history-content").innerHTML, /student-history-badge is-pending">未點名/, "clicking absence again restores unmarked status");
+await click({ action: "history-mark-present", id: pastBookingId, studentId: "s1" });
 await click({ action: "history-open-booking", id: pastBookingId });
 await click({ action: "lesson-detail-save" });
 assert.equal(node("#student-history-dialog").open, true, "saving lesson details opened from history returns to the same student's history");
