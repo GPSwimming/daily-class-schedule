@@ -4839,11 +4839,6 @@
     }
   });
 
-  document.querySelector('#lesson-detail-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    saveLessonDetail();
-  });
-
   document.addEventListener("submit", async (event) => {
     if (event.target.id !== "tutor-leave-form" || state.role !== "tutor") return;
     event.preventDefault();
