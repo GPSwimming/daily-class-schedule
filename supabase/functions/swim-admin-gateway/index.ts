@@ -53,14 +53,14 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(origin) });
   if (request.method !== "POST") return reply(405, { message: "不支援此操作。" }, origin);
   if (!projectUrl || !apiKey) return reply(503, { message: "登入服務尚未完成設定。" }, origin);
-  if (Number(request.headers.get("content-length")) > 1048576) return reply(413, { message: "要求過大。" }, origin);
+  if (Number(request.headers.get("content-length")) > 8388608) return reply(413, { message: "資料超過 8 MB；請先匯出備份並檢查相片大小。" }, origin);
 
   try {
     const raw = await request.text();
-    if (raw.length > 1048576) return reply(413, { message: "要求過大。" }, origin);
+    if (raw.length > 8388608) return reply(413, { message: "資料超過 8 MB；請先匯出備份並檢查相片大小。" }, origin);
     const body = JSON.parse(raw);
     if (!body || typeof body !== "object") return reply(400, { message: "要求格式錯誤。" }, origin);
-    if (body.action !== "sync-tutors" && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
+    if (!["sync-tutors", "data-save"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
 
     if (body.action === "request-recovery") {
       if (typeof body.email !== "string" || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
@@ -175,6 +175,31 @@ Deno.serve(async (request) => {
       return reply(200, { ok: true }, origin);
     }
     if (role !== "admin") return reply(403, { message: "此操作只限管理員。" }, origin);
+    if (body.action === "data-read" || body.action === "data-save") {
+      const baseUrl = projectUrl + "/rest/v1/swim_app_data";
+      const authHeaders = { apikey: apiKey, Authorization: "Bearer " + token };
+      const currentResponse = await fetch(baseUrl + "?select=students,suite,revision,updated_at&limit=1", { headers: authHeaders });
+      if (!currentResponse.ok) return reply(503, { message: "暫時無法讀取雲端資料。" }, origin);
+      const current = (await currentResponse.json())[0] || null;
+      if (body.action === "data-read") return reply(200, { data: current }, origin);
+      if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 0 ||
+        !Array.isArray(body.students) || !body.suite || typeof body.suite !== "object" || Array.isArray(body.suite)) {
+        return reply(400, { message: "同步資料格式錯誤。" }, origin);
+      }
+      if (current && current.revision !== body.expectedRevision) return reply(409, { message: "另一部裝置已有新資料。請先匯出本機備份並核對版本，避免覆蓋。" }, origin);
+      if (!current && body.expectedRevision !== 0) return reply(409, { message: "雲端資料版本已變更，請重新讀取。" }, origin);
+      const suite = { ...body.suite, ...(current?.suite?.catalog ? { catalog: current.suite.catalog } : {}) };
+      const record = { students: body.students, suite, revision: body.expectedRevision + 1, updated_at: new Date().toISOString() };
+      const response = await fetch(current ? baseUrl + "?singleton=eq.true&revision=eq." + body.expectedRevision : baseUrl, {
+        method: current ? "PATCH" : "POST",
+        headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify(current ? record : { singleton: true, ...record })
+      });
+      if (!response.ok) return reply(response.status === 409 ? 409 : 503, { message: "雲端資料未能儲存；本機備份仍保留。" }, origin);
+      const saved = await response.json();
+      if (saved.length !== 1) return reply(409, { message: "雲端版本有衝突；本機資料未被覆蓋。" }, origin);
+      return reply(200, { revision: saved[0].revision, updatedAt: saved[0].updated_at }, origin);
+    }
     if (body.action === "sync-tutors") {
       if (!Array.isArray(body.items) || body.items.length > 200) return reply(400, { message: "導師資料格式錯誤。" }, origin);
       const response = await fetch(projectUrl + "/rest/v1/rpc/swim_sync_tutor_portals", {

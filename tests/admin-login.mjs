@@ -9,6 +9,7 @@ let logoutCalls = 0;
 let recoveryCalls = 0;
 let recoveryUrl = "";
 let recoveryLimited = false;
+let appData = { students: [], suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] } }, revision: 0, updated_at: "2026-11-13T00:00:00Z" };
 const fetchMock = async (url, options = {}) => {
   if (url.includes("/auth/v1/recover?")) {
     recoveryCalls += 1;
@@ -37,7 +38,12 @@ const fetchMock = async (url, options = {}) => {
   if (url.endsWith("/rest/v1/swim_tutor_attendance")) return Response.json([{ id: "att-1", status: JSON.parse(options.body).status }]);
   if (url.endsWith("/rest/v1/rpc/swim_sync_tutor_portals")) return Response.json(1);
   if (url.includes("swim_app_data?")) {
-    return Response.json([{ suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] } } }]);
+    if (options.method === "PATCH") {
+      const expected = Number(new URL(url).searchParams.get("revision")?.replace("eq.", ""));
+      if (expected !== appData.revision) return Response.json([]);
+      appData = { ...appData, ...JSON.parse(options.body) };
+    }
+    return Response.json([appData]);
   }
   if (url.endsWith("/auth/v1/logout")) { logoutCalls += 1; return Response.json({}); }
   throw new Error("Unexpected URL: " + url);
@@ -90,6 +96,13 @@ assert.equal((await send({ action: "catalog" })).status, 401, "anonymous visitor
 const catalogResponse = await send({ action: "catalog" }, "admin-token");
 assert.equal(catalogResponse.status, 200, "administrator can read catalog");
 assert.equal((await catalogResponse.json()).courses[0].name, "課程甲");
+assert.equal((await send({ action: "data-read" }, "coach-token")).status, 403, "coach cannot read full student records");
+assert.equal((await send({ action: "data-read" })).status, 401, "anonymous visitor cannot read full records");
+assert.equal((await send({ action: "data-read" }, "admin-token")).status, 200, "admin can read protected data");
+assert.equal((await send({ action: "data-save", students: [{ id: "student-1", name: "測試" }], suite: { courses: [] }, expectedRevision: 0 }, "admin-token")).status, 200, "admin can save with matching revision");
+assert.equal(appData.students.length, 1);
+assert.equal(appData.suite.catalog.courses.length, 1, "protected catalog survives full-state sync");
+assert.equal((await send({ action: "data-save", students: [], suite: {}, expectedRevision: 0 }, "admin-token")).status, 409, "stale device cannot overwrite a newer revision");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" })).status, 401, "anonymous user cannot change password");
 assert.equal((await send({ action: "reset-password", password: "short" }, "admin-token")).status, 400, "weak replacement password is rejected");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" }, "admin-token")).status, 200, "verified admin recovery session can change password");

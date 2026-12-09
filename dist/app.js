@@ -39,13 +39,17 @@
     scheduleDate: todayYmd(),
     quickLesson: null,
     bookingDraft: null,
+    bookingStudentReturn: false,
+    lessonDetail: null,
     timePicker: null,
     peopleTab: "students",
     peopleFilter: "all",
     peopleSearch: "",
+    peoplePool: "",
     peopleLayout: "cards",
     peopleMenuOpen: false,
     selectedStudentId: null,
+    expandedStudentId: null,
     studentFormPhoto: "",
     pendingStudentImport: null,
     pendingCourseImport: null,
@@ -58,6 +62,8 @@
     messageStudentId: null,
     messageType: "lesson",
     formHandler: null,
+    announcementImages: [],
+    announcementViewer: null,
     loggedIn: false,
     role: "",
     tutorPortal: null,
@@ -110,6 +116,17 @@
     formFields: document.querySelector("#form-fields"),
     formSubmit: document.querySelector("#form-submit"),
     formError: document.querySelector("#form-error"),
+    announcementImageDialog: document.querySelector("#announcement-image-dialog"),
+    announcementImageFull: document.querySelector("#announcement-image-full"),
+    announcementImagePosition: document.querySelector("#announcement-image-position"),
+    announcementImagePrevious: document.querySelector("#announcement-image-previous"),
+    announcementImageNext: document.querySelector("#announcement-image-next"),
+    studentProfileDialog: document.querySelector("#student-profile-dialog"),
+    studentProfileContent: document.querySelector("#student-profile-content"),
+    studentHistoryDialog: document.querySelector("#student-history-dialog"),
+    studentHistoryContent: document.querySelector("#student-history-content"),
+    lessonDetailDialog: document.querySelector("#lesson-detail-dialog"),
+    lessonDetailContent: document.querySelector("#lesson-detail-content"),
     messageDialog: document.querySelector("#message-dialog"),
     messageTitle: document.querySelector("#message-title"),
     messageText: document.querySelector("#message-text"),
@@ -211,6 +228,8 @@
         courseId: item.courseId || "",
         roomId: item.roomId || "",
         roomName: item.roomName || "",
+        initialRoomId: item.initialRoomId || item.roomId || "",
+        initialRoomName: item.initialRoomName || item.roomName || "",
         tutorId: item.tutorId || "",
         status: item.status || "active",
         ageGroup: String(item.ageGroup || ""),
@@ -314,6 +333,25 @@
 
   function validTime(value) {
     return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
+  }
+
+  function normalizeEnteredTime(value, allowMidnight = false) {
+    const raw = String(value || "").trim();
+    const match = raw.match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/);
+    const compact = raw.match(/^(\d{3,4})$/);
+    const hour = match ? Number(match[1]) : compact ? Number(raw.slice(0, -2)) : NaN;
+    const minute = match ? Number(match[2] || 0) : compact ? Number(raw.slice(-2)) : NaN;
+    if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute > 59 || hour > 24 || (hour === 24 && (!allowMidnight || minute !== 0))) return "";
+    return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+  }
+
+  function normalizeTimeInput(input) {
+    if (!input?.matches?.("[data-time-input]")) return;
+    const normalized = normalizeEnteredTime(input.value, input.dataset.timeEnd === "true");
+    if (normalized && normalized !== input.value) {
+      input.value = normalized;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
 
   function startOfToday() {
@@ -548,7 +586,7 @@
     elements.logoutButton.hidden = true;
     elements.peopleMoreButton.setAttribute("aria-expanded", String(meta.id === "people" && state.peopleMenuOpen));
     elements.locationMoreButton.setAttribute("aria-expanded", String(meta.id === "rooms" && state.locationMenuOpen));
-    elements.moduleHeading.hidden = meta.id === "schedule";
+    elements.moduleHeading.hidden = meta.id === "schedule" || meta.id === "announcements";
     elements.moduleActions.innerHTML = moduleActionHtml(meta.id);
     const renderers = {
       schedule: renderSchedule,
@@ -930,11 +968,10 @@
     const unassigned = state.students.filter((student) => student.enrollmentStatus !== "pending" && !validDate(student.nextDate)).length;
     const pending = state.students.filter((student) => student.enrollmentStatus === "pending").length;
     const metrics = [
-      ["all", "學生總數", state.students.length, "blue"],
+      state.peopleTab === "tutors" ? ["tutors", "導師總數", tutors.length, "blue"] : ["all", "學生總數", state.students.length, "blue"],
       ["unassigned", "未排課", unassigned, "yellow"],
       ["low", "需繳費", low, "pink"],
-      ["pending", "待確認學員", pending, "purple"],
-      ["tutors", "導師總數", tutors.length, "sand"]
+      ["pending", "待確認學員", pending, "purple"]
     ];
     return '<section class="people-page"><div class="people-mobile-menu"' + (state.peopleMenuOpen ? '' : ' hidden') + '>' +
       peopleActionHtml("add-course", "新增課程") + peopleActionHtml("import-students", "匯入") +
@@ -944,7 +981,25 @@
       '<div class="people-tools"><label class="people-search"><span aria-hidden="true">⌕</span><input id="people-search" type="search" placeholder="' + (state.peopleTab === "tutors" ? '搜尋導師' : '搜尋學生') + '" value="' + escapeHtml(state.peopleSearch) + '" aria-label="搜尋個人資訊"></label>' +
       '<button class="people-round-button' + (state.peopleTab === "tutors" ? ' is-active' : '') + '" type="button" data-action="people-tab" data-value="' + (state.peopleTab === "tutors" ? 'students' : 'tutors') + '">♟ <span>' + (state.peopleTab === "tutors" ? '學員' : '導師') + '</span></button>' +
       (state.peopleTab === "students" ? '<button class="people-round-button people-table-toggle' + (state.peopleLayout === "table" ? ' is-active' : '') + '" type="button" data-action="people-layout">▦ <span>' + (state.peopleLayout === "table" ? '卡片' : '表格') + '</span></button>' : '') + '</div>' +
+      (state.peopleTab === "students" ? peoplePoolFilterHtml() : '') +
       '<div id="people-results">' + peopleResultsHtml() + '</div><p class="people-footnote">導師檔案先保存在此瀏覽器。要讓導師登入查看班別，須在 Supabase 建立帳戶並於「帳戶管理」同步導師資料。</p></section>';
+  }
+
+  function initialPoolKey(student) {
+    const id = student.initialRoomId || student.roomId || "";
+    const name = student.initialRoomName || student.roomName || "";
+    return id === OTHER_POOL_OPTION ? "other:" + encodeURIComponent(name.toLocaleLowerCase()) : id || (name ? poolOptionId(name) : "");
+  }
+
+  function peoplePoolFilterHtml() {
+    const listed = locationSelectOptions();
+    const extra = new Map();
+    state.students.forEach((student) => {
+      const key = initialPoolKey(student);
+      if (key && !listed.some((item) => item.value === key)) extra.set(key, student.initialRoomName || student.roomName || "舊有泳池");
+    });
+    const options = listed.concat([...extra].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "zh-Hant")));
+    return '<label class="people-pool-filter"><span>地區</span><select id="people-pool-filter" aria-label="按初選泳池地區篩選學生"><option value="">全部地區</option>' + options.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (state.peoplePool === item.value ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select></label>';
   }
 
   function peopleActionIconHtml(action) {
@@ -979,6 +1034,7 @@
       return tutorListHtml(tutors);
     }
     const students = state.students.filter((student) => {
+      if (state.peoplePool && initialPoolKey(student) !== state.peoplePool) return false;
       if (state.peopleFilter === "pending" && student.enrollmentStatus !== "pending") return false;
       if (state.peopleFilter === "low" && (student.enrollmentStatus === "pending" || student.remaining > lowBalance())) return false;
       if (state.peopleFilter === "unassigned" && (student.enrollmentStatus === "pending" || validDate(student.nextDate))) return false;
@@ -995,12 +1051,32 @@
   }
 
   function studentAvatarHtml(student) {
-    return '<span class="people-avatar">' + (student.photo ? '<img src="' + escapeHtml(student.photo) + '" alt="" />' : escapeHtml([...student.name][0] || "?")) + '</span>';
+    return '<span class="people-avatar">' + (student.photo ? '<img src="' + escapeHtml(student.photo) + '" alt="" />' : escapeHtml([...studentCardName(student)][0] || "?")) + '</span>';
+  }
+
+  function studentCardName(student) {
+    return isMinorAge(student.ageGroup) ? student.guardianName || student.name : student.name;
+  }
+
+  function studentCardAge(student) {
+    const month = Number(student.birthMonth || (student.birthDate || "").slice(5, 7));
+    const year = Number(student.birthYear || (student.birthDate || "").slice(0, 4));
+    const today = todayYmd();
+    const age = Number(today.slice(0, 4)) - year - (Number(today.slice(5, 7)) < month ? 1 : 0);
+    return month >= 1 && month <= 12 && year >= 1900 && age >= 0 ? age + " 歲" : "未設定";
+  }
+
+  function studentCardSummaryHtml(student) {
+    const latest = [...(student.enrollments || [])].filter((row) => validDate(row.firstDate)).sort((a, b) => b.firstDate.localeCompare(a.firstDate))[0];
+    const courseName = latest?.courseName || courseForStudent(student)?.name || "未指定課程";
+    const location = locationNameForId(student.roomId, student.roomName) || "未設定";
+    return '<div class="people-card-summary">' + (isMinorAge(student.ageGroup) ? '<small>學生姓名：' + escapeHtml(student.name) + '</small>' : '') +
+      '<small>學生年齡：' + escapeHtml(studentCardAge(student)) + '</small><small>最新報讀課程：' + escapeHtml(courseName) + '</small><small>課堂地點：' + escapeHtml(location) + '</small></div>';
   }
 
   function pendingStudentHtml(student) {
     const id = escapeHtml(student.id);
-    return '<article class="people-mobile-card pending-student-card"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(student.name) + '</h2><p>' + escapeHtml(student.whatsapp || "未有 WhatsApp 號碼") + '</p></div></div>' +
+    return '<article class="people-mobile-card pending-student-card student-profile-trigger" data-student-id="' + id + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '<p>' + escapeHtml(student.whatsapp || "未有 WhatsApp 號碼") + '</p></div></div>' +
       '<dl class="people-facts"><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div></dl>' +
       '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">修改學生資訊</button><button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div></article>';
   }
@@ -1022,23 +1098,229 @@
   }
 
   function studentDetailHtml(student) {
+    const id = escapeHtml(student.id);
+    const expanded = state.expandedStudentId === student.id;
+    const course = [...(student.enrollments || [])].filter((row) => validDate(row.firstDate)).sort((a, b) => b.firstDate.localeCompare(a.firstDate))[0]?.courseName || courseForStudent(student)?.name || "未指定課程";
+    const pool = locationNameForId(student.roomId, student.roomName) || "未設定";
+    const completed = (student.history || []).filter((row) => row.type === 'completed').length;
+    const absent = (student.history || []).filter((row) => row.attendanceStatus === 'absent').length;
+    const low = student.enrollmentStatus !== 'pending' && student.remaining <= lowBalance();
+    return '<article class="people-detail-card people-desktop-student"><div class="people-desktop-student-head">' + studentAvatarHtml(student) +
+      '<div class="people-desktop-student-copy"><div class="people-desktop-student-title"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' +
+      (low ? '<span class="people-status needs-payment">需續費</span>' : student.enrollmentStatus === 'pending' ? '<span class="people-status is-pending">待確認，未付款</span>' : '') + '</div>' +
+      '<p>' + escapeHtml([isMinorAge(student.ageGroup) ? student.name : '', studentCardAge(student), course, pool].filter(Boolean).join(' · ')) + '</p>' +
+      '<p>最新課堂：' + escapeHtml(student.nextDate ? student.nextDate + ' · ' + (student.nextTime || student.time) : '未編排課堂') + '</p>' +
+      '<p>已買 ' + student.prepaid + ' 堂 · 已完成 ' + completed + ' 堂 · 已記缺席 ' + absent + ' 堂 · 剩餘 ' + student.remaining + ' 堂</p></div>' +
+      '<button class="people-desktop-expand" type="button" data-action="toggle-student-details" data-id="' + id + '" aria-expanded="' + expanded + '" aria-controls="people-student-details" aria-label="' + (expanded ? '收起' : '展開') + escapeHtml(studentCardName(student)) + '的學生資料">' + (expanded ? '−' : '+') + '</button></div>' +
+      '<div class="people-desktop-main-actions"><button type="button" data-action="student-lesson-history" data-id="' + id + '">歷史課堂資訊</button>' +
+      (student.enrollmentStatus === 'pending' ? '<button type="button" class="is-primary" data-action="edit-student" data-id="' + id + '">修改學生資訊</button>' :
+        '<button type="button" class="is-primary" data-action="reschedule" data-id="' + id + '">安排課堂</button>') + '</div>' +
+      '<details class="people-card-more"><summary>課堂操作</summary>' + studentActionsHtml(student) + '</details></article>' +
+      (expanded ? '<div id="people-student-details" class="people-desktop-details" aria-label="' + escapeHtml(studentCardName(student)) + '的詳細資料">' + studentDesktopProfileHtml(student) + '</div>' : '');
+  }
+
+  function studentDesktopProfileHtml(student) {
+    const birthMonth = student.birthMonth || (student.birthDate || '').slice(5, 7);
+    const birthYear = student.birthYear || (student.birthDate || '').slice(0, 4);
     const course = courseForStudent(student);
-    const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(student.name) + '</h2><p>' + escapeHtml(course ? course.name : student.enrollmentStatus === "pending" ? "待確認，未付款" : "未指定課程") + '</p></div><button class="people-edit-button" type="button" data-action="edit-student" data-id="' + escapeHtml(student.id) + '" aria-label="編輯 ' + escapeHtml(student.name) + '">✎</button></div>' + studentStatusHtml(student) + '</article>' +
-      '<article class="people-detail-card"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(student.nextDate ? student.nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
+    const enrollments = student.enrollments?.length ? student.enrollments : course ? [{ courseName: course.name, classSize: course.classSize, firstDate: '', netFee: course.fee }] : [];
+    return studentProfileSection('基本資料', [['學生姓名', student.name], ['學生編號', student.studentNumber], ['出生日期', birthYear && birthMonth ? birthYear + ' 年 ' + Number(birthMonth) + ' 月' : ''], ['學校地點', student.schoolMtr]]) +
+      (enrollments.length ? enrollments.map((row, index) => studentProfileSection('報讀課程 ' + (index + 1), [['課程名稱', row.courseName], ['課程人數', row.classSize], ['首堂日期', row.firstDate ? formatStudentRecordDate(row.firstDate) : ''], ['每堂費用', row.netFee == null ? row.originalFee == null ? '' : formatMoney(row.originalFee, 2) : formatMoney(row.netFee, 2)]])).join('') : studentProfileSection('報讀課程', [['課程', '未有報讀課程']])) +
+      studentProfileSection('聯絡與登入資料', [...(isMinorAge(student.ageGroup) ? [['家長姓名', student.guardianName]] : []), ['聯絡號碼（WhatsApp）', student.whatsapp], ['居住地點', student.homeMtr], ['初選泳池', locationNameForId(student.initialRoomId || student.roomId, student.initialRoomName || student.roomName)], ['電郵（稍後登入用）', student.email]]) +
+      '<div class="people-desktop-details-actions"><button type="button" class="button button-primary" data-action="edit-student" data-id="' + escapeHtml(student.id) + '">編輯學生資料</button></div>';
   }
 
   function studentMobileCardHtml(student) {
-    const course = courseForStudent(student);
-    return '<article class="people-mobile-card"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(student.name) + '</h2><p>' + escapeHtml(course ? course.name : "未指定課程") + '</p><small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup, locationNameForId(student.roomId, student.roomName)].filter(Boolean).join(" · ") : student.nextDate ? student.nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div><button class="people-edit-button" type="button" data-action="edit-student" data-id="' + escapeHtml(student.id) + '" aria-label="編輯 ' + escapeHtml(student.name) + '">✎</button></div>' + studentStatusHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
+    return '<article class="people-mobile-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><div class="people-person-head">' + studentAvatarHtml(student) + '<div><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(student.enrollmentStatus === "pending" ? [student.whatsapp, student.ageGroup].filter(Boolean).join(" · ") : student.nextDate ? student.nextDate + " · " + (student.nextTime || student.time) : "未編排課堂") + '</small></div><button class="people-edit-button" type="button" data-action="edit-student" data-id="' + escapeHtml(student.id) + '" aria-label="編輯 ' + escapeHtml(student.name) + '">✎</button></div>' + studentStatusHtml(student) + '<details class="people-card-more"><summary>' + (student.enrollmentStatus === "pending" ? "跟進操作" : "課堂操作") + '</summary>' + studentActionsHtml(student) + '</details></article>';
   }
 
   function studentTableHtml(students) {
     return '<div class="people-table-wrap"><table class="people-table"><thead><tr><th>學生</th><th>課程</th><th>負責導師</th><th>下一堂</th><th>剩餘堂數</th><th>操作</th></tr></thead><tbody>' + students.map((student) => {
       const course = courseForStudent(student);
       const tutor = findById(state.suite.accounts, student.tutorId);
-      return '<tr><td>' + escapeHtml(student.name) + '</td><td>' + escapeHtml(course ? course.name : "—") + '</td><td>' + escapeHtml(tutor ? tutor.name : "—") + '</td><td>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認" : student.nextDate ? student.nextDate + " " + (student.nextTime || student.time) : "未編排") + '</td><td>' + student.remaining + '</td><td><button type="button" class="mini-button" data-action="edit-student" data-id="' + escapeHtml(student.id) + '">編輯</button></td></tr>';
+      return '<tr class="student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><td>' + escapeHtml(student.name) + '</td><td>' + escapeHtml(course ? course.name : "—") + '</td><td>' + escapeHtml(tutor ? tutor.name : "—") + '</td><td>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認" : student.nextDate ? student.nextDate + " " + (student.nextTime || student.time) : "未編排") + '</td><td>' + student.remaining + '</td><td><button type="button" class="mini-button" data-action="edit-student" data-id="' + escapeHtml(student.id) + '">編輯</button></td></tr>';
     }).join('') + '</tbody></table></div>';
+  }
+
+  function studentProfileSection(title, rows) {
+    return '<section class="student-profile-section"><h3>' + escapeHtml(title) + '</h3><table><tbody>' + rows.map(([label, value]) =>
+      '<tr><th scope="row">' + escapeHtml(label) + '</th><td>' + escapeHtml(value == null || value === "" ? "未設定" : String(value)) + '</td></tr>').join('') + '</tbody></table></section>';
+  }
+
+  function studentProfileAge(student) {
+    const month = Number(student.birthMonth || (student.birthDate || "").slice(5, 7));
+    const year = Number(student.birthYear || (student.birthDate || "").slice(0, 4));
+    const reference = student.recordDate || todayYmd();
+    const elapsed = (Number(reference.slice(0, 4)) - year) * 12 + Number(reference.slice(5, 7)) - month;
+    return month >= 1 && month <= 12 && year >= 1900 && elapsed >= 0 ? Math.floor(elapsed / 12) + " 歲 " + elapsed % 12 + " 個月" : "";
+  }
+
+  function openStudentProfile(student) {
+    if (!student) return;
+    const birthMonth = student.birthMonth || (student.birthDate || "").slice(5, 7);
+    const birthYear = student.birthYear || (student.birthDate || "").slice(0, 4);
+    const initialRoom = locationNameForId(student.initialRoomId || student.roomId, student.initialRoomName || student.roomName);
+    const currentRoom = locationNameForId(student.roomId, student.roomName);
+    const course = courseForStudent(student);
+    const enrollments = student.enrollments?.length ? student.enrollments : course ? [{ courseName: course.name, ageGroup: student.ageGroup, classSize: course.classSize, duration: course.duration, originalFee: course.fee }] : [];
+    const status = student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料";
+    elements.studentProfileContent.innerHTML = '<div class="student-profile-head">' + studentAvatarHtml(student) + '<strong>' + escapeHtml(studentCardName(student)) + '</strong></div>' +
+      studentProfileSection("基本資料", [["學生姓名", student.name], ["學生編號", student.studentNumber], ["年齡組別", student.ageGroup], ["出生月份", birthMonth ? Number(birthMonth) + " 月" : ""], ["出生年份", birthYear], ["學生年齡", studentProfileAge(student)], ["性別", student.gender], ["學生狀態", status], ["今日日期", student.recordDate ? formatStudentRecordDate(student.recordDate) : ""], ["學生加入年份", student.enrollmentYear ? student.enrollmentYear + " 年度" : ""]]) +
+      studentProfileSection("課堂與地區", [["初選泳池地區", initialRoom], ["現時課堂地點", currentRoom], ["負責導師", findById(state.suite.accounts, student.tutorId)?.name], ["下一堂日期", student.nextDate ? formatStudentRecordDate(student.nextDate) : ""], ["下一堂時間", student.nextDate ? student.nextTime || student.time : ""], ["預繳堂數", student.prepaid + " 堂"], ["剩餘堂數", student.remaining + " 堂"]]) +
+      (enrollments.length ? enrollments.map((row, index) => studentProfileSection("報讀課程 " + (index + 1), [["課程名稱", row.courseName], ["年齡組別", row.ageGroup || row.pricingAgeGroup], ["課程人數", row.classSize], ["首堂日期", row.firstDate ? formatStudentRecordDate(row.firstDate) : ""], ["課堂時間", row.duration ? row.duration + " 分鐘" : ""], ["課堂原價", row.originalFee == null ? "" : formatMoney(row.originalFee, 2)], ["折扣優惠", row.discount == null ? "" : formatMoney(row.discount, 2)], ["每堂費用", row.netFee == null ? "" : formatMoney(row.netFee, 2)]])).join("") : studentProfileSection("報讀課程", [["課程", "未有報讀課程"]])) +
+      studentProfileSection("聯絡與登入資料", [...(isMinorAge(student.ageGroup) ? [["家長姓名", student.guardianName]] : []), ["聯絡號碼（WhatsApp）", student.whatsapp], ["居住地點", student.homeMtr], ["學校地點", student.schoolMtr], ["工作地點", student.workMtr], ["電郵（稍後登入用）", student.email]]) +
+      '<p class="helper-text">電郵目前只保存在本機學生資料，尚未建立 Supabase 登入帳戶。</p>';
+    elements.studentProfileDialog.showModal();
+    document.body.classList.add("modal-open");
+  }
+
+  function openStudentLessonHistory(student) {
+    if (!student) return;
+    renderStudentLessonHistory(student);
+    elements.studentHistoryDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function lessonHistoryStatus(entry) {
+    if (Object.hasOwn(entry, 'historyStatus')) return entry.historyStatus || '';
+    if (entry.attendanceStatus === 'present' || entry.type === 'completed' && !entry.attendanceStatus) return 'present';
+    if (entry.attendanceStatus === 'absent') {
+      return entry.parentDisplayStatus === 'leave' || entry.absenceDecision === 'makeup' || entry.type === 'rescheduled' ||
+        entry.balanceDeducted === false ? 'leave' : 'absent';
+    }
+    return '';
+  }
+
+  function renderStudentLessonHistory(student) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds?.includes(student.id));
+    const records = (student.history || []).filter((entry) => entry.lessonDate && entry.type !== 'cancelled');
+    const linkedRecord = (booking) => records.find((entry) => entry.bookingId === booking.id || entry.lessonDate === booking.date && entry.lessonTime === booking.start);
+    const linkedIds = new Set(bookings.map(linkedRecord).filter(Boolean).map((entry) => entry.id));
+    const rows = bookings.map((booking) => {
+      const entry = linkedRecord(booking);
+      return { date: booking.date, start: booking.start, end: booking.end, courseName: booking.courseName,
+        status: booking.attendance?.[student.id]?.status || (entry ? lessonHistoryStatus(entry) : ''),
+        deduct: booking.attendance?.[student.id]?.deduct ?? (entry?.balanceDeducted ?? (entry?.type === 'completed')),
+        bookingId: entry ? '' : booking.id, historyId: entry?.id || '' };
+    })
+      .concat(records.filter((entry) => !linkedIds.has(entry.id)).map((entry) => ({ date: entry.lessonDate, start: entry.lessonTime || '',
+        end: entry.lessonTime && entry.durationMinutes ? addMinutes(entry.lessonTime, entry.durationMinutes) : '',
+        courseName: entry.courseName || findById(state.suite.courses, entry.courseId)?.name || courseForStudent(student)?.name || '',
+        status: lessonHistoryStatus(entry),
+        deduct: entry.balanceDeducted ?? (entry.type === 'completed'), historyId: entry.id })))
+      .sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
+    const attended = rows.filter((row) => row.status === 'present').length;
+    const absent = rows.filter((row) => row.status === 'absent' && row.deduct).length;
+    const leave = rows.filter((row) => row.status === 'leave').length;
+    const due = Math.max(0, attended + absent - (Number(student.prepaid) || 0));
+    const metric = (label, value) => '<div class="student-history-metric"><span>' + label + '</span><strong>' + value + ' 堂</strong></div>';
+    elements.studentHistoryContent.innerHTML = '<div class="student-history-person"><strong>' + escapeHtml(studentCardName(student)) +
+      (student.studentNumber ? ' <small>(' + escapeHtml(student.studentNumber) + ')</small>' : '') + '</strong>' +
+      (due ? '<span class="student-history-due">需繳費：' + due + ' 堂</span>' : '') + '</div>' +
+      '<div class="student-history-metrics">' + metric('已買課堂', Number(student.prepaid) || 0) + metric('已編排課堂', rows.length) +
+      metric('已出席課堂', attended) + metric('缺席課堂（扣堂）', absent) + metric('已請假課堂', leave) +
+      metric('剩餘課堂', Number(student.remaining) || 0) + '</div>' +
+      '<div class="student-history-list-heading"><h3>已編排課堂</h3><button type="button" data-action="student-history-add" data-id="' + escapeHtml(student.id) + '" aria-label="為學生新增課堂">＋</button></div>' +
+      (rows.length ? '<div class="student-history-list">' + rows.map((row) => {
+        const label = row.status === 'present' ? '出席' : row.status === 'absent' ? '缺席' : row.status === 'leave' ? '請假' : row.date <= todayYmd() ? '未點名' : '';
+        const data = row.bookingId ? 'data-booking-id="' + escapeHtml(row.bookingId) + '"' : 'data-history-id="' + escapeHtml(row.historyId) + '"';
+        const targets = ' data-student-id="' + escapeHtml(student.id) + '" ' + data;
+        const decisionOpen = state.historyDecision?.studentId === student.id &&
+          (row.bookingId ? state.historyDecision.bookingId === row.bookingId : state.historyDecision.historyId === row.historyId);
+        return '<article class="student-history-row"><button class="student-history-row-main" type="button" data-action="student-history-detail"' + targets + '><span class="student-history-date-line"><strong>' + escapeHtml(row.date) + '</strong>' +
+          (label ? '<span class="student-history-status desktop-history-status status-' + (row.status || 'unmarked') + '">' + label + '</span>' : '') +
+          '</span><span>' + escapeHtml([row.start && row.end ? row.start + ' — ' + row.end : row.start, row.courseName].filter(Boolean).join(' · ')) + '</span></button>' +
+          (label ? '<span class="student-history-status mobile-history-status status-' + (row.status || 'unmarked') + '">' + label + '</span>' : '') +
+          (row.date <= todayYmd() ? '<div class="student-history-roll desktop-history-roll"><button class="is-present" type="button" data-action="student-history-quick-mark"' + targets + ' data-status="present" aria-pressed="' + (row.status === 'present') + '">出席</button><button class="is-absent' + (row.status === 'leave' ? ' is-leave' : '') + '" type="button" data-action="student-history-quick-mark"' + targets + ' data-status="absent" aria-pressed="' + (row.status === 'absent' || row.status === 'leave') + '">缺席</button></div>' : '') +
+          (row.bookingId && !row.status && row.date <= todayYmd() ? '<div class="student-history-roll mobile-history-roll"><button type="button" data-action="student-history-mark" data-student-id="' + escapeHtml(student.id) + '" data-booking-id="' + escapeHtml(row.bookingId) + '" data-status="present">出席</button><button type="button" data-action="student-history-mark" data-student-id="' + escapeHtml(student.id) + '" data-booking-id="' + escapeHtml(row.bookingId) + '" data-status="absent">缺席</button></div>' : '') +
+          (decisionOpen ? '<div class="student-history-decision" role="group" aria-label="選擇缺席處理方式"><strong>呢位學生要顯示為邊一種狀態？</strong><div><button type="button" data-action="student-history-absence-choice"' + targets + ' data-value="leave">請假唔扣堂</button><button type="button" data-action="student-history-absence-choice"' + targets + ' data-value="absent">缺席扣堂</button><button type="button" data-action="student-history-absence-cancel" data-student-id="' + escapeHtml(student.id) + '">取消</button></div></div>' : '') + '</article>';
+      }).join('') + '</div>' : '<p class="helper-text">暫未有已編排課堂。</p>');
+  }
+
+  function openLessonDetail(student, booking, history, initialStatus = '') {
+    if (!student || (!booking && !history)) return;
+    state.lessonDetail = { studentId: student.id, bookingId: booking?.id || '', historyId: history?.id || '',
+      status: initialStatus || booking?.attendance?.[student.id]?.status || (history ? lessonHistoryStatus(history) : '') };
+    const mark = booking?.attendance?.[student.id] || {};
+    const date = booking?.date || history?.lessonDate || '';
+    const start = booking?.start || history?.lessonTime || '';
+    const end = booking?.end || (start && history?.durationMinutes ? addMinutes(start, history.durationMinutes) : '');
+    const tutorIds = booking?.tutorIds || history?.tutorIds || (history?.tutorId ? [history.tutorId] : []);
+    const tutors = tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join('、') || '未設定';
+    const roomId = booking?.roomId || history?.roomId || '';
+    const pools = locationSelectOptions();
+    const poolOptions = pools.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('');
+    const kind = mark.kind || history?.lessonKind || 'normal';
+    const status = state.lessonDetail.status;
+    elements.lessonDetailContent.innerHTML = '<div class="lesson-detail-facts"><span>日期</span><strong>' + escapeHtml(date) + '</strong><span>時間</span><strong>' + escapeHtml(start + (end ? ' — ' + end + ' (' + (timeMinutes(end) - timeMinutes(start)) + '分鐘)' : '')) + '</strong><span>導師</span><strong>' + escapeHtml(tutors) + '</strong><label for="lesson-detail-pool">泳池地點</label><select id="lesson-detail-pool" name="pool"><option value="">未指定</option>' + poolOptions + '</select><span>學生</span><strong>' + escapeHtml(student.name + (student.studentNumber ? ' (' + student.studentNumber + ')' : '')) + '</strong></div>' +
+      '<h3>課堂類型</h3><div class="lesson-detail-options"><label><input type="radio" name="kind" value="normal"' + (kind === 'normal' ? ' checked' : '') + '>正常課堂</label><label><input type="radio" name="kind" value="makeup"' + (kind === 'makeup' ? ' checked' : '') + '>補堂</label></div>' +
+      '<h3>點名／堂數資料</h3><div class="lesson-detail-roll"><strong>' + escapeHtml(student.name) + '</strong><div class="lesson-detail-options lesson-detail-attendance"><input id="lesson-detail-attendance-value" type="hidden" name="attendance" value="' + (status === 'present' ? 'present' : status === 'absent' || status === 'leave' ? 'absent' : '') + '"><button class="is-present" type="button" data-action="lesson-detail-status" data-value="present" aria-pressed="' + (status === 'present') + '">出席</button><button class="is-absent" type="button" data-action="lesson-detail-status" data-value="absent" aria-pressed="' + (status === 'absent' || status === 'leave') + '">缺席</button></div></div><p class="lesson-detail-hint">再次點擊已選按鈕可還原為未點名。</p>' +
+      '<div class="lesson-detail-absence"' + (status === 'absent' || status === 'leave' ? '' : ' hidden') + '><input name="absenceNote" type="text" maxlength="500" placeholder="缺席備註（選填，如原因）" value="' + escapeHtml(mark.note || history?.absenceReason || '') + '"><label><input type="checkbox" name="deduct"' + (mark.deduct ?? (history?.type === 'completed' && status === 'absent') ? ' checked' : '') + '>扣除課堂</label><label><input type="checkbox" name="leave"' + (status === 'leave' ? ' checked' : '') + '>標記為請假（不扣堂；家長顯示請假）</label></div>' +
+      (booking ? '<button class="lesson-detail-reschedule" type="button" data-action="lesson-detail-reschedule">↻　改期／補堂</button>' : '<p class="helper-text">此課堂已列入歷史紀錄。</p>');
+    document.querySelector('#lesson-detail-form button[type="submit"]').hidden = false;
+    document.querySelector('#lesson-detail-error').textContent = '';
+    elements.lessonDetailDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function saveLessonDetail() {
+    const detail = state.lessonDetail;
+    const booking = detail && findById(state.suite.lessonBookings, detail.bookingId);
+    const student = detail && findById(state.students, detail.studentId);
+    const history = student?.history?.find((entry) => entry.id === detail?.historyId);
+    if ((!booking && !history) || !student) return;
+    const form = document.querySelector('#lesson-detail-form');
+    const data = new FormData(form);
+    const attendance = String(data.get('attendance') || '');
+    const leave = attendance === 'absent' && data.has('leave');
+    const status = leave ? 'leave' : attendance;
+    const deduct = status === 'present' || status === 'absent';
+    const note = String(data.get('absenceNote') || '').trim();
+    const kind = data.get('kind') === 'makeup' ? 'makeup' : 'normal';
+    if (!persistLessonAttendance(student, booking, history, { status, deduct, note, kind, poolValue: data.get('pool') })) return;
+    elements.lessonDetailDialog.close();
+    state.lessonDetail = null;
+    renderStudentLessonHistory(student);
+    renderModule();
+    showToast('課堂詳情已儲存');
+  }
+
+  function persistLessonAttendance(student, booking, history, { status, deduct, note, kind, poolValue }) {
+    const old = booking?.attendance?.[student.id] || {};
+    const previousRemaining = student.remaining;
+    const previousAttendance = booking?.attendance ? { ...booking.attendance } : undefined;
+    const previousHistory = history ? { ...history } : null;
+    const linkedBooking = history ? state.suite.lessonBookings.find((item) => item.studentIds?.includes(student.id) &&
+      (item.id === history.bookingId || item.date === history.lessonDate && item.start === history.lessonTime)) : booking;
+    const previousRoom = linkedBooking ? { roomId: linkedBooking.roomId, roomName: linkedBooking.roomName } : null;
+    const oldDeducted = booking ? old.deducted : history.balanceDeducted ?? (history.type === 'completed' && Number(student.prepaid) > 0);
+    if (oldDeducted) student.remaining = Math.min(Number(student.prepaid) || 0, student.remaining + 1);
+    const deducted = deduct && student.remaining > 0;
+    if (deducted) student.remaining -= 1;
+    if (booking) booking.attendance = { ...(booking.attendance || {}), [student.id]: { status, deduct, deducted, note, kind } };
+    if (history) Object.assign(history, { historyStatus: status, attendanceStatus: status === 'present' ? 'present' : status === 'absent' || status === 'leave' ? 'absent' : '',
+      absenceDecision: status === 'leave' ? 'makeup' : status === 'absent' && deduct ? 'no_makeup' : '',
+      parentDisplayStatus: status === 'leave' ? 'leave' : status === 'absent' ? 'absent' : '',
+      type: deduct ? 'completed' : status ? 'rescheduled' : 'unmarked', balanceDeducted: deducted,
+      absenceReason: note, lessonKind: kind });
+    if (poolValue !== undefined) {
+      const pool = locationSelectOptions().find((item) => item.value === poolValue);
+      if (linkedBooking) { linkedBooking.roomId = pool?.value || ''; linkedBooking.roomName = pool?.label || ''; }
+      if (history) { history.roomId = pool?.value || ''; history.roomName = pool?.label || ''; }
+    }
+    try { saveAll(); }
+    catch {
+      student.remaining = previousRemaining;
+      if (booking) {
+        if (previousAttendance) booking.attendance = previousAttendance;
+        else delete booking.attendance;
+      }
+      if (history) Object.assign(history, previousHistory);
+      if (linkedBooking && previousRoom) Object.assign(linkedBooking, previousRoom);
+      showToast('未能儲存點名，請檢查瀏覽器儲存空間。');
+      return false;
+    }
+    return true;
   }
 
   function studentGridHtml() {
@@ -1317,7 +1599,7 @@
   }
 
   function renderAdminAttendance() {
-    return '<section class="panel"><div class="panel-heading"><div><h2>導師點名待處理</h2><p>導師只記錄出席或缺席。管理員決定缺席原因及補堂方式，再套用至本機學生紀錄。</p></div><button class="button button-secondary" type="button" data-action="refresh-attendance">更新點名</button></div>' +
+    return '<section id="admin-attendance" class="panel"><div class="panel-heading"><div><h2>導師點名待處理</h2><p>導師只記錄出席或缺席。管理員決定缺席原因及補堂方式，再套用至本機學生紀錄。</p></div><button class="button button-secondary" type="button" data-action="refresh-attendance">更新點名</button></div>' +
       (state.tutorAttendance.length ? '<div class="list-stack">' + state.tutorAttendance.map((item) => {
         const student = findById(state.students, item.student_id);
         const lesson = attendanceLessonDetails(item);
@@ -1399,26 +1681,67 @@
   }
 
   function renderAnnouncements() {
-    const active = state.suite.announcements.filter((item) => item.status === "active");
-    return statsHtml([
-      { label: "公告總數", value: state.suite.announcements.length, unit: "則" },
-      { label: "現正顯示", value: active.length, unit: "則" },
-      { label: "停課通告", value: state.suite.announcements.filter((item) => item.type === "closure").length, unit: "則" },
-      { label: "活動消息", value: state.suite.announcements.filter((item) => item.type === "event").length, unit: "則" }
-    ]) + '<section class="panel"><div class="panel-heading"><div><h2>公告清單</h2><p>活動、課程消息與停課安排</p></div></div>' +
-      (state.suite.announcements.length ? '<div class="list-stack">' + [...state.suite.announcements].sort((a, b) => b.date.localeCompare(a.date)).map((notice) =>
-        '<article class="list-row notice-card"><div class="row-main"><div class="card-top"><strong>' + escapeHtml(notice.title) + '</strong><span class="badge ' +
-        (notice.status === "active" ? "" : "neutral") + '">' + (notice.status === "active" ? "顯示中" : "草稿") + '</span></div><span>' +
-        announcementType(notice.type) + " · " + escapeHtml(notice.date) + " · " + escapeHtml(notice.audience) + '</span><span>' + escapeHtml(notice.content) +
-        '</span></div><div class="row-actions"><button class="mini-button" type="button" data-action="toggle-announcement" data-id="' + notice.id + '">' +
-        (notice.status === "active" ? "隱藏" : "發布") + '</button><button class="mini-button" type="button" data-action="edit-announcement" data-id="' + notice.id +
-        '">編輯</button><button class="mini-button danger" type="button" data-action="delete-announcement" data-id="' + notice.id + '">刪除</button></div></article>'
-      ).join("") + "</div>" : emptyHtml("📣", "未有公告", "新增活動、課程或停課通告。")) + "</section>";
+    const notices = [...state.suite.announcements].sort((a, b) =>
+      Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) ||
+      String(b.createdAt || b.date || "").localeCompare(String(a.createdAt || a.date || "")));
+    return '<div class="announcement-board"><div class="announcement-toolbar"><div class="announcement-heading"><button type="button" class="announcement-home" data-action="go-home" aria-label="返回主頁">⌂</button><h1>公告欄</h1></div>' +
+      '<button type="button" class="announcement-add" data-action="add-announcement"><span aria-hidden="true">＋</span> 新增公告</button></div>' +
+      (notices.length ? '<div class="announcement-list">' + notices.map(renderAnnouncementCard).join("") + '</div>' :
+        '<div class="announcement-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h3l10 4V6L6 10H3Zm16-1v6m2-8v10M6 14l1.5 5h3L9 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<p>暫無公告 — 發布第一則公告，讓家長、學生與導師都能看到</p>' +
+        '<button type="button" class="announcement-add announcement-add-empty" data-action="add-announcement"><span aria-hidden="true">＋</span> 新增公告</button></div>') + '</div>';
+  }
+
+  const ANNOUNCEMENT_TYPES = {
+    event: { icon: "🎉", label: "活動" },
+    course: { icon: "📚", label: "新課程" },
+    closure: { icon: "🚫", label: "停課 / 休息" },
+    general: { icon: "📌", label: "一般" }
+  };
+
+  function announcementAudienceLabel(notice) {
+    if (notice.audienceMode !== "custom") return notice.audience && notice.audience !== "所有人" ? notice.audience : "全部";
+    const recipients = Array.isArray(notice.recipients) ? notice.recipients : [];
+    const labels = recipients.map((value) => value === "students" ? "學生" : value === "tutors" ? "導師" : "");
+    const courses = Array.isArray(notice.courseNames) ? notice.courseNames : [];
+    return [labels.filter(Boolean).join("、"), courses.length ? courses.length + " 個課程" : "", notice.birthMonth ? "出生月份：" + ((Number(notice.birthMonth) % 12) + 1) + " 月" : ""].filter(Boolean).join(" · ");
+  }
+
+  function announcementMatchesStudent(notice, student) {
+    if (notice.status !== 'active') return false;
+    if (notice.audienceMode !== 'custom') return notice.audience !== '導師';
+    if (!notice.recipients?.includes('students')) return false;
+    const courses = notice.courseNames || [];
+    if (courses.length && !courses.some((name) =>
+      (student.enrollments || []).some((enrollment) => sameCourseValue(enrollment.courseName, name)) ||
+      sameCourseValue(courseForStudent(student)?.name, name))) return false;
+    if (notice.birthMonth) {
+      if (!isMinorAge(student.ageGroup)) return false;
+      const targetMonth = Number(notice.birthMonth) % 12 + 1;
+      if (Number(student.birthMonth || student.birthDate?.slice(5, 7)) !== targetMonth) return false;
+    }
+    return true;
+  }
+
+  function renderAnnouncementCard(notice) {
+    const type = ANNOUNCEMENT_TYPES[notice.type] || ANNOUNCEMENT_TYPES.general;
+    const date = new Date(notice.createdAt || (notice.date ? notice.date + "T00:00:00" : Date.now()));
+    const dateLabel = Number.isNaN(date.getTime()) ? String(notice.date || "") : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const images = Array.isArray(notice.images) ? notice.images.filter((url) => typeof url === "string" && url.startsWith("data:image/")) : [];
+    return '<article class="announcement-card"><div class="announcement-card-head"><div class="announcement-card-tags"><span class="announcement-category announcement-category-' + escapeHtml(notice.type || "general") + '">' + type.icon + ' ' + type.label + '</span>' +
+      (notice.audienceMode === "custom" || (notice.audience && notice.audience !== "所有人") ? '<span class="announcement-audience">對象：' + escapeHtml(announcementAudienceLabel(notice)) + (notice.audienceMode === 'custom' && notice.recipients?.includes('students') ? ' · ' + state.students.filter((student) => announcementMatchesStudent(notice, student)).length + ' 位學生' : '') + '</span>' : '') +
+      (notice.pinned ? '<span class="announcement-pin" title="已置頂" aria-label="已置頂">📌</span>' : '') + '</div><time>' + escapeHtml(dateLabel) + '</time></div>' +
+      '<h2>' + escapeHtml(notice.title) + '</h2><p class="announcement-body">' + escapeHtml(notice.content) + '</p>' +
+      (images.length ? '<div class="announcement-images">' + images.map((url, index) => '<button type="button" class="announcement-image-thumb" data-action="open-announcement-image" data-id="' + escapeHtml(notice.id) + '" data-index="' + index + '" aria-label="放大檢視公告圖片 ' + (index + 1) + '"><img src="' + escapeHtml(url) + '" alt=""></button>').join('') + '</div>' : '') +
+      '<div class="announcement-card-actions"><button type="button" data-action="edit-announcement" data-id="' + escapeHtml(notice.id) + '">✎　編輯</button>' +
+      '<button type="button" data-action="pin-announcement" data-id="' + escapeHtml(notice.id) + '">' + (notice.pinned ? '⚊　取消置頂' : '♟　置頂') + '</button>' +
+      (notice.status !== 'active' ? '<button type="button" data-action="toggle-announcement" data-id="' + escapeHtml(notice.id) + '">發布</button>' : '') +
+      '<button type="button" class="announcement-delete" data-action="delete-announcement" data-id="' + escapeHtml(notice.id) + '">▤　刪除</button></div></article>';
   }
 
   function renderSettings() {
     const settings = state.suite.settings;
-    return '<form id="settings-form" class="setting-grid"><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
+    return '<form id="settings-form" class="setting-grid"><div class="settings-close-row"><button class="icon-button" type="button" data-action="go-home" aria-label="關閉設定並返回主頁">×</button></div><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
       fieldInline("品牌名稱", "brandName", "text", settings.brandName, true) + fieldInline("教練稱呼", "coachName", "text", settings.coachName, true) +
       '<label class="field field-wide"><span>帳戶類別</span><select name="accountType">' +
       ["個人教練", "游泳學校", "會所／泳會"].map((value) => '<option ' + (value === settings.accountType ? "selected" : "") + '>' + value + "</option>").join("") +
@@ -1478,7 +1801,7 @@
   }
 
   function openForm(config) {
-    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.remove("student-dialog", "announcement-dialog");
     elements.formFields.classList.remove("student-form-fields");
     state.formHandler = config.onSubmit;
     elements.formKicker.textContent = config.kicker || "資料管理";
@@ -1507,6 +1830,10 @@
         }).join("") + "</select></label>";
     }
     if (field.type === "textarea") return '<label class="' + classes + '">' + label + '<textarea name="' + field.name + '"' + attrs + '>' + escapeHtml(field.value || "") + "</textarea></label>";
+    if (field.type === "time") {
+      const id = "form-time-" + field.name;
+      return '<div class="' + classes + '">' + label + '<div class="quick-time-control form-time-control"><input id="' + id + '" name="' + field.name + '" type="text" inputmode="numeric" data-time-input value="' + escapeHtml(field.value || "") + '" placeholder="HH:MM" pattern="(?:[01]\\d|2[0-3]):[0-5]\\d"' + attrs + ' aria-label="' + escapeHtml(field.label) + '"><button type="button" data-action="pick-lesson-time" data-target="' + id + '" aria-label="選擇' + escapeHtml(field.label) + '">◷</button></div></div>';
+    }
     return '<label class="' + classes + '">' + label + '<input name="' + field.name + '" type="' + field.type + '" value="' + escapeHtml(field.value || "") + '"' + attrs + '>' +
       (field.help ? '<small class="helper-text">' + escapeHtml(field.help) + "</small>" : "") + "</label>";
   }
@@ -1573,7 +1900,7 @@
     if (item.roomId && item.roomId !== OTHER_POOL_OPTION && !roomOptions.some((option) => option.value === item.roomId)) roomOptions.push({ value: item.roomId, label: item.roomName || "舊有地點" });
     return '<input type="hidden" name="id" value="' + escapeHtml(item.id || "") + '">' +
       '<div class="student-photo-row"><span class="student-photo-preview" id="student-photo-preview">' + (item.photo ? '<img src="' + escapeHtml(item.photo) + '" alt="學生相片預覽">' : '<span aria-hidden="true">👤</span>') + '</span><label class="student-photo-upload"><input id="student-photo-file" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif">▣ 上載相片</label><small>PNG、JPG、WebP 或 GIF，最多 1MB</small></div>' +
-      studentFloatingField("name", "學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
+      studentFloatingField("name", "家長姓名/學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
       '<fieldset class="student-choice-group student-segmented student-age-group student-wide"><legend>年齡組別 <b>*</b></legend>' + studentChoices("ageGroup", ageOptions, age, !legacy, (value) => Boolean(item.studentNumber) && isMinorAge(value) !== isMinorAge(age)) + '</fieldset>' +
       '<div class="student-birth-fields student-wide" id="student-birth-fields"' + (isMinorAge(age) ? '' : ' hidden') + '>' +
       studentBirthSelectField("birthMonth", "出生月份", birthMonth, Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: (index + 1) + " 月" }))) +
@@ -1585,14 +1912,14 @@
       '<div class="student-number-section student-wide"><div class="student-number-panel student-number-year"><h3>學生加入年份</h3><div id="student-year-choices"></div><p id="student-number-hint"></p></div>' +
       '<div class="student-number-panel student-number-result"><h3>學生編號</h3><strong id="student-number-preview" aria-live="polite"></strong></div></div>' +
       '<section class="student-enrollments student-wide"><div class="student-section-heading"><div><h3>報讀課程</h3><p>每位學生最多可新增四個課堂。</p></div><button class="mini-button" type="button" data-action="student-add-course" id="student-add-course">新增</button></div><div id="student-course-list"></div></section>' +
-      studentFloatingField("guardianName", isMinorAge(age) ? "監護人" : "緊急聯絡人", item.guardianName || "") +
+      '<div id="student-guardian-field"' + (isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("guardianName", "家長姓名", item.guardianName || "") + '</div>' +
       studentFloatingField("whatsapp", "聯絡號碼 (WhatsApp)", item.whatsapp || "", { required: !legacy, type: "tel", inputmode: "tel", maxlength: 30 }) +
       studentFloatingField("homeMtr", "居住地點", item.homeMtr || "", { placeholder: "請填寫鄰近港鐵站", floatHintOnFocus: true }) +
       '<div id="student-school-field"' + (isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("schoolMtr", "學校地點", item.schoolMtr || "", { placeholder: "請填寫鄰近港鐵站", floatHintOnFocus: true }) + '</div>' +
       '<div id="student-work-field"' + (age && !isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("workMtr", "工作地點", item.workMtr || "", { placeholder: "請填寫鄰近港鐵站" }) + '</div>' +
       '<div class="student-location-stack">' + studentLocationPickerHtml(item.roomId || "", roomOptions) +
       '<div class="student-other-pool-field" id="student-other-pool-field"' + (item.roomId === OTHER_POOL_OPTION ? '' : ' hidden') + '>' + studentFloatingField("otherPoolName", "其他泳池 (請註明)", item.roomId === OTHER_POOL_OPTION ? item.roomName || "" : "", { maxlength: 120 }) + '</div></div>' +
-      '<label class="field student-wide"><span>電郵（稍後登入用）</span><input name="email" type="email" autocomplete="email" placeholder="name@example.com" value="' + escapeHtml(item.email || "") + '"></label>' +
+      '<div class="field student-wide student-email-field"><label for="student-email-local">電郵（稍後登入用）</label><div class="student-email-control"><input id="student-email-local" name="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._%+\\-]*" value="' + escapeHtml(item.email?.toLocaleLowerCase().endsWith("@gpswimming.com") && item.email.split("@")[0] !== item.studentNumber ? item.email.split("@")[0] : "") + '" aria-label="電郵名稱"><span>@gpswimming.com</span></div>' + (item.email && !item.email.toLocaleLowerCase().endsWith("@gpswimming.com") ? '<small class="helper-text">現有電郵：' + escapeHtml(item.email) + '。未輸入新名稱前會保留。</small>' : '') + '</div>' +
       '<label class="field student-wide"><span>密碼（接駁 Supabase 後設定）</span><input type="password" autocomplete="new-password" placeholder="目前未啟用" disabled><small class="helper-text">現時不會建立登入帳戶或儲存密碼。</small></label>';
   }
 
@@ -1674,9 +2001,7 @@
     updateStudentAge(form);
     document.querySelector("#student-school-field").hidden = !minor;
     document.querySelector("#student-work-field").hidden = !age || minor;
-    const contactLabel = form.elements.guardianName.closest(".student-floating").querySelector("span");
-    contactLabel.textContent = minor ? "監護人" : "緊急聯絡人";
-    form.elements.guardianName.placeholder = " ";
+    document.querySelector("#student-guardian-field").hidden = !minor;
     if (ageChanged) renderStudentEnrollments(form, studentEnrollmentDrafts(form).filter((row) =>
       !row.courseName || studentCoursesForAge(age).some((course) => sameCourseValue(course.name, row.courseName))));
     else document.querySelector("#student-add-course").disabled = studentEnrollmentDrafts(form).length >= 4;
@@ -1689,6 +2014,8 @@
     try { preview = existing && existing.studentNumber ? existing.studentNumber : !recordDate ? "請先修正今日日期" : paid && age ? nextStudentNumber(year, age).value : ""; }
     catch (error) { preview = error.message; }
     document.querySelector("#student-number-preview").textContent = preview;
+    const emailLocal = form.elements.emailLocal;
+    if (emailLocal && document.activeElement !== emailLocal) emailLocal.placeholder = /^[KA]\d{6}$/.test(preview) ? preview : "學生編號";
   }
 
   function validateStudentRecordDate(form, showError = false, normalize = false) {
@@ -1712,8 +2039,13 @@
 
   function openStudentForm(student) {
     const item = student || null;
-    openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", fields: [], onSubmit: (data, form) => saveStudentProfile(data, form) });
+    openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", submitLabel: student ? "確認修改" : "確認", fields: [], onSubmit: (data, form) => saveStudentProfile(data, form) });
     elements.formDialog.classList.add("student-dialog");
+    if (state.bookingStudentReturn) state.formHandler = (data, form) => {
+      if (!studentEnrollmentDrafts(form).length) throw new Error("請先為新學生選擇報讀課程。");
+      const saved = saveStudentProfile(data, form);
+      if (saved) resumeBookingAfterStudent(saved);
+    };
     elements.formFields.classList.add("student-form-fields");
     elements.formFields.innerHTML = studentFormHtml(item);
     state.studentFormPhoto = item ? item.photo || "" : "";
@@ -1760,6 +2092,11 @@
     });
     const first = enrollments[0];
     const assigned = paid && !(existing && existing.studentNumber) ? nextStudentNumber(year, ageGroup) : null;
+    const emailLocal = String(data.emailLocal || "").trim();
+    if (emailLocal && !/^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}$/.test(emailLocal)) throw new Error("電郵名稱只可使用英文字母、數字及 . _ % + -，最多 64 字元。");
+    const emailNumber = existing?.studentNumber || assigned?.value || "";
+    const preserveLegacyEmail = existing?.email && !existing.email.toLocaleLowerCase().endsWith("@gpswimming.com");
+    const email = emailLocal ? emailLocal + "@gpswimming.com" : preserveLegacyEmail ? existing.email : emailNumber ? emailNumber + "@gpswimming.com" : "";
     const dateValue = validDate(data.nextDate) ? data.nextDate : (!existing || existing.enrollmentStatus === "pending") && first && first.firstDate && paid ? first.firstDate : existing?.nextDate || "";
     const roomId = data.roomId || "";
     const otherPoolName = roomId === OTHER_POOL_OPTION ? String(data.otherPoolName || "").trim() : "";
@@ -1769,13 +2106,15 @@
       birthDate: isMinorAge(ageGroup) && existing && validDate(existing.birthDate) &&
         String(Number(existing.birthDate.slice(5, 7))) === String(data.birthMonth || "") && existing.birthDate.slice(0, 4) === String(data.birthYear || "") ? existing.birthDate : "",
       birthMonth: isMinorAge(ageGroup) ? String(data.birthMonth || "") : "", birthYear: isMinorAge(ageGroup) ? String(data.birthYear || "") : "",
-      guardianName: String(data.guardianName || "").trim(), whatsapp, email: String(data.email || "").trim(), homeMtr: String(data.homeMtr || "").trim(),
+      guardianName: isMinorAge(ageGroup) ? String(data.guardianName || "").trim() : existing?.guardianName || "", whatsapp, email, homeMtr: String(data.homeMtr || "").trim(),
       schoolMtr: isMinorAge(ageGroup) ? String(data.schoolMtr || "").trim() : "", workMtr: isMinorAge(ageGroup) ? "" : String(data.workMtr || "").trim(),
       photo: state.studentFormPhoto, enrollments, courseId: first ? first.courseId : existing?.courseId || "",
       tutorId: existing?.tutorId || "", weekday: existing?.weekday ?? 1, time: existing?.time || "18:00",
       nextTime: existing?.nextTime || existing?.time || "18:00", prepaid: existing?.prepaid ?? 0,
       remaining: existing?.remaining ?? 0, nextDate: existing?.bookingManaged ? existing.nextDate : paid || legacyIncomplete ? dateValue : "", roomId,
       roomName: roomId === OTHER_POOL_OPTION ? otherPoolName : locationNameForId(roomId, existing && existing.roomId === roomId ? existing.roomName : ""),
+      initialRoomId: existing ? existing.initialRoomId || existing.roomId || roomId : roomId,
+      initialRoomName: existing ? existing.initialRoomName || existing.roomName || otherPoolName : roomId === OTHER_POOL_OPTION ? otherPoolName : locationNameForId(roomId, ""),
       bookingManaged: existing?.bookingManaged || false, bookingFallbackDate: existing?.bookingFallbackDate || "",
       bookingFallbackTime: existing?.bookingFallbackTime || "",
       status: existing?.status || "active", history: existing?.history || [], createdAt: existing?.createdAt || new Date().toISOString() };
@@ -1794,6 +2133,7 @@
       }
       throw new Error("未能儲存學生資料；請檢查瀏覽器儲存空間。" + (error.message || ""));
     }
+    return payload;
   }
 
   function openCourseForm(course) {
@@ -2156,6 +2496,8 @@
   }
 
   function submitQuickLesson() {
+    normalizeTimeInput(document.querySelector("#quick-lesson-start"));
+    normalizeTimeInput(document.querySelector("#quick-lesson-end"));
     const dateInput = document.querySelector("#quick-lesson-date");
     const date = studentRecordDateYmd(dateInput.value);
     const dateError = document.querySelector("#quick-lesson-date-error");
@@ -2171,8 +2513,7 @@
 
   function timePickerValues(unit) {
     const picker = state.timePicker;
-    const [open, close] = lessonOfficeBounds(picker.date);
-    const isEnd = picker.target === "quick-lesson-end" || picker.target.startsWith("booking-end-");
+    const { open, close, isEnd } = picker;
     const max = unit === "hour" ? isEnd ? 24 : 23 : 59;
     return Array.from({ length: max + 1 }, (_, value) => value).filter((value) => {
       const hour = unit === "hour" ? value : picker.hour;
@@ -2200,15 +2541,16 @@
     const input = document.getElementById(target);
     if (!input) return;
     const row = input.closest(".booking-date-row");
-    const rawDate = row ? row.dataset.date : studentRecordDateYmd(document.querySelector("#quick-lesson-date").value) || todayYmd();
-    const isEnd = target === "quick-lesson-end" || target.startsWith("booking-end-");
-    const fallback = isEnd ? "21:00" : "20:00";
-    const value = Number.isFinite(timeMinutes(input.value)) ? input.value : fallback;
-    const [open, close] = lessonOfficeBounds(rawDate);
-    const bounded = Math.max(open, Math.min(timeMinutes(value), close));
-    state.timePicker = { target, date: rawDate, hour: Math.floor(bounded / 60), minute: bounded % 60 };
+    const isEnd = input.dataset.timeEnd === "true";
+    const rawDate = row ? row.dataset.date : input.closest("#quick-lesson-dialog") ? studentRecordDateYmd(document.querySelector("#quick-lesson-date").value) || todayYmd() : todayYmd();
+    const [officeOpen, officeClose] = lessonOfficeBounds(rawDate);
+    const open = input.min ? timeMinutes(input.min) : officeOpen;
+    const close = input.max ? timeMinutes(input.max) : officeClose;
+    const value = normalizeEnteredTime(input.value, isEnd) || (isEnd ? "21:00" : "20:00");
+    const bounded = Math.max(open, Math.min(timeMinutes(value), close - (isEnd ? 0 : 1)));
+    state.timePicker = { target, date: rawDate, open, close, isEnd, hour: Math.floor(bounded / 60), minute: bounded % 60 };
     if (!isEnd && state.timePicker.hour === 24) { state.timePicker.hour = 23; state.timePicker.minute = 59; }
-    document.querySelector("#lesson-time-title").textContent = isEnd ? "結束" : "開始";
+    document.querySelector("#lesson-time-title").textContent = isEnd ? "結束" : target === "form-time-time" ? "時間" : "開始";
     document.querySelector("#lesson-time-error").textContent = "";
     renderTimePicker();
     elements.timePickerDialog.showModal();
@@ -2227,9 +2569,7 @@
 
   function normalizeTimePicker() {
     const picker = state.timePicker;
-    const [open, close] = lessonOfficeBounds(picker.date);
-    const isEnd = picker.target === "quick-lesson-end" || picker.target.startsWith("booking-end-");
-    const bounded = Math.max(open, Math.min(picker.hour * 60 + picker.minute, close - (isEnd ? 0 : 1)));
+    const bounded = Math.max(picker.open, Math.min(picker.hour * 60 + picker.minute, picker.close - (picker.isEnd ? 0 : 1)));
     picker.hour = Math.floor(bounded / 60);
     picker.minute = bounded % 60;
   }
@@ -2245,7 +2585,7 @@
   }
 
   function bookingStudentsForCourse(courseName, ageGroup = "", classSize = "") {
-    return state.students.filter((student) => student.status !== "inactive" && student.enrollmentStatus !== "pending" &&
+    return state.students.filter((student) => student.status !== "inactive" && (student.enrollmentStatus !== "pending" || student.id === state.bookingDraft?.newStudentId) &&
       ((student.enrollments || []).some((item) => sameCourseValue(item.courseName, courseName) &&
         (!ageGroup || sameCourseValue(item.ageGroup, ageGroup) || sameCourseValue(item.pricingAgeGroup, ageGroup)) &&
         (!classSize || sameCourseValue(item.classSize, classSize))) ||
@@ -2261,8 +2601,7 @@
     const chips = (rows, selected, action, index) => rows.map((item) => '<button class="booking-chip' + (selected.has(item.value) ? ' is-selected' : '') + '" type="button" data-action="' + action + '" data-group="' + index + '" data-value="' + escapeHtml(item.value) + '" aria-pressed="' + selected.has(item.value) + '">' + escapeHtml(item.label) + '</button>').join('') || '<p class="booking-empty">未有符合的項目。</p>';
     document.querySelector("#booking-add-group").disabled = draft.groups.length >= 5;
     document.querySelector("#booking-groups").innerHTML = draft.groups.map((group, index) => {
-      const usedTutors = new Set(draft.groups.filter((_, other) => other !== index).flatMap((item) => [...item.tutorIds]));
-      const tutors = state.suite.accounts.filter((item) => item.role === "tutor" && !usedTutors.has(item.id) && (matches(item.name) || group.tutorIds.has(item.id)))
+      const tutors = state.suite.accounts.filter((item) => item.role === "tutor" && (matches(item.name) || group.tutorIds.has(item.id)))
         .map((item) => ({ value: item.id, label: item.name }));
       const allowedIds = new Set([...group.tutorIds].flatMap((id) => findById(state.suite.accounts, id)?.courseIds || []));
       const courses = displayCourses().filter((item) => item.active !== false && allowedIds.has(item.id));
@@ -2275,11 +2614,31 @@
       const students = eligibleStudents.concat(selectedLegacy).filter((item) => matches(item.name) || group.studentIds.has(item.id))
         .map((item) => ({ value: item.id, label: item.name }));
       const pools = locationSelectOptions();
+      const matchesPool = (student, pool) => student.roomId === pool.value || student.roomName === pool.label;
+      const areaRows = pools.length ? pools.concat(eligibleStudents.concat(selectedLegacy).some((item) => !pools.some((pool) => matchesPool(item, pool))) ? [{ value: 'unassigned', label: '未指定地區' }] : []) : [{ value: 'all', label: '全部地區' }];
+      if (group.studentAreaId === undefined) {
+        const firstSelected = findById(state.students, [...group.studentIds][0]);
+        group.studentAreaId = firstSelected ? areaRows.find((area) => matchesPool(firstSelected, area))?.value || (pools.length ? 'unassigned' : 'all') : '';
+      }
+      const areaStudents = eligibleStudents.concat(selectedLegacy).filter((item) =>
+        group.studentAreaId && (group.studentAreaId === 'all' || group.studentAreaId === 'unassigned' && !pools.some((pool) => matchesPool(item, pool)) ||
+          matchesPool(item, areaRows.find((area) => area.value === group.studentAreaId) || {})))
+        .filter((item) => matches(item.name) || group.studentIds.has(item.id))
+        .map((item) => ({ value: item.id, label: item.name }));
+      const chosenStudents = [...group.studentIds].map((id) => findById(state.students, id)).filter(Boolean)
+        .map((item) => '<button class="booking-chip is-selected booking-selected-student" type="button" data-action="booking-student" data-group="' + index + '" data-value="' + escapeHtml(item.id) + '" aria-label="移除 ' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + ' <span aria-hidden="true">×</span></button>');
+      const desktop = '<div class="booking-group-desktop">' +
+        '<fieldset class="booking-pick"><legend>導師</legend><div class="booking-chips">' + chips(tutors, group.tutorIds, 'booking-tutor', index) + '</div></fieldset>' +
+        '<fieldset class="booking-pick"><legend>課程</legend><div class="booking-chips">' + (group.tutorIds.size ? chips(courseRows, new Set(group.courseId ? [group.courseId] : group.courseName ? ['legacy-course'] : []), 'booking-course', index) : '<p class="booking-empty">請先選擇導師。</p>') + '</div></fieldset>' +
+        '<fieldset class="booking-pick"><legend>學生地區</legend><div class="booking-chips">' + (group.courseName ? chips(areaRows, new Set(group.studentAreaId ? [group.studentAreaId] : []), 'booking-student-area', index) : '<p class="booking-empty">請先選擇課程。</p>') + '</div></fieldset>' +
+        '<fieldset class="booking-pick"><legend>可選學生</legend><div class="booking-chips">' + (group.studentAreaId ? chips(areaStudents, group.studentIds, 'booking-student', index) : '<p class="booking-empty">請先選擇學生地區。</p>') + '</div></fieldset>' +
+        '<fieldset class="booking-pick"><legend>課堂學生</legend><div class="booking-chips">' + (chosenStudents.length ? chosenStudents.join('') : '<p class="booking-empty">尚未選擇學生。</p>') + '</div></fieldset>' +
+        '<fieldset class="booking-pick"><legend>課堂地點</legend><div class="booking-chips">' + chips(pools, new Set(group.roomId ? [group.roomId] : []), 'booking-room', index) + '</div></fieldset></div>';
       return '<article class="booking-group-card"><div class="student-section-heading"><h4>課堂 ' + (index + 1) + '</h4>' + (draft.groups.length > 1 ? '<button class="mini-button danger" type="button" data-action="booking-remove-group" data-group="' + index + '">移除</button>' : '') + '</div>' +
-        '<fieldset class="booking-pick"><legend>導師</legend><div class="booking-chips">' + chips(tutors, group.tutorIds, "booking-tutor", index) + '</div></fieldset>' +
+        desktop + '<div class="booking-group-mobile"><fieldset class="booking-pick"><legend>導師</legend><div class="booking-chips">' + chips(tutors, group.tutorIds, "booking-tutor", index) + '</div></fieldset>' +
         '<fieldset class="booking-pick"><legend>可任教課程・年齡・人數</legend><div class="booking-chips">' + (group.tutorIds.size ? chips(courseRows, new Set(group.courseId ? [group.courseId] : group.courseName ? ["legacy-course"] : []), "booking-course", index) : '<p class="booking-empty">請先選擇導師。</p>') + '</div></fieldset>' +
         '<fieldset class="booking-pick"><legend>已報讀學生</legend><div class="booking-chips">' + (group.courseName ? chips(students, group.studentIds, "booking-student", index) : '<p class="booking-empty">請先選擇小組課堂。</p>') + '</div></fieldset>' +
-        '<label class="booking-pool-field">課堂泳池<select data-booking-pool data-group="' + index + '" aria-label="課堂 ' + (index + 1) + ' 泳池"><option value="">未指定課堂泳池</option>' + pools.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === group.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select></label></article>';
+        '<label class="booking-pool-field">課堂泳池<select data-booking-pool data-group="' + index + '" aria-label="課堂 ' + (index + 1) + ' 泳池"><option value="">未指定課堂泳池</option>' + pools.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === group.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select></label></div></article>';
     }).join('');
   }
 
@@ -2300,7 +2659,7 @@
     document.querySelector("#booking-selected-count").textContent = "已選日期 (" + dates.length + ")";
     document.querySelector("#booking-selected-dates").innerHTML = dates.map(([date, slot]) => {
       const label = (parseDate(date).getMonth() + 1) + "月" + parseDate(date).getDate() + "日";
-      return '<div class="booking-date-row" data-date="' + date + '"><strong>' + label + '</strong><input id="booking-start-' + date + '" type="text" inputmode="numeric" value="' + escapeHtml(slot.start) + '" placeholder="開始" aria-label="' + label + '開始時間"><span>→</span><input id="booking-end-' + date + '" type="text" inputmode="numeric" value="' + escapeHtml(slot.end) + '" placeholder="結束" aria-label="' + label + '結束時間"><button type="button" data-action="booking-date" data-date="' + date + '" aria-label="移除' + label + '">×</button></div>';
+      return '<div class="booking-date-row" data-date="' + date + '"><strong>' + label + '</strong><div class="booking-time-control"><input id="booking-start-' + date + '" type="text" inputmode="numeric" data-time-input value="' + escapeHtml(slot.start) + '" placeholder="開始" aria-label="' + label + '開始時間"><button type="button" data-action="pick-lesson-time" data-target="booking-start-' + date + '" aria-label="選擇' + label + '開始時間">◷</button></div><span>→</span><div class="booking-time-control"><input id="booking-end-' + date + '" type="text" inputmode="numeric" data-time-input data-time-end="true" value="' + escapeHtml(slot.end) + '" placeholder="結束" aria-label="' + label + '結束時間"><button type="button" data-action="pick-lesson-time" data-target="booking-end-' + date + '" aria-label="選擇' + label + '結束時間">◷</button></div><button class="booking-date-remove" type="button" data-action="booking-date" data-date="' + date + '" aria-label="移除' + label + '">×</button></div>';
     }).join('');
   }
 
@@ -2317,6 +2676,39 @@
     document.querySelector("#booking-title").textContent = existing ? "編輯預約課堂" : "預約課堂";
     document.querySelector("#booking-search").value = "";
     document.querySelector("#booking-error").textContent = "";
+    renderBookingChoices();
+    renderBookingCalendar();
+    renderBookingDates();
+    elements.bookingDialog.showModal();
+    document.body.classList.add("modal-open");
+  }
+
+  function resumeBookingAfterStudent(student) {
+    state.bookingStudentReturn = false;
+    const draft = state.bookingDraft;
+    if (!draft) return;
+    draft.newStudentId = student.id;
+    const enrollment = student.enrollments?.[0];
+    if (enrollment) {
+      const course = displayCourses().find((item) => sameCourseValue(item.name, enrollment.courseName) &&
+        sameCourseValue(item.classSize, enrollment.classSize) &&
+        (sameCourseValue(item.ageGroup, enrollment.pricingAgeGroup) || sameCourseValue(item.ageGroup, enrollment.ageGroup)));
+      let group = draft.groups.find((item) => item.courseId === course?.id);
+      if (!group) group = draft.groups.find((item) => !item.courseId && !item.courseName);
+      if (!group && draft.groups.length < 5) {
+        group = { tutorIds: new Set(), courseId: "", courseName: "", ageGroup: "", classSize: "", studentIds: new Set(), roomId: "", roomName: "" };
+        draft.groups.push(group);
+      }
+      if (group) {
+        group.courseId = course?.id || enrollment.courseId || "";
+        group.courseName = enrollment.courseName;
+        group.ageGroup = course?.ageGroup || enrollment.pricingAgeGroup || enrollment.ageGroup || "";
+        group.classSize = enrollment.classSize;
+        group.studentIds.add(student.id);
+        group.roomId = student.roomId || "";
+        group.roomName = student.roomName || "";
+      }
+    }
     renderBookingChoices();
     renderBookingCalendar();
     renderBookingDates();
@@ -2349,11 +2741,12 @@
 
   function saveBookingDraft() {
     const draft = state.bookingDraft;
+    document.querySelectorAll(".booking-date-row [data-time-input]").forEach(normalizeTimeInput);
     const errorNode = document.querySelector("#booking-error");
     errorNode.textContent = "";
     if (!draft.groups.length || draft.groups.length > 5) { errorNode.textContent = "同一時段最多可新增五個課堂。"; return; }
     const validTutors = new Map(state.suite.accounts.filter((item) => item.role === "tutor").map((item) => [item.id, item]));
-    const selectedTutorIds = new Set(), selectedStudentIds = new Set();
+    const selectedStudentIds = new Set();
     for (let index = 0; index < draft.groups.length; index += 1) {
       const group = draft.groups[index];
       if (!group.courseName || !group.tutorIds.size || !group.studentIds.size) {
@@ -2363,8 +2756,7 @@
         errorNode.textContent = "每個新課堂只可選一位導師。"; return;
       }
       for (const id of group.tutorIds) {
-        if (!validTutors.has(id) || selectedTutorIds.has(id)) { errorNode.textContent = "同一時段的課堂必須由不同導師身分負責。"; return; }
-        selectedTutorIds.add(id);
+        if (!validTutors.has(id)) { errorNode.textContent = "請重新選擇有效導師。"; return; }
       }
       const course = displayCourses().find((item) => item.id === group.courseId && sameCourseValue(item.name, group.courseName));
       const old = state.suite.lessonBookings.find((item) => item.id === draft.editingId);
@@ -2397,10 +2789,15 @@
         roomName: room?.label || group.roomName || "", createdAt: dateIndex === 0 && groupIndex === 0 && old ? old.createdAt : new Date().toISOString() };
     }));
     const remaining = previous.filter((item) => item.id !== draft.editingId);
+    const tutorConflicts = new Map();
     for (const booking of created) {
-      const overlaps = remaining.concat(created.filter((item) => item !== booking)).some((item) => item.date === booking.date && timeMinutes(booking.start) < timeMinutes(item.end) && timeMinutes(item.start) < timeMinutes(booking.end) &&
-        (item.studentIds.some((id) => booking.studentIds.includes(id)) || item.tutorIds.some((id) => booking.tutorIds.includes(id))));
-      if (overlaps) { errorNode.textContent = booking.date + " 有學生或導師已安排同時段課堂。"; return; }
+      for (const item of remaining.concat(created.filter((row) => row !== booking))) {
+        if (item.date !== booking.date || timeMinutes(booking.start) >= timeMinutes(item.end) || timeMinutes(item.start) >= timeMinutes(booking.end)) continue;
+        if (item.studentIds.some((id) => booking.studentIds.includes(id))) { errorNode.textContent = booking.date + " 有學生已安排同時段課堂。"; return; }
+        for (const id of item.tutorIds.filter((tutorId) => booking.tutorIds.includes(tutorId))) {
+          tutorConflicts.set([booking.date, id, item.start, item.end].join("|"), booking.date + " · " + (validTutors.get(id)?.name || "導師") + " 已有課堂 " + item.start + "–" + item.end);
+        }
+      }
       const legacyOverlap = booking.studentIds.some((id) => {
         const student = findById(state.students, id);
         if (!student || student.bookingManaged || student.nextDate !== booking.date) return false;
@@ -2415,6 +2812,7 @@
       let concurrent = 0;
       if (intervals.some(([, delta]) => (concurrent += delta) > 5)) { errorNode.textContent = date + " 同一時間最多可有五個課堂。"; return; }
     }
+    if (tutorConflicts.size && !window.confirm([...tutorConflicts.values()].join("\n") + "\n\n時間重疊，是否繼續新增課堂？")) return;
     const touched = new Set([...(old?.studentIds || []), ...draft.groups.flatMap((group) => [...group.studentIds])]);
     const snapshots = [...touched].map((id) => { const student = findById(state.students, id); return student && [student, student.nextDate, student.nextTime, student.bookingManaged, student.bookingFallbackDate, student.bookingFallbackTime]; }).filter(Boolean);
     state.suite.lessonBookings = remaining.concat(created);
@@ -2434,6 +2832,7 @@
 
   function completeBooking(booking) {
     if (!booking) return;
+    if (Object.values(booking.attendance || {}).some((mark) => mark?.status)) return showToast("課堂已有點名紀錄，請喺歷史課堂資訊逐位處理，避免重複扣堂。");
     const students = booking.studentIds.map((id) => findById(state.students, id)).filter(Boolean);
     if (students.some((student) => student.remaining <= 0)) return showToast("有學生堂數已用完，請先記錄收款");
     if (!window.confirm("確認完成 " + booking.date + " 的課堂，並為 " + students.length + " 位學生各扣一堂？")) return;
@@ -2754,22 +3153,109 @@
   }
 
   function openAnnouncementForm(item) {
-    openForm({
-      kicker: "公告欄",
-      title: item ? "編輯公告" : "新增公告",
-      fields: [
-        { name: "id", type: "hidden", value: item ? item.id : "" },
-        { name: "title", label: "標題", type: "text", value: item ? item.title : "", required: true, wide: true },
-        { name: "type", label: "類型", type: "select", value: item ? item.type : "course", options: [{ value: "event", label: "活動" }, { value: "course", label: "課程消息" }, { value: "closure", label: "停課通告" }] },
-        { name: "audience", label: "對象", type: "select", value: item ? item.audience : "所有人", options: ["所有人", "學生及家長", "導師"] },
-        { name: "date", label: "日期", type: "date", value: item ? item.date : todayYmd(), required: true },
-        { name: "status", label: "狀態", type: "select", value: item ? item.status : "active", options: [{ value: "active", label: "發布" }, { value: "draft", label: "草稿" }] },
-        { name: "content", label: "內容", type: "textarea", value: item ? item.content : "", required: true, wide: true }
-      ],
-      onSubmit: (data) => upsertCollection("announcements", data, {
-        title: String(data.title).trim(), type: data.type, audience: data.audience, date: data.date, status: data.status, content: String(data.content).trim()
-      }, "公告")
+    if (item === null) return;
+    const legacyAudience = String(item?.audience || '所有人');
+    const mode = item?.audienceMode || (legacyAudience === '所有人' ? 'all' : 'custom');
+    const recipients = item?.recipients || (legacyAudience === '導師' ? ['tutors'] : legacyAudience === '學生及家長' ? ['students'] : []);
+    const courseNames = item?.courseNames || [];
+    const names = uniqueCourseValues(displayCourses().filter((course) => course.active !== false), "name");
+    state.announcementImages = Array.isArray(item?.images) ? [...item.images] : [];
+    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.add("announcement-dialog");
+    elements.formFields.classList.remove("student-form-fields");
+    elements.formKicker.textContent = "";
+    elements.formTitle.textContent = item ? "編輯公告" : "新增公告";
+    elements.formSubmit.textContent = item ? "儲存" : "發佈";
+    elements.formError.textContent = "";
+    elements.formFields.innerHTML = '<input type="hidden" name="id" value="' + escapeHtml(item?.id || "") + '">' +
+      '<input class="announcement-input" name="title" aria-label="標題" placeholder="標題" value="' + escapeHtml(item?.title || "") + '" maxlength="120" required>' +
+      '<textarea class="announcement-input announcement-content" name="content" aria-label="內容" placeholder="內容" maxlength="10000" required>' + escapeHtml(item?.content || "") + '</textarea>' +
+      '<fieldset class="announcement-fieldset"><legend>分類</legend><div class="announcement-choice-row">' +
+      Object.entries(ANNOUNCEMENT_TYPES).map(([key, type]) => '<label class="announcement-choice announcement-type-' + key + '"><input type="radio" name="type" value="' + key + '"' + ((item?.type || "general") === key ? ' checked' : '') + '><span>' + type.icon + ' ' + type.label + '</span></label>').join('') + '</div></fieldset>' +
+      '<fieldset class="announcement-fieldset"><legend>發送對象</legend><div class="announcement-choice-row announcement-audience-main">' +
+      ['all', 'custom'].map((value) => '<label class="announcement-choice announcement-choice-filled"><input type="radio" name="audienceMode" value="' + value + '"' + (mode === value ? ' checked' : '') + '><span>' + (value === 'all' ? '全部' : '自訂') + '</span></label>').join('') + '</div>' +
+      '<div class="announcement-custom"' + (mode !== 'custom' ? ' hidden' : '') + '><div class="announcement-choice-row">' +
+      [['students', '學生'], ['tutors', '導師']].map(([value, label]) => '<label class="announcement-choice announcement-choice-filled"><input type="checkbox" name="recipients" value="' + value + '"' + (recipients.includes(value) ? ' checked' : '') + '><span>' + label + '</span></label>').join('') + '</div>' +
+      '<div class="announcement-student-options"' + (!recipients.includes('students') ? ' hidden' : '') + '><input class="announcement-input announcement-search" type="search" placeholder="⌕　搜尋班級" aria-label="搜尋班級">' +
+      '<div class="announcement-choice-row announcement-courses">' + names.map((name) => '<label class="announcement-choice announcement-choice-filled"><input type="checkbox" name="courseNames" value="' + escapeHtml(name) + '"' + (courseNames.some((value) => sameCourseValue(value, name)) ? ' checked' : '') + '><span>' + escapeHtml(name) + '</span></label>').join('') + '</div>' +
+      '<label class="announcement-month-label">生日月份 <select name="birthMonth"><option value="">全部</option>' + Array.from({ length: 12 }, (_, index) => '<option value="' + (index + 1) + '"' + (String(item?.birthMonth || '') === String(index + 1) ? ' selected' : '') + '>' + (index + 1) + ' 月</option>').join('') + '</select></label>' +
+      '<p class="announcement-hint">選擇月份後，只有出生於下一個月的未成年學生家長會看到這則公告；例如選擇 3 月，會對應 4 月出生的學生。</p>' +
+      '<p class="announcement-hint">自訂對象的公告只會顯示給指定群組；選擇課程後，只會對應已報讀該課程的學生。</p></div></div></fieldset>' +
+      '<div class="announcement-upload"><strong>圖片（<span id="announcement-image-count">' + state.announcementImages.length + '</span>/5）</strong><div class="announcement-upload-row" id="announcement-upload-row"><label class="announcement-upload-add"><input id="announcement-image-file" type="file" accept="image/*" multiple aria-label="新增公告圖片"><span aria-hidden="true">＋</span></label></div>' +
+      '<p>最多 5 張；每張會自動壓縮至 1 MB 以內。</p></div>' +
+      '<label class="announcement-pin-switch"><span>置頂公告</span><input type="checkbox" name="pinned"' + (item?.pinned ? ' checked' : '') + '><span class="announcement-switch-track" aria-hidden="true"></span></label>';
+    renderAnnouncementImagePreviews();
+    state.formHandler = async (data, form) => {
+      const selectedMode = data.audienceMode;
+      const selectedRecipients = selectedMode === 'custom' ? new FormData(form).getAll('recipients') : [];
+      const selectedCourses = selectedRecipients.includes('students') ? new FormData(form).getAll('courseNames') : [];
+      if (!String(data.title || '').trim() || !String(data.content || '').trim()) throw new Error('請填寫標題及內容。');
+      if (selectedMode === 'custom' && !selectedRecipients.length) throw new Error('請選擇學生或導師。');
+      const existing = data.id ? findById(state.suite.announcements, data.id) : null;
+      const payload = { title: String(data.title).trim(), content: String(data.content).trim(), type: data.type,
+        audience: selectedMode === 'all' ? '所有人' : selectedRecipients.includes('students') && selectedRecipients.includes('tutors') ? '學生及導師' : selectedRecipients.includes('students') ? '學生' : '導師',
+        audienceMode: selectedMode, recipients: selectedRecipients, courseNames: selectedCourses,
+        birthMonth: selectedRecipients.includes('students') ? String(data.birthMonth || '') : '', images: [...state.announcementImages],
+        pinned: data.pinned === 'on', status: 'active', date: existing?.date || todayYmd(), createdAt: existing?.createdAt || new Date().toISOString() };
+      const previous = existing ? { ...existing } : null;
+      if (existing) Object.assign(existing, payload);
+      else state.suite.announcements.push({ id: makeId(), ...payload });
+      try { commit(existing ? '公告已更新' : '公告已發佈'); }
+      catch (error) { if (existing) Object.assign(existing, previous); else state.suite.announcements.pop(); throw error; }
+    };
+    elements.formDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function renderAnnouncementImagePreviews() {
+    const row = document.querySelector('#announcement-upload-row');
+    if (!row) return;
+    row.querySelectorAll('.announcement-image-preview').forEach((node) => node.remove());
+    state.announcementImages.forEach((url, index) => {
+      const preview = document.createElement('div');
+      preview.className = 'announcement-image-preview';
+      const img = document.createElement('img'); img.src = url; img.alt = '已選圖片 ' + (index + 1);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.dataset.action = 'remove-announcement-image'; remove.dataset.index = String(index); remove.setAttribute('aria-label', '移除圖片 ' + (index + 1)); remove.textContent = '×';
+      preview.append(img, remove); row.append(preview);
     });
+    document.querySelector('#announcement-image-count').textContent = state.announcementImages.length;
+    row.querySelector('.announcement-upload-add').hidden = state.announcementImages.length >= 5;
+  }
+
+  function openAnnouncementImage(noticeId, index) {
+    const notice = findById(state.suite.announcements, noticeId);
+    const images = Array.isArray(notice?.images) ? notice.images.filter((url) => typeof url === 'string' && url.startsWith('data:image/')) : [];
+    if (!images.length) return;
+    state.announcementViewer = { images, index: Math.max(0, Math.min(images.length - 1, Number(index) || 0)) };
+    updateAnnouncementImageViewer();
+    elements.announcementImageDialog.showModal();
+    document.body.classList.add('modal-open');
+  }
+
+  function updateAnnouncementImageViewer() {
+    const viewer = state.announcementViewer;
+    if (!viewer) return;
+    elements.announcementImageFull.src = viewer.images[viewer.index];
+    elements.announcementImageFull.alt = '公告圖片 ' + (viewer.index + 1) + '，共 ' + viewer.images.length + ' 張';
+    elements.announcementImagePosition.textContent = (viewer.index + 1) + ' / ' + viewer.images.length;
+    elements.announcementImagePrevious.hidden = viewer.images.length < 2;
+    elements.announcementImageNext.hidden = viewer.images.length < 2;
+  }
+
+  async function compressAnnouncementImage(file) {
+    if (!file.type.startsWith('image/')) throw new Error('請選擇圖片檔案。');
+    const image = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.84, 0.7, 0.55, 0.4]) {
+        const url = canvas.toDataURL('image/jpeg', quality);
+        if (url.length * 0.75 < 1024 * 1024) return url;
+      }
+      throw new Error('圖片無法壓縮至 1 MB，請選擇較小的圖片。');
+    } finally { image.close(); }
   }
 
   function upsertCollection(name, data, payload, label) {
@@ -2864,7 +3350,7 @@
 
   function closeForm() {
     if (elements.formDialog.open) elements.formDialog.close();
-    elements.formDialog.classList.remove("student-dialog");
+    elements.formDialog.classList.remove("student-dialog", "announcement-dialog");
     elements.formFields.classList.remove("student-form-fields");
     state.formHandler = null;
     document.body.classList.remove("modal-open");
@@ -2876,14 +3362,25 @@
     commit(label + "已刪除");
   }
 
-  function exportData() {
+  async function exportData() {
     const payload = { version: 2, exportedAt: new Date().toISOString(), students: state.students, suite: state.suite };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const filename = "swim-class-balance-backup-" + todayYmd() + ".json";
+    if (typeof File !== 'undefined' && typeof navigator.share === 'function') {
+      const file = new File([blob], filename, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: '泳堂管家備份' }); showToast('備份已匯出'); }
+        catch (error) { if (error?.name !== 'AbortError') showToast('未能開啟分享；請再試一次。'); }
+        return;
+      }
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "swim-class-balance-backup-" + todayYmd() + ".json";
+    link.download = filename;
+    document.body.append(link);
     link.click();
-    URL.revokeObjectURL(link.href);
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     showToast("備份檔已下載");
   }
 
@@ -2923,6 +3420,11 @@
     if (!state.loggedIn) return;
     const button = event.target.closest("button");
     if (!button) {
+      const studentCard = event.target.closest(".student-profile-trigger");
+      if (state.currentModule === "people" && studentCard && !event.target.closest("summary, a, input, select, textarea, details[open]")) {
+        openStudentProfile(findById(state.students, studentCard.dataset.studentId));
+        return;
+      }
       const column = event.target.closest(".timeline-day-column");
       const card = column?.closest(".timeline-card");
       if (state.currentModule !== "schedule" || !card || Date.now() < suppressTimelineClickUntil) return;
@@ -2939,7 +3441,13 @@
     }
     if (button.dataset.close) {
       document.querySelector("#" + button.dataset.close)?.close();
-      document.body.classList.remove("modal-open");
+      if (button.dataset.close === "form-dialog" && state.bookingStudentReturn) {
+        state.bookingStudentReturn = false;
+        renderBookingChoices(); renderBookingCalendar(); renderBookingDates();
+        elements.bookingDialog.showModal();
+        return;
+      }
+      document.body.classList.toggle("modal-open", elements.studentHistoryDialog.open || elements.bookingDialog.open);
       return;
     }
     if (button.dataset.module) return openModule(button.dataset.module);
@@ -2951,6 +3459,13 @@
 
     const action = button.dataset.action;
     const id = button.dataset.id;
+    if (action === "show-guide") {
+      showHome();
+      const guide = document.querySelector(".setup-guide");
+      guide.open = true;
+      guide.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (action === "tutor-attendance" && state.role === "tutor") {
       button.disabled = true;
       try {
@@ -3019,6 +3534,12 @@
       if (state.bookingDraft.groups.length < 5) state.bookingDraft.groups.push({ tutorIds: new Set(), courseId: "", courseName: "", ageGroup: "", classSize: "", studentIds: new Set(), roomId: "", roomName: "" });
       return renderBookingChoices();
     }
+    if (action === "booking-add-tutor") return openTutorForm(null);
+    if (action === "booking-add-student") {
+      elements.bookingDialog.close();
+      state.bookingStudentReturn = true;
+      return openStudentForm(null);
+    }
     if (action === "booking-remove-group") {
       if (state.bookingDraft.groups.length > 1) state.bookingDraft.groups.splice(Number(button.dataset.group), 1);
       return renderBookingChoices();
@@ -3027,16 +3548,20 @@
       const group = state.bookingDraft.groups[Number(button.dataset.group)];
       if (!group) return;
       group.tutorIds = group.tutorIds.has(button.dataset.value) ? new Set() : new Set([button.dataset.value]);
-      group.courseId = ""; group.courseName = ""; group.ageGroup = ""; group.classSize = ""; group.studentIds.clear();
+      const tutor = findById(state.suite.accounts, button.dataset.value);
+      if (!tutor?.courseIds?.includes(group.courseId)) {
+        group.courseId = ""; group.courseName = ""; group.ageGroup = ""; group.classSize = ""; group.studentAreaId = ''; group.studentIds.clear();
+      }
       return renderBookingChoices();
     }
     if (action === "booking-course") {
       const group = state.bookingDraft.groups[Number(button.dataset.group)];
       if (!group) return;
-      const course = displayCourses().find((item) => item.id === button.dataset.value);
+      const selectedAgain = button.dataset.value === (group.courseId || (group.courseName ? "legacy-course" : ""));
+      const course = selectedAgain ? null : displayCourses().find((item) => item.id === button.dataset.value);
       group.courseId = course?.id || ""; group.courseName = course?.name || "";
       group.ageGroup = course?.ageGroup || ""; group.classSize = course?.classSize || "";
-      group.studentIds.clear();
+      group.studentAreaId = ''; group.studentIds.clear();
       return renderBookingChoices();
     }
     if (action === "booking-student") {
@@ -3045,8 +3570,23 @@
       group.studentIds.has(button.dataset.value) ? group.studentIds.delete(button.dataset.value) : group.studentIds.add(button.dataset.value);
       return renderBookingChoices();
     }
+    if (action === "booking-student-area") {
+      const group = state.bookingDraft.groups[Number(button.dataset.group)];
+      if (!group) return;
+      group.studentAreaId = group.studentAreaId === button.dataset.value ? '' : button.dataset.value;
+      group.studentIds.clear();
+      return renderBookingChoices();
+    }
+    if (action === "booking-room") {
+      const group = state.bookingDraft.groups[Number(button.dataset.group)];
+      if (!group) return;
+      group.roomId = group.roomId === button.dataset.value ? '' : button.dataset.value;
+      group.roomName = '';
+      return renderBookingChoices();
+    }
     if (action === "booking-month") {
-      state.bookingDraft.month.setMonth(state.bookingDraft.month.getMonth() + Number(button.dataset.delta));
+      const month = state.bookingDraft.month;
+      state.bookingDraft.month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.delta), 1);
       return renderBookingCalendar();
     }
     if (action === "booking-date") {
@@ -3094,7 +3634,111 @@
     if (action === "people-filter") { state.peopleFilter = button.dataset.value; state.peopleTab = state.peopleFilter === "tutors" ? "tutors" : "students"; state.peopleMenuOpen = false; return renderModule(); }
     if (action === "people-tab") { state.peopleTab = button.dataset.value; state.peopleFilter = state.peopleTab === "tutors" ? "tutors" : "all"; return renderModule(); }
     if (action === "people-layout") { state.peopleLayout = state.peopleLayout === "table" ? "cards" : "table"; return renderModule(); }
-    if (action === "people-select-student") { state.selectedStudentId = id; return renderModule(); }
+    if (action === "people-select-student") { state.selectedStudentId = id; state.expandedStudentId = null; return renderModule(); }
+    if (action === 'toggle-student-details') {
+      const student = findById(state.students, id);
+      const holder = elements.moduleContent.querySelector('.people-selected-detail');
+      if (!student || !holder) return;
+      state.expandedStudentId = state.expandedStudentId === id ? null : id;
+      holder.innerHTML = studentDetailHtml(student);
+      holder.querySelector('.people-desktop-expand')?.focus();
+      return;
+    }
+    if (action === 'student-lesson-history') return openStudentLessonHistory(findById(state.students, id));
+    if (action === 'lesson-detail-status') {
+      const value = document.querySelector('#lesson-detail-attendance-value');
+      if (!value) return;
+      value.value = value.value === button.dataset.value ? '' : button.dataset.value;
+      elements.lessonDetailContent.querySelectorAll('[data-action="lesson-detail-status"]').forEach((item) =>
+        item.setAttribute('aria-pressed', String(item.dataset.value === value.value)));
+      const absence = elements.lessonDetailContent.querySelector('.lesson-detail-absence');
+      if (absence) absence.hidden = value.value !== 'absent';
+      if (value.value !== 'absent') {
+        for (const name of ['leave', 'deduct']) {
+          const option = elements.lessonDetailContent.querySelector('[name="' + name + '"]');
+          if (option) option.checked = false;
+        }
+      } else {
+        const deduct = elements.lessonDetailContent.querySelector('[name="deduct"]');
+        const leave = elements.lessonDetailContent.querySelector('[name="leave"]');
+        if (deduct) deduct.checked = true;
+        if (leave) leave.checked = false;
+      }
+      return;
+    }
+    if (action === 'student-history-quick-mark' || action === 'student-history-absence-choice') {
+      const student = findById(state.students, button.dataset.studentId);
+      const booking = findById(state.suite.lessonBookings, button.dataset.bookingId);
+      const history = (student?.history || []).find((entry) => entry.id === button.dataset.historyId);
+      if (!student || (!booking && !history)) return;
+      const current = booking?.attendance?.[student.id]?.status || (history ? lessonHistoryStatus(history) : '');
+      if (action === 'student-history-quick-mark' && button.dataset.status === 'absent' && current !== 'absent' && current !== 'leave') {
+        state.historyDecision = { studentId: student.id, bookingId: booking?.id || '', historyId: history?.id || '' };
+        renderStudentLessonHistory(student);
+        elements.studentHistoryContent.querySelector('.student-history-decision button')?.focus();
+        return;
+      }
+      const status = action === 'student-history-absence-choice' ? button.dataset.value :
+        button.dataset.status === 'present' ? current === 'present' ? '' : 'present' : '';
+      const mark = booking?.attendance?.[student.id] || {};
+      if (!persistLessonAttendance(student, booking, history, { status, deduct: status === 'present' || status === 'absent',
+        note: mark.note || history?.absenceReason || '', kind: mark.kind || history?.lessonKind || 'normal' })) return;
+      state.historyDecision = null;
+      renderStudentLessonHistory(student);
+      renderModule();
+      showToast(status === 'present' ? '已點名出席' : status === 'leave' ? '已標記請假唔扣堂' : status === 'absent' ? '已標記缺席扣堂' : '已還原為未點名');
+      return;
+    }
+    if (action === 'student-history-absence-cancel') {
+      state.historyDecision = null;
+      const student = findById(state.students, button.dataset.studentId);
+      if (student) renderStudentLessonHistory(student);
+      return;
+    }
+    if (action === 'student-history-detail' || action === 'student-history-mark') {
+      const student = findById(state.students, button.dataset.studentId);
+      const booking = findById(state.suite.lessonBookings, button.dataset.bookingId);
+      const history = (student?.history || []).find((entry) => entry.id === button.dataset.historyId);
+      return openLessonDetail(student, booking, history, action === 'student-history-mark' ? button.dataset.status : '');
+    }
+    if (action === 'student-history-add') {
+      const student = findById(state.students, id);
+      if (!student) return;
+      elements.studentHistoryDialog.close();
+      const start = student.nextTime || student.time || '09:00';
+      openBookingForm({ date: validDate(student.nextDate) ? student.nextDate : todayYmd(), start, end: addMinutes(start, Number(courseForStudent(student)?.duration) || 60) });
+      const group = state.bookingDraft.groups[0];
+      const course = courseForStudent(student);
+      group.courseId = course?.id || ''; group.courseName = course?.name || '';
+      group.ageGroup = course?.ageGroup || ''; group.classSize = course?.classSize || '';
+      group.tutorIds = new Set(student.tutorId ? [student.tutorId] : []);
+      group.studentIds.add(student.id); group.roomId = student.roomId || ''; group.roomName = student.roomName || '';
+      state.bookingDraft.newStudentId = student.enrollmentStatus === 'pending' ? student.id : '';
+      renderBookingChoices();
+      return;
+    }
+    if (action === 'lesson-detail-reschedule') {
+      const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
+      elements.lessonDetailDialog.close(); elements.studentHistoryDialog.close();
+      if (booking) openBookingForm(booking, booking);
+      return;
+    }
+    if (action === 'view-student-booking' || action === 'student-history-schedule') {
+      const booking = action === 'view-student-booking' ? findById(state.suite.lessonBookings, id) : null;
+      const student = action === 'student-history-schedule' ? findById(state.students, id) : null;
+      state.scheduleDate = booking?.date || (student?.nextDate && validDate(student.nextDate) ? student.nextDate : todayYmd());
+      state.scheduleMode = 'day';
+      elements.studentHistoryDialog.close();
+      document.body.classList.remove('modal-open');
+      return openModule('schedule');
+    }
+    if (action === 'student-history-attendance') {
+      elements.studentHistoryDialog.close();
+      document.body.classList.remove('modal-open');
+      openModule('accounts');
+      requestAnimationFrame(() => document.querySelector('#admin-attendance')?.scrollIntoView({ block: 'start' }));
+      return;
+    }
     if (state.currentModule === "people" && state.peopleMenuOpen) {
       state.peopleMenuOpen = false;
       document.querySelector(".people-mobile-menu")?.setAttribute("hidden", "");
@@ -3203,6 +3847,23 @@
     if (action === "delete-product") return deleteFrom("products", id, "產品");
     if (action === "add-announcement") return openAnnouncementForm();
     if (action === "edit-announcement") return openAnnouncementForm(findById(state.suite.announcements, id));
+    if (action === 'open-announcement-image') return openAnnouncementImage(id, button.dataset.index);
+    if (action === 'announcement-image-previous' || action === 'announcement-image-next') {
+      const viewer = state.announcementViewer;
+      if (!viewer) return;
+      viewer.index = (viewer.index + (action === 'announcement-image-next' ? 1 : -1) + viewer.images.length) % viewer.images.length;
+      return updateAnnouncementImageViewer();
+    }
+    if (action === "remove-announcement-image") {
+      state.announcementImages.splice(Number(button.dataset.index), 1);
+      return renderAnnouncementImagePreviews();
+    }
+    if (action === "pin-announcement") {
+      const item = findById(state.suite.announcements, id);
+      if (!item) return;
+      item.pinned = !item.pinned;
+      return commit(item.pinned ? "公告已置頂" : "已取消置頂");
+    }
     if (action === "toggle-announcement") {
       const item = findById(state.suite.announcements, id); item.status = item.status === "active" ? "draft" : "active"; return commit("公告狀態已更新");
     }
@@ -3216,8 +3877,25 @@
     }
   });
 
+  document.addEventListener("keydown", (event) => {
+    if (elements.announcementImageDialog.open && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault();
+      const viewer = state.announcementViewer;
+      if (viewer?.images.length > 1) {
+        viewer.index = (viewer.index + (event.key === 'ArrowRight' ? 1 : -1) + viewer.images.length) % viewer.images.length;
+        updateAnnouncementImageViewer();
+      }
+      return;
+    }
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches?.(".student-profile-trigger") && state.currentModule === "people") {
+      event.preventDefault();
+      openStudentProfile(findById(state.students, event.target.dataset.studentId));
+    }
+  });
+
   elements.dynamicForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    elements.dynamicForm.querySelectorAll("[data-time-input]").forEach(normalizeTimeInput);
     if (elements.formDialog.classList.contains("student-dialog")) validateStudentRecordDate(elements.dynamicForm, true, true);
     if (!elements.dynamicForm.reportValidity() || !state.formHandler) return;
     elements.formError.textContent = "";
@@ -3230,6 +3908,11 @@
     } finally {
       elements.formSubmit.disabled = false;
     }
+  });
+
+  document.querySelector('#lesson-detail-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveLessonDetail();
   });
 
   document.addEventListener("submit", async (event) => {
@@ -3272,12 +3955,19 @@
     else state.suite.accounts.push(payload);
     saveAll();
     elements.tutorDialog.close();
-    document.body.classList.remove("modal-open");
+    document.body.classList.toggle("modal-open", elements.bookingDialog.open);
+    if (elements.bookingDialog.open) renderBookingChoices();
     renderModule();
     showToast(existing ? "導師資料已更新；請同步導師工作台" : "導師已新增；請同步導師工作台");
   });
 
   document.addEventListener("input", (event) => {
+    if (elements.lessonDetailDialog.open && event.target.closest('#lesson-detail-form')) {
+      if (event.target.checked && (event.target.name === 'leave' || event.target.name === 'deduct')) {
+        const opposite = elements.lessonDetailContent.querySelector('[name="' + (event.target.name === 'leave' ? 'deduct' : 'leave') + '"]');
+        if (opposite) opposite.checked = false;
+      }
+    }
     if (elements.tutorDialog.open && elements.tutorForm.contains(event.target)) {
       const field = event.target.closest(".tutor-floating");
       if (field) field.classList.toggle("is-filled", Boolean(event.target.value));
@@ -3305,9 +3995,14 @@
 
   document.addEventListener("focusin", (event) => {
     if (event.target.matches?.("[data-course-discount]")) event.target.placeholder = "HK$";
+    if (event.target.id === "student-email-local") event.target.placeholder = "";
   });
   document.addEventListener("focusout", (event) => {
     if (event.target.matches?.("[data-course-discount]")) event.target.placeholder = "折扣優惠";
+    if (event.target.id === "student-email-local") {
+      const preview = document.querySelector("#student-number-preview")?.textContent || "";
+      event.target.placeholder = /^[KA]\d{6}$/.test(preview) ? preview : "學生編號";
+    }
     if (elements.tutorDialog.open && elements.tutorForm.contains(event.target) && ["email", "phone"].includes(event.target.name) && event.target.value.trim() && event.target.checkValidity()) {
       const existing = findById(state.suite.accounts, elements.tutorForm.elements.id.value);
       confirmTutorDuplicate(event.target.name, event.target.value.trim(), existing);
@@ -3408,6 +4103,7 @@
   });
 
   document.addEventListener("focusout", (event) => {
+    normalizeTimeInput(event.target);
     if (event.target.name === "recordDate" && elements.formDialog.open && elements.formDialog.classList.contains("student-dialog")) {
       validateStudentRecordDate(elements.dynamicForm, true, true);
     }
@@ -3419,7 +4115,34 @@
     }
   }, true);
 
-  document.addEventListener("change", (event) => {
+  document.addEventListener("change", async (event) => {
+    if (elements.formDialog.open && elements.formDialog.classList.contains('announcement-dialog')) {
+      if (event.target.name === 'audienceMode' || event.target.name === 'recipients') {
+        const form = elements.dynamicForm;
+        const custom = form.elements.audienceMode.value === 'custom';
+        form.querySelector('.announcement-custom').hidden = !custom;
+        form.querySelector('.announcement-student-options').hidden = !custom || !form.querySelector('input[name="recipients"][value="students"]').checked;
+        return;
+      }
+      if (event.target.id === 'announcement-image-file') {
+        const files = [...event.target.files];
+        event.target.value = '';
+        if (files.length + state.announcementImages.length > 5) { elements.formError.textContent = '最多可加入 5 張圖片。'; return; }
+        elements.formSubmit.disabled = true;
+        try {
+          for (const file of files) state.announcementImages.push(await compressAnnouncementImage(file));
+          renderAnnouncementImagePreviews();
+          elements.formError.textContent = '';
+        } catch (error) { elements.formError.textContent = error.message; }
+        finally { elements.formSubmit.disabled = false; }
+        return;
+      }
+    }
+    if (event.target.id === "people-pool-filter") {
+      state.peoplePool = event.target.value;
+      document.querySelector("#people-results").innerHTML = peopleResultsHtml();
+      return;
+    }
     if (event.target.id === "quick-lesson-date-picker") {
       document.querySelector("#quick-lesson-date").value = formatStudentRecordDate(event.target.value);
       document.querySelector("#quick-lesson-date-error").textContent = "";
@@ -3532,6 +4255,15 @@
   elements.moduleContent.addEventListener("touchend", finishSchedulePinch, { passive: true });
   elements.moduleContent.addEventListener("touchcancel", finishSchedulePinch, { passive: true });
 
+  elements.moduleContent.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey || !event.deltaY || state.currentModule !== "schedule" || state.scheduleMode !== "week" || !event.target.closest(".timeline-card")) return;
+    event.preventDefault();
+    const next = Math.max(50, Math.min(200, state.scheduleZoom + (event.deltaY < 0 ? 10 : -10)));
+    if (next === state.scheduleZoom) return;
+    state.scheduleZoom = next;
+    renderModule();
+  }, { passive: false });
+
   elements.timePickerDialog.addEventListener("wheel", (event) => {
     const column = event.target.closest(".lesson-time-column");
     if (!column || !state.timePicker) return;
@@ -3580,11 +4312,21 @@
   });
 
   document.querySelectorAll(".modal").forEach((dialog) => dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) {
+    if (event.target === dialog && !dialog.classList.contains("student-dialog")) {
       dialog.close();
       document.body.classList.remove("modal-open");
     }
   }));
+
+  elements.announcementImageDialog.addEventListener('close', () => {
+    state.announcementViewer = null;
+    elements.announcementImageFull.removeAttribute('src');
+    document.body.classList.remove('modal-open');
+  });
+
+  elements.formDialog.addEventListener("cancel", (event) => {
+    if (elements.formDialog.classList.contains("student-dialog")) event.preventDefault();
+  });
 
   window.AdminAuth?.setOnExpired(() => {
     state.loggedIn = false;

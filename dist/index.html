@@ -16,6 +16,8 @@
           <span id="page-label">主頁</span>
         </button>
         <div class="header-actions">
+          <a class="month-pass-link" href="https://pool-motion-preview-nov2026.pastelpeach7.chatgpt.site/" target="_blank" rel="noopener noreferrer" aria-label="在新分頁開啟月票" title="月票（在新分頁開啟）"><img src="./month-pass.svg" alt="" width="26" height="26" /><span class="month-pass-label">月票</span></a>
+          <button class="workflow-button" type="button" data-action="show-guide">⌘ <span>使用流程</span></button>
           <div class="people-top-actions" id="people-top-actions" hidden aria-label="個人資訊快捷操作">
             <button class="people-top-action" type="button" data-action="add-course"><svg class="people-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9.5A2.5 2.5 0 0 1 17 6.5V18H7a2 2 0 0 0-2 2V4Zm0 16a2 2 0 0 1 2-2h7.5M19.5 12.5v7m-3.5-3.5h7"/></svg>新增課程</button>
             <button class="people-top-action" type="button" data-action="import-students"><svg class="people-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6V3Zm8 0v5h4M12 10v7m-3-3 3 3 3-3"/></svg>匯入</button>
@@ -45,7 +47,7 @@
             </div>
           </article>
 
-          <details class="setup-guide" open>
+          <details class="setup-guide">
             <summary>
               <span><span class="guide-icon" aria-hidden="true">⌘</span> 開台流程</span>
               <span class="chevron" aria-hidden="true">⌃</span>
@@ -159,6 +161,37 @@
         </div>
       </form>
     </dialog>
+    <dialog id="announcement-image-dialog" class="modal announcement-image-dialog" aria-label="公告圖片檢視">
+      <div class="announcement-image-viewer-head">
+        <span id="announcement-image-position" aria-live="polite"></span>
+        <button class="announcement-image-close" type="button" data-close="announcement-image-dialog" aria-label="關閉圖片">×</button>
+      </div>
+      <div class="announcement-image-stage">
+        <button id="announcement-image-previous" class="announcement-image-step" type="button" data-action="announcement-image-previous" aria-label="上一張圖片">‹</button>
+        <img id="announcement-image-full" alt="公告圖片放大檢視" />
+        <button id="announcement-image-next" class="announcement-image-step" type="button" data-action="announcement-image-next" aria-label="下一張圖片">›</button>
+      </div>
+    </dialog>
+
+    <dialog id="student-profile-dialog" class="modal student-profile-dialog" aria-labelledby="student-profile-title">
+      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><button class="icon-button" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div>
+      <div id="student-profile-content" class="student-profile-content"></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-profile-dialog">關閉</button></div>
+    </dialog>
+
+    <dialog id="student-history-dialog" class="modal student-history-dialog" aria-labelledby="student-history-title">
+      <div class="modal-header"><h2 id="student-history-title">歷史課堂資訊</h2><button class="icon-button" type="button" data-close="student-history-dialog" aria-label="關閉">×</button></div>
+      <div id="student-history-content" class="student-history-content"></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-history-dialog">關閉</button></div>
+    </dialog>
+    <dialog id="lesson-detail-dialog" class="modal lesson-detail-dialog" aria-labelledby="lesson-detail-title">
+      <form id="lesson-detail-form" novalidate>
+        <div class="modal-header"><h2 id="lesson-detail-title">課堂詳情</h2><button class="icon-button" type="button" data-close="lesson-detail-dialog" aria-label="關閉">×</button></div>
+        <div id="lesson-detail-content"></div>
+        <p id="lesson-detail-error" class="form-error" role="alert"></p>
+        <div class="modal-actions"><button class="button button-secondary" type="button" data-close="lesson-detail-dialog">取消</button><button class="button button-primary" type="submit">儲存</button></div>
+      </form>
+    </dialog>
 
     <dialog id="schedule-hours-dialog" class="modal modal-small schedule-hours-dialog">
       <form id="schedule-hours-form" method="dialog">
@@ -187,7 +220,7 @@
         <div class="modal-header"><h2>快速新增</h2><button class="icon-button" type="button" data-close="quick-lesson-dialog" aria-label="關閉">×</button></div>
         <div class="quick-lesson-fields">
           <div class="quick-date-field"><label for="quick-lesson-date">日期</label><div class="student-record-date-control"><input id="quick-lesson-date" type="text" placeholder="DD-MMM-YYYY" autocomplete="off" spellcheck="false" aria-describedby="quick-lesson-date-error"><label class="student-record-date-calendar" title="選擇日期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2v4M17 2v4M4 9h16M5 5h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M9 13h6v5H9z"/></svg><input id="quick-lesson-date-picker" type="date" aria-label="從日曆選擇日期"></label></div><small id="quick-lesson-date-error" class="student-record-date-error" aria-live="polite"></small></div>
-          <div class="quick-time-grid"><div class="quick-time-field"><label for="quick-lesson-start">開始</label><div class="quick-time-control"><input id="quick-lesson-start" type="text" inputmode="numeric" placeholder="HH:MM" aria-label="開始時間"><button type="button" data-action="pick-lesson-time" data-target="quick-lesson-start" aria-label="選擇開始時間">◷</button></div></div><div class="quick-time-field"><label for="quick-lesson-end">結束</label><div class="quick-time-control"><input id="quick-lesson-end" type="text" inputmode="numeric" placeholder="HH:MM" aria-label="結束時間"><button type="button" data-action="pick-lesson-time" data-target="quick-lesson-end" aria-label="選擇結束時間">◷</button></div></div></div>
+          <div class="quick-time-grid"><div class="quick-time-field"><label for="quick-lesson-start">開始</label><div class="quick-time-control"><input id="quick-lesson-start" type="text" inputmode="numeric" data-time-input placeholder="HH:MM" aria-label="開始時間"><button type="button" data-action="pick-lesson-time" data-target="quick-lesson-start" aria-label="選擇開始時間">◷</button></div></div><div class="quick-time-field"><label for="quick-lesson-end">結束</label><div class="quick-time-control"><input id="quick-lesson-end" type="text" inputmode="numeric" data-time-input data-time-end="true" placeholder="HH:MM" aria-label="結束時間"><button type="button" data-action="pick-lesson-time" data-target="quick-lesson-end" aria-label="選擇結束時間">◷</button></div></div></div>
         </div>
         <p id="quick-lesson-error" class="form-error" role="alert"></p>
         <button class="quick-add-class" type="submit"><span aria-hidden="true">＋</span> 新增課堂</button>
@@ -199,7 +232,7 @@
       <form id="booking-form" novalidate>
         <div class="modal-header"><h2 id="booking-title">預約課堂</h2><button class="icon-button" type="button" data-close="booking-dialog" aria-label="關閉">×</button></div>
         <label class="booking-search"><span aria-hidden="true">⌕</span><input id="booking-search" type="search" placeholder="搜尋導師 / 學生 / 課程..." aria-label="搜尋導師、學生或課程"></label>
-        <section class="booking-groups-section"><div class="student-section-heading"><div><h3>小組班別</h3><p>同一時段最多五班；每班選一位不同導師，再選可任教課程及已報讀的學生。</p></div><button class="mini-button" type="button" data-action="booking-add-group" id="booking-add-group">新增班別</button></div><div id="booking-groups" class="booking-groups"></div></section>
+        <section class="booking-groups-section"><div class="student-section-heading"><div><h3>游泳班</h3><p>同一時段最多五班</p></div><div class="booking-heading-actions"><button class="button button-secondary" type="button" data-action="booking-add-tutor">新增導師</button><button class="button button-secondary" type="button" data-action="booking-add-student">新增學生</button><button class="button button-primary booking-add-square" type="button" data-action="booking-add-group" id="booking-add-group" aria-label="新增泳班" title="新增泳班">＋</button></div></div><div id="booking-groups" class="booking-groups"></div></section>
         <section class="booking-calendar" aria-label="選擇課堂日期"><div class="booking-month-head"><button type="button" data-action="booking-month" data-delta="-1" aria-label="上一個月">‹</button><strong id="booking-month-label"></strong><button type="button" data-action="booking-month" data-delta="1" aria-label="下一個月">›</button></div><div class="booking-weekdays" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div id="booking-calendar-days" class="booking-calendar-days"></div></section>
         <div class="booking-selected-heading"><strong id="booking-selected-count">已選日期 (0)</strong><button type="button" data-action="booking-clear-dates">清除所有日期</button></div>
         <div id="booking-selected-dates" class="booking-selected-dates"></div>

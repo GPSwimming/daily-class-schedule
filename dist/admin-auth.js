@@ -87,6 +87,16 @@
     return request("catalog", {}, accessToken);
   }
 
+  async function getAppData() {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("data-read", {}, accessToken);
+  }
+
+  async function saveAppData(students, suite, expectedRevision) {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("data-save", { students, suite, expectedRevision }, accessToken);
+  }
+
   async function getTutorPortal() {
     if (role !== "tutor") throw new Error("請先登入導師帳戶。");
     return request("tutor-portal", {}, accessToken);
@@ -160,6 +170,8 @@
     check,
     signOut,
     getCatalog,
+    getAppData,
+    saveAppData,
     getTutorPortal,
     requestTutorLeave,
     markTutorAttendance,
