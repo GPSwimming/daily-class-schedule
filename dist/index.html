@@ -162,6 +162,23 @@
         </div>
       </form>
     </dialog>
+    <dialog id="announcement-image-dialog" class="modal announcement-image-dialog" aria-label="公告圖片檢視">
+      <div class="announcement-image-viewer-head">
+        <span id="announcement-image-position" aria-live="polite"></span>
+        <button class="announcement-image-close" type="button" data-close="announcement-image-dialog" aria-label="關閉圖片">×</button>
+      </div>
+      <div class="announcement-image-stage">
+        <button id="announcement-image-previous" class="announcement-image-step" type="button" data-action="announcement-image-previous" aria-label="上一張圖片">‹</button>
+        <img id="announcement-image-full" alt="公告圖片放大檢視" />
+        <button id="announcement-image-next" class="announcement-image-step" type="button" data-action="announcement-image-next" aria-label="下一張圖片">›</button>
+      </div>
+    </dialog>
+
+    <dialog id="student-profile-dialog" class="modal student-profile-dialog" aria-labelledby="student-profile-title">
+      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><button class="icon-button" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div>
+      <div id="student-profile-content" class="student-profile-content"></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-profile-dialog">關閉</button></div>
+    </dialog>
 
     <dialog id="student-booking-prompt-dialog" class="modal modal-small student-booking-prompt" aria-labelledby="student-booking-prompt-title">
       <div class="modal-header">
@@ -221,7 +238,7 @@
       <form id="booking-form" novalidate>
         <div class="modal-header"><h2 id="booking-title">預約課堂</h2><button class="icon-button" type="button" data-close="booking-dialog" aria-label="關閉">×</button></div>
         <label class="booking-search"><span aria-hidden="true">⌕</span><input id="booking-search" type="search" placeholder="搜尋導師 / 學生 / 課程..." aria-label="搜尋導師、學生或課程"></label>
-        <section class="booking-groups-section"><div class="student-section-heading"><div><h3>游泳班</h3><p>同一時段最多五班</p></div><div class="booking-group-actions"><button class="button button-secondary" type="button" data-action="booking-add-tutor">新增導師</button><button class="button button-primary" type="button" data-action="booking-add-group" id="booking-add-group">新增泳班</button></div></div><div id="booking-groups" class="booking-groups"></div></section>
+        <section class="booking-groups-section"><div class="student-section-heading"><div><h3>游泳班</h3><p>同一時段最多五班</p></div><div class="booking-group-actions"><button class="button button-secondary" type="button" data-action="booking-add-tutor">新增導師</button><button class="button button-secondary" type="button" data-action="booking-add-student">新增學生</button><button class="button button-primary booking-add-group-icon" type="button" data-action="booking-add-group" id="booking-add-group" aria-label="新增泳班">＋</button></div></div><div id="booking-groups" class="booking-groups"></div></section>
         <section class="booking-calendar" aria-label="選擇課堂日期"><div class="booking-month-head"><button type="button" data-action="booking-month" data-delta="-1" aria-label="上一個月">‹</button><strong id="booking-month-label"></strong><button type="button" data-action="booking-month" data-delta="1" aria-label="下一個月">›</button></div><div class="booking-weekdays" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="booking-calendar-viewport"><div id="booking-calendar-days" class="booking-calendar-track"></div></div></section>
         <div class="booking-selected-heading"><strong id="booking-selected-count">已選日期 (0)</strong><button type="button" data-action="booking-clear-dates">清除所有日期</button></div>
         <div id="booking-selected-dates" class="booking-selected-dates"></div>
