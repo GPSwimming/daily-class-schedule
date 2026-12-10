@@ -2916,7 +2916,8 @@
     const completedHistory = student.history.filter((entry) => (entry.type === "completed" || entry.type === "rescheduled") && !bookingIds.has(entry.bookingId));
     const rows = bookings.map((booking) => {
       const record = lessonRecord(booking, student.id);
-      return { date: booking.date, time: booking.start + " – " + booking.end, course: booking.courseName,
+      const slot = booking.studentSlots?.[student.id] || booking;
+      return { date: booking.date, time: slot.start + " – " + slot.end, course: bookingCourseForStudent(booking, student.id).courseName,
         status: record.status === "absent" && !record.deduct && record.leave ? "leave" : record.status, bookingId: booking.id };
     })
       .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? entry.attendanceStatus === "absent" ? "absent" : "present" : entry.parentLeave ? "leave" : "absent", bookingId: "" })))
@@ -2930,25 +2931,6 @@
       '<div class="student-history-heading-row"><h3 class="student-history-heading">已編排課堂</h3><button type="button" class="student-history-add" data-action="history-add-lesson" aria-label="為此學員新增課堂">＋</button></div>' +
       (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
         (row.bookingId ? '<div class="student-history-row-actions">' + (row.status === "pending" ? '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">出席</button><button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">缺席</button>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] + '</span>') + '</div>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假", pending: "未點名" })[row.status] + '</span>') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
-    const historyContent = document.querySelector("#student-history-content");
-    if (typeof historyContent?.querySelectorAll === "function") {
-      historyContent.querySelectorAll(".student-history-row[data-booking-id]").forEach((node) => {
-        const row = rows.find((item) => item.bookingId === node.dataset.bookingId);
-        if (!row) return;
-        const date = node.querySelector(".student-history-row-date");
-        if (row.status !== "pending" && date) {
-          const badge = document.createElement("span");
-          badge.className = "student-history-badge desktop-history-badge is-" + row.status;
-          badge.textContent = ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] || "";
-          date.append(badge);
-        }
-        const actions = document.createElement("div");
-        actions.className = "student-history-desktop-actions";
-        actions.innerHTML = '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '" aria-pressed="' + (row.status === "present") + '">出席</button>' +
-          '<button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '" aria-pressed="' + (row.status === "absent" || row.status === "leave") + '">缺席</button>';
-        node.append(actions);
-      });
-    }
     document.querySelector("#student-history-dialog").showModal();
     document.body.classList.add("modal-open");
   }
@@ -3020,6 +3002,10 @@
     if (!booking) return;
     const line = (label, value) => '<div class="lesson-detail-line"><span>' + label + '</span><div>' + value + '</div></div>';
     const students = booking.studentIds.map((id) => findById(state.students, id)).filter(Boolean);
+    const studentSlot = (id) => booking.studentSlots?.[id] || { start: booking.start, end: booking.end };
+    const variedSlots = students.some((student) => studentSlot(student.id).start !== booking.start || studentSlot(student.id).end !== booking.end);
+    const boundaries = [...new Set(students.flatMap((student) => [studentSlot(student.id).start, studentSlot(student.id).end]))].sort();
+    const overlaps = boundaries.slice(0, -1).map((start, index) => ({ start, end: boundaries[index + 1], count: students.filter((student) => studentSlot(student.id).start < boundaries[index + 1] && studentSlot(student.id).end > start).length })).filter((slot) => slot.count > 1);
     const needsPayment = (student) => Number(student.unpaidLessons) > 0 || Number(student.remaining) < 2;
     const lessonTypeButtons = (student) => {
       const lessonType = draft.attendance[student.id]?.lessonType || "normal";
@@ -3032,10 +3018,11 @@
     document.querySelector("#lesson-detail-content").innerHTML =
       line("日期", escapeHtml(booking.date.slice(0, 4) + "年" + Number(booking.date.slice(5, 7)) + "月" + Number(booking.date.slice(8)) + "日 (" + ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"][parseDate(booking.date).getDay()] + ")")) +
       line("時間", escapeHtml(booking.start + " – " + booking.end + " (" + (timeMinutes(booking.end) - timeMinutes(booking.start)) + "分鐘)")) +
+      (variedSlots && overlaps.length ? line("重疊時段", overlaps.map((slot) => escapeHtml(slot.start + " – " + slot.end + "：" + slot.count + " 位學生同時上課")).join("<br>")) : "") +
       line("導師", escapeHtml(booking.tutorIds.map((id) => findById(state.suite.accounts, id)?.name).filter(Boolean).join('、') || "未指定")) +
       line("泳池地點", '<select id="lesson-detail-room" aria-label="泳池地點">' + poolOptions.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === draft.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select>') +
       line("學生", '<div class="lesson-detail-students">' + students.map((student) => '<div class="lesson-detail-student-row"><div class="lesson-detail-student-name"><strong>' + escapeHtml(student.name) + '</strong>' +
-        (student.studentNumber ? '<span>(' + escapeHtml(student.studentNumber) + ')</span>' : '') + '</div>' + lessonTypeButtons(student) + '</div>').join('') + '</div>') +
+        (student.studentNumber ? '<span>(' + escapeHtml(student.studentNumber) + ')</span>' : '') + (variedSlots ? '<span>' + escapeHtml(studentSlot(student.id).start + ' – ' + studentSlot(student.id).end) + '</span>' : '') + '</div>' + lessonTypeButtons(student) + '</div>').join('') + '</div>') +
       '<section class="lesson-student-balances"><h3>點名 / 堂數資料</h3>' + students.map((student) => {
         const balance = lessonBalance(student), expanded = draft.expanded.has(student.id);
         const record = draft.attendance[student.id];
@@ -3058,6 +3045,11 @@
     return bookings.find((booking) => booking.date === latestDate) || bookings.sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))[0] || null;
   }
 
+  function bookingCourseForStudent(booking, studentId) {
+    return booking?.studentCourses?.[studentId] || { courseId: booking?.courseId || "", courseName: booking?.courseName || "",
+      ageGroup: booking?.ageGroup || "", classSize: booking?.classSize || "" };
+  }
+
   function invoiceFeeForCourse(student, booking, courseName, lessonDate) {
     const enrollments = (student.enrollments || []).filter((item) =>
       (booking?.courseId && item.courseId === booking.courseId) || sameCourseValue(item.courseName, courseName));
@@ -3078,10 +3070,12 @@
       .slice(0, overdue) : [];
     const lessons = overdue ? completed.map((entry) => {
       const source = findById(state.suite.lessonBookings, entry.bookingId);
-      const courseName = source?.courseName || entry.courseName || findById(state.suite.courses, entry.courseId)?.name || "";
+      const course = source ? bookingCourseForStudent(source, student.id) : null;
+      const courseName = course?.courseName || entry.courseName || findById(state.suite.courses, entry.courseId)?.name || "";
       const date = entry.lessonDate || source?.date || "";
-      return { courseName, date, fee: courseName ? invoiceFeeForCourse(student, source, courseName, date) : null };
-    }) : [{ courseName: booking.courseName, date: booking.date || "", fee: invoiceFeeForCourse(student, booking, booking.courseName, booking.date || "") }];
+      return { courseName, date, fee: courseName ? invoiceFeeForCourse(student, source ? { ...source, ...course } : null, courseName, date) : null };
+    }) : [{ courseName: bookingCourseForStudent(booking, student.id).courseName, date: booking.date || "",
+      fee: invoiceFeeForCourse(student, { ...booking, ...bookingCourseForStudent(booking, student.id) }, bookingCourseForStudent(booking, student.id).courseName, booking.date || "") }];
     while (lessons.length < overdue) lessons.push({ courseName: "", date: "", fee: null });
     const grouped = new Map();
     lessons.forEach((item) => {
@@ -3164,8 +3158,11 @@
         const hasMakeup = Boolean((record.makeupBookingId && record.makeupBookingId !== draft.cancelMakeupBookingId) || draft.makeupStudentId === studentId);
         if (record.status !== "pending") student.history.unshift({ id: makeId(), bookingId: booking.id, type: willCharge ? "completed" : "rescheduled",
           attendanceStatus: record.status === "present" ? "present" : "absent", absenceDecision: record.status === "absent" ? willCharge ? "no_makeup" : hasMakeup ? "makeup" : "pending_makeup" : "",
-          parentLeave: record.leave, absenceReason: record.note || "", lessonType: record.lessonType, lessonDate: booking.date, lessonTime: booking.start, tutorId: booking.tutorIds[0] || "",
-          tutorIds: booking.tutorIds, courseId: booking.courseId || "", durationMinutes: timeMinutes(booking.end) - timeMinutes(booking.start),
+          parentLeave: record.leave, absenceReason: record.note || "", lessonType: record.lessonType, lessonDate: booking.date,
+          lessonTime: (booking.studentSlots?.[studentId] || booking).start, tutorId: booking.tutorIds[0] || "",
+          tutorIds: booking.tutorIds, courseId: bookingCourseForStudent(booking, studentId).courseId,
+          courseName: bookingCourseForStudent(booking, studentId).courseName,
+          durationMinutes: timeMinutes((booking.studentSlots?.[studentId] || booking).end) - timeMinutes((booking.studentSlots?.[studentId] || booking).start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
         booking.attendance[studentId] = { ...record, charged: willCharge };
@@ -3301,7 +3298,7 @@
     const student = findById(state.students, studentId);
     if (!student) return;
     const next = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(studentId) && !["present", "absent", "leave"].includes(booking.attendance?.[studentId]?.status))
-      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
+      .sort((a, b) => (a.date + (a.studentSlots?.[studentId]?.start || a.start)).localeCompare(b.date + (b.studentSlots?.[studentId]?.start || b.start)))[0];
     if (next) {
       if (!student.bookingManaged) {
         if (student.nextDate) return;
@@ -3310,7 +3307,7 @@
       }
       student.bookingManaged = true;
       student.nextDate = next.date;
-      student.nextTime = next.start;
+      student.nextTime = next.studentSlots?.[studentId]?.start || next.start;
     } else if (student.bookingManaged) {
       student.bookingManaged = false;
       student.nextDate = student.bookingFallbackDate >= todayYmd() ? student.bookingFallbackDate : "";
@@ -3369,7 +3366,12 @@
       const room = locationSelectOptions().find((item) => item.value === group.roomId);
       return { ...(dateIndex === 0 && groupIndex === 0 && old ? { lessonType: old.lessonType, attendance: old.attendance } : {}), id: dateIndex === 0 && groupIndex === 0 && old ? old.id : makeId(), date, start: slot.start, end: slot.end,
         courseId: group.courseId, courseName: group.courseName, ageGroup: group.ageGroup, classSize: group.classSize,
-        tutorIds: [...group.tutorIds], studentIds: [...group.studentIds], roomId: group.roomId,
+        tutorIds: [...group.tutorIds], studentIds: [...group.studentIds], studentCourses: Object.fromEntries([...group.studentIds].map((id) => [id,
+          old && dateIndex === 0 && groupIndex === 0 && old.studentIds.includes(id) ? bookingCourseForStudent(old, id) :
+            { courseId: group.courseId, courseName: group.courseName, ageGroup: group.ageGroup, classSize: group.classSize }])),
+        studentSlots: Object.fromEntries([...group.studentIds].map((id) => [id,
+          old && dateIndex === 0 && groupIndex === 0 && date === old.date && slot.start === old.start && slot.end === old.end && old.studentIds.includes(id)
+            ? old.studentSlots?.[id] || { start: old.start, end: old.end } : { start: slot.start, end: slot.end }])), roomId: group.roomId,
         roomName: room?.label || group.roomName || "", createdAt: dateIndex === 0 && groupIndex === 0 && old ? old.createdAt : new Date().toISOString() };
     }));
     const remaining = previous.filter((item) => item.id !== draft.editingId);
@@ -3389,12 +3391,16 @@
       const sharedStudent = conflicting.find((item) => item.studentIds.some((id) => booking.studentIds.includes(id)));
       if (sharedStudent) { errorNode.textContent = booking.date + " 有學生已安排同時段課堂。"; return; }
       const matching = !draft.editingId && conflicting.find((item) =>
-        item.start === booking.start && item.end === booking.end && samePool(item, booking) &&
-        sameCourseValue(item.courseName, booking.courseName) &&
-        item.tutorIds.length === booking.tutorIds.length && item.tutorIds.every((id) => booking.tutorIds.includes(id)));
+        samePool(item, booking) &&
+        item.tutorIds.length === 1 && booking.tutorIds.length === 1 && item.tutorIds[0] === booking.tutorIds[0]);
       if (matching) {
         const index = bookingsToSave.indexOf(matching);
-        bookingsToSave[index] = { ...matching, studentIds: [...matching.studentIds, ...booking.studentIds] };
+        const existingSlots = matching.studentSlots || Object.fromEntries(matching.studentIds.map((id) => [id, { start: matching.start, end: matching.end }]));
+        const existingCourses = matching.studentCourses || Object.fromEntries(matching.studentIds.map((id) => [id, bookingCourseForStudent(matching, id)]));
+        bookingsToSave[index] = { ...matching, start: timeMinutes(matching.start) < timeMinutes(booking.start) ? matching.start : booking.start,
+          end: timeMinutes(matching.end) > timeMinutes(booking.end) ? matching.end : booking.end,
+          studentIds: [...matching.studentIds, ...booking.studentIds], studentSlots: { ...existingSlots, ...booking.studentSlots },
+          studentCourses: { ...existingCourses, ...booking.studentCourses } };
         joinedCount += booking.studentIds.length;
       } else {
         for (const item of conflicting.filter(sharedTutor)) {
@@ -3447,8 +3453,11 @@
     if (!window.confirm("確認完成 " + booking.date + " 的課堂，並為 " + students.length + " 位學生各扣一堂？")) return;
     for (const student of students) {
       student.remaining -= 1;
-      student.history.unshift({ id: makeId(), bookingId: booking.id, type: "completed", lessonDate: booking.date, lessonTime: booking.start,
-        tutorId: booking.tutorIds[0] || "", tutorIds: booking.tutorIds, courseId: student.courseId || "", durationMinutes: timeMinutes(booking.end) - timeMinutes(booking.start),
+      student.history.unshift({ id: makeId(), bookingId: booking.id, type: "completed", lessonDate: booking.date,
+        lessonTime: (booking.studentSlots?.[student.id] || booking).start,
+        tutorId: booking.tutorIds[0] || "", tutorIds: booking.tutorIds, courseId: bookingCourseForStudent(booking, student.id).courseId,
+        courseName: bookingCourseForStudent(booking, student.id).courseName,
+        durationMinutes: timeMinutes((booking.studentSlots?.[student.id] || booking).end) - timeMinutes((booking.studentSlots?.[student.id] || booking).start),
         roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
       student.history = student.history.slice(0, 100);
     }

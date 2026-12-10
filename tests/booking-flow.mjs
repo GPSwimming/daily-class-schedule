@@ -367,7 +367,8 @@ assert.equal(node("#receipt-dialog").open, false, "unbooked student does not ope
 await click({ close: "invoice-missing-class-dialog" });
 context.bookingFlowState.students.pop();
 const oldHistory = balanceStudent.history.slice(), oldEnrollments = balanceStudent.enrollments.slice();
-const secondCourseBooking = { ...unpaidBooking, id: "second-course-booking", date: "2026-11-21", courseId: "", courseName: "課程乙", studentIds: ["s6"] };
+const secondCourseBooking = { ...unpaidBooking, id: "second-course-booking", date: "2026-11-21", courseId: "", courseName: "課程乙",
+  studentIds: ["s6"], studentCourses: { s6: { courseId: "", courseName: "課程乙", ageGroup: "6 - 11", classSize: "1:1" } } };
 context.bookingFlowState.suite.lessonBookings.push(secondCourseBooking);
 balanceStudent.enrollments.push({ courseName: "課程乙", ageGroup: "6 - 11", classSize: "1:1", firstDate: "2026-11-01", netFee: 375 });
 balanceStudent.history = [
@@ -498,6 +499,7 @@ await click({ action: "history-mark-present", id: "booking-history-present", stu
 assert.equal(node("#student-history-dialog").open, true, "quick attendance keeps the student's history open");
 assert.match(node("#student-history-content").innerHTML, /已出席課堂<strong>1 堂[\s\S]*缺席課堂 \(扣堂\)<strong>0 堂[\s\S]*剩餘課堂<strong>0 堂/, "quick present mark updates attendance and remaining counts");
 assert.match(node("#student-history-content").innerHTML, /student-history-badge is-present">出席/, "quick present mark replaces action buttons with the green badge");
+assert.doesNotMatch(node("#student-history-content").innerHTML, /student-history-desktop-actions/, "desktop history uses the same single attendance badge as mobile");
 assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === "booking-history-present").attendance["history-present"].status, "present", "quick present mark persists to the shared lesson detail");
 await click({ action: "student-history", id: "history-leave" });
 await click({ action: "history-mark-absent", id: "booking-history-leave", studentId: "history-leave" });
@@ -548,7 +550,7 @@ assert.equal(node("#quick-lesson-dialog").open, true, "other date opens quick ad
 assert.equal(context.bookingFlowState.quickLessonStudentId, "history-shortcut", "other date retains the same student");
 assert.deepEqual([node("#quick-lesson-date").value, node("#quick-lesson-start").value, node("#quick-lesson-end").value], quickDefaults, "other date keeps quick add defaults");
 const sharedLesson = { id: "shared-pool-lesson", date: "2027-01-05", start: "19:00", end: "20:00",
-  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["s1"],
+  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["s1", "s2", "s4", "s6"],
   roomId: "pool:%E7%94%B2%E6%B3%B3%E6%B1%A0", roomName: "甲泳池", attendance: { s1: { status: "present" } } };
 context.bookingFlowState.suite.lessonBookings.push(sharedLesson);
 const makeJoiningDraft = (date, roomId) => ({ editingId: "", groups: [{ courseId: "reference-0", courseName: "課程甲",
@@ -557,9 +559,33 @@ const makeJoiningDraft = (date, roomId) => ({ editingId: "", groups: [{ courseId
 context.bookingFlowState.bookingDraft = makeJoiningDraft("2027-01-05", sharedLesson.roomId);
 await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
 let joinedLessons = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-05");
-assert.equal(joinedLessons.length, 1, "same tutor, time, course and pool joins the existing class instead of creating a second booking");
-assert.deepEqual(joinedLessons[0].studentIds, ["s1", "s3"], "the added student joins the existing group's student list");
+assert.equal(joinedLessons.length, 1, "same tutor, time and pool joins the existing class instead of creating a second booking");
+assert.deepEqual(joinedLessons[0].studentIds, ["s1", "s2", "s4", "s6", "s3"], "the fifth student joins the existing group's student list");
 assert.deepEqual(joinedLessons[0].attendance.s1, { status: "present" }, "joining preserves existing attendance");
+const otherCourseLesson = { ...sharedLesson, id: "other-course-lesson", date: "2027-01-06", studentIds: ["s1"], attendance: {} };
+context.bookingFlowState.suite.lessonBookings.push(otherCourseLesson);
+context.bookingFlowState.suite.accounts.find((item) => item.id === "t1").courseIds.push("reference-3");
+context.bookingFlowState.bookingDraft = { ...makeJoiningDraft("2027-01-06", sharedLesson.roomId), groups: [{
+  courseId: "reference-3", courseName: "課程乙", tutorIds: new Set(["t1"]), studentIds: new Set(["s5"]),
+  roomId: sharedLesson.roomId, roomName: "甲泳池" }] };
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+const mixedCourseLessons = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-06");
+assert.equal(mixedCourseLessons.length, 1, "a different enrolled course still joins the same tutor, time and pool");
+assert.deepEqual(mixedCourseLessons[0].studentIds, ["s1", "s5"], "joining retains both students in one class");
+const overlappingLesson = { ...sharedLesson, id: "overlapping-lesson", date: "2027-01-07", start: "10:00", end: "11:00", attendance: {} };
+context.bookingFlowState.suite.lessonBookings.push(overlappingLesson);
+context.bookingFlowState.bookingDraft = makeJoiningDraft("2027-01-07", sharedLesson.roomId);
+context.bookingFlowState.bookingDraft.dates["2027-01-07"] = { start: "09:30", end: "10:30" };
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+const overlappingSaved = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-07");
+assert.equal(overlappingSaved.length, 1, "overlapping same-tutor and same-pool slots form one class");
+assert.deepEqual([overlappingSaved[0].start, overlappingSaved[0].end], ["09:30", "11:00"], "class spans all students' slots");
+assert.deepEqual(overlappingSaved[0].studentSlots.s3, { start: "09:30", end: "10:30" }, "new student's own time remains intact");
+assert.deepEqual(overlappingSaved[0].studentSlots.s1, { start: "10:00", end: "11:00" }, "existing students retain their own time");
+await click({ action: "edit-booking", id: "overlapping-lesson" });
+assert.match(node("#lesson-detail-content").innerHTML, /重疊時段[\s\S]*10:00 – 10:30：5 位學生同時上課/, "lesson detail shows the half-hour overlap");
+assert.match(node("#lesson-detail-content").innerHTML, /09:30 – 10:30/, "lesson detail shows the new student's time");
+await click({ close: "lesson-detail-dialog" });
 context.bookingFlowState.bookingDraft = makeJoiningDraft("2027-01-05", "pool:%E4%B9%99%E6%B3%B3%E6%B1%A0");
 await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
 assert.match(node("#booking-error").textContent, /導師已在.*甲泳池.*不同泳池/, "same tutor at another pool gives a clear scheduling warning");
