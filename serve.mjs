@@ -22,7 +22,7 @@ createServer(async (request, response) => {
     if (!target.startsWith(root)) throw new Error("invalid path");
     const details = await stat(target);
     const file = details.isDirectory() ? join(target, "index.html") : target;
-    response.writeHead(200, { "Content-Type": types[extname(file)] || "application/octet-stream" });
+    response.writeHead(200, { "Content-Type": types[extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
     response.end(await readFile(file));
   } catch {
     response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
