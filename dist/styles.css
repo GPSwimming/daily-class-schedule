@@ -1060,10 +1060,11 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-student-balances h3 { margin: 6px 0; font-size: .88rem; }
 .lesson-student-fees { padding: 8px 0 4px; border-top: 1px solid var(--line); }
 .lesson-student-fees h3 { margin: 6px 0; font-size: .88rem; }
-.lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; font-size: .86rem; }
-.lesson-fee-row + .lesson-fee-row { border-top: 1px solid var(--line); }
+.lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; font-size: .86rem; }
 .lesson-fee-name { display: grid; min-width: 0; gap: 2px; }
 .lesson-fee-name small, .lesson-fee-missing { color: var(--muted); font-size: .78rem; }
+.lesson-fee-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 10px; padding: 10px 0 2px; font-size: .95rem; }
+.lesson-fee-total strong:last-child { color: var(--teal); font-size: 1.05rem; }
 .lesson-fee-result { display: flex; align-items: center; gap: 8px; }
 .lesson-fee-result button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); color: var(--teal); font: inherit; cursor: pointer; }
 .lesson-fee-choices { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }

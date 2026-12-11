@@ -505,9 +505,10 @@ assert.equal(absenceStudent.remaining, 4, "absence without deduct leaves prepaid
 assert.equal(absenceStudent.history.filter((entry) => entry.bookingId === pastBookingId && entry.type === "completed").length, 0, "unpaid absence is not completed");
 await click({ action: "edit-booking", id: pastBookingId });
 handlers.get("input")({ target: { id: "", dataset: { lessonDeduct: "s3" }, checked: true } });
+assert.equal(context.bookingFlowState.lessonDetail.attendance.s3.leave, false, "deducting an absence clears the leave marker before saving");
 await click({ action: "lesson-detail-save" });
 absenceStudent = JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s3");
-assert.equal(absenceStudent.remaining, 3, "deduct switch charges absence even when parent display is leave");
+assert.equal(absenceStudent.remaining, 3, "deduct switch charges absence after clearing the leave marker");
 assert.equal(absenceStudent.history.filter((entry) => entry.bookingId === pastBookingId && entry.type === "completed").length, 1, "deducted absence increments completed lessons");
 await click({ action: "edit-booking", id: pastBookingId });
 await click({ action: "lesson-status", id: "s3", value: "absent" });
@@ -741,4 +742,55 @@ assert.equal(overlapTransferBookings.length, 1, "editing into an overlapping sam
 assert.deepEqual([overlapTransferBookings[0].start, overlapTransferBookings[0].end], ["09:30", "11:00"], "overlap transfer displays the full shared class interval");
 assert.deepEqual(overlapTransferBookings[0].studentSlots["transfer-student"], { start: "09:30", end: "10:30" }, "transferred student keeps their own overlapping time");
 assert.deepEqual(overlapTransferBookings[0].studentSlots["target-student"], { start: "10:00", end: "11:00" }, "existing student keeps their own overlapping time");
+const feeNames = ["晉諾", "承允", "可津"];
+const feeStudents = feeNames.map((name, index) => ({ ...balanceStudent, id: `fee-student-${index}`, name,
+  studentNumber: `K26000${index}`, history: [], remaining: 4, unpaidLessons: 0,
+  enrollments: [{ id: `fee-enrollment-${index}`, courseName: "進階游泳課程", classSize: "1:3-4", netFee: 190 }] }));
+context.bookingFlowState.students.push(...feeStudents);
+const feeBooking = { ...unpaidBooking, id: "fee-summary-booking", date: "2026-12-08", start: "19:00", end: "20:00",
+  courseId: "", courseName: "進階游泳課程", studentIds: feeStudents.map((student) => student.id),
+  studentCourses: Object.fromEntries(feeStudents.map((student) => [student.id, { courseName: "進階游泳課程" }])),
+  studentFeeSelections: {}, attendance: {} };
+context.bookingFlowState.suite.lessonBookings.push(feeBooking);
+await click({ action: "edit-booking", id: feeBooking.id });
+let feeDetail = node("#lesson-detail-content").innerHTML;
+assert.match(feeDetail, /<span>導師<\/span>[\s\S]*<span>課程<\/span><div>進階游泳課程<\/div>[\s\S]*<span>泳池地點<\/span>/, "scheduled course appears between tutor and pool");
+let feeSection = feeDetail.split('<section class="lesson-student-fees">')[1];
+assert.doesNotMatch(feeSection, /進階游泳課程/, "course title is not repeated under each student fee");
+assert.match(feeSection, /晉諾[\s\S]*承允[\s\S]*可津[\s\S]*課堂總收入[\s\S]*HK\$570/, "three chargeable students total HK$570");
+assert.equal((feeSection.match(/class="lesson-fee-row"/g) || []).length, 3, "fee section lists all three students without duplicate rows");
+await click({ action: "lesson-status", id: feeStudents[2].id, value: "absent" });
+feeSection = node("#lesson-detail-content").innerHTML.split('<section class="lesson-student-fees">')[1];
+assert.doesNotMatch(feeSection, /可津/, "absence without deduction removes the student from lesson fees immediately");
+assert.match(feeSection, /課堂總收入[\s\S]*HK\$380/, "two chargeable students total HK$380");
+handlers.get("input")({ target: { id: "", dataset: { lessonLeave: feeStudents[2].id }, checked: true } });
+assert.equal(context.bookingFlowState.lessonDetail.attendance[feeStudents[2].id].deduct, false, "marking leave immediately clears the deduction switch");
+await click({ action: "lesson-balance-toggle", id: feeStudents[2].id });
+assert.doesNotMatch(node("#lesson-detail-content").innerHTML.split('<section class="lesson-student-fees">')[1], /可津/, "leave without deduction stays excluded");
+handlers.get("input")({ target: { id: "", dataset: { lessonLeave: feeStudents[2].id }, checked: false } });
+assert.doesNotMatch(node("#lesson-detail-content").innerHTML.split('<section class="lesson-student-fees">')[1], /可津/, "turning leave off does not charge an absence until deduction is selected");
+handlers.get("input")({ target: { id: "", dataset: { lessonDeduct: feeStudents[2].id }, checked: true } });
+assert.equal(context.bookingFlowState.lessonDetail.attendance[feeStudents[2].id].leave, false, "deduction immediately clears the leave switch");
+feeSection = node("#lesson-detail-content").innerHTML.split('<section class="lesson-student-fees">')[1];
+assert.match(feeSection, /可津[\s\S]*課堂總收入[\s\S]*HK\$570/, "deducted absence restores the student and fee");
+handlers.get("input")({ target: { id: "", dataset: { lessonDeduct: feeStudents[2].id }, checked: false } });
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>HK\$380/, "turning deduction off recalculates income immediately");
+await click({ action: "lesson-status", id: feeStudents[2].id, value: "present" });
+assert.match(node("#lesson-detail-content").innerHTML, /可津[\s\S]*課堂總收入<\/strong><strong>HK\$570/, "present attendance adds the student's fee immediately");
+await click({ action: "lesson-status", id: feeStudents[2].id, value: "absent" });
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>HK\$380/, "switching back to undeducted absence removes the fee again");
+feeStudents[0].enrollments.push({ id: "fee-alternative", courseName: "進階游泳課程", classSize: "1:1", netFee: 250 });
+await click({ action: "lesson-balance-toggle", id: feeStudents[0].id });
+feeDetail = node("#lesson-detail-content").innerHTML;
+assert.match(feeDetail, /課堂總收入<\/strong><strong>已知 HK\$190 · 待確認/, "ambiguous price does not enter the total until chosen");
+await click({ action: "lesson-fee-select", id: feeStudents[0].id, value: "fee-alternative" });
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>HK\$440/, "choosing a price updates the total immediately");
+await click({ action: "lesson-fee-edit", id: feeStudents[0].id });
+await click({ action: "lesson-fee-clear", id: feeStudents[0].id });
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>已知 HK\$190 · 待確認/, "clearing a choice restores the pending total");
+await click({ close: "lesson-detail-dialog" });
+feeBooking.studentCourses[feeStudents[1].id] = { courseName: "成人技術改良游泳班" };
+feeStudents[1].enrollments = [{ id: "fee-adult", courseName: "成人技術改良游泳班", netFee: 220 }];
+await click({ action: "edit-booking", id: feeBooking.id });
+assert.match(node("#lesson-detail-content").innerHTML, /<span>課程<\/span><div>進階游泳課程、成人技術改良游泳班<\/div>/, "a merged class lists each distinct scheduled course once");
 console.log("Booking flow tests passed: course matching, pool filtering, new and edited class merging, attendance history, overlap slots and cancellation.");
