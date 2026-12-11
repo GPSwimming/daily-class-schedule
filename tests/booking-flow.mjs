@@ -31,8 +31,9 @@ const scheduledTimers = [];
 let coarsePointer = false;
 const classList = () => ({ add() {}, remove() {}, toggle() {}, contains() { return false; } });
 const node = (selector) => {
-  if (!nodes.has(selector)) nodes.set(selector, { value: "", innerHTML: "", textContent: "", hidden: false, classList: classList(),
-    addEventListener(name, handler) { this[`on${name}`] = handler; }, setAttribute() {}, querySelector() { return null; }, querySelectorAll() { return []; }, reportValidity() { return true; }, showModal() { this.open = true; }, close() { this.open = false; } });
+  if (!nodes.has(selector)) nodes.set(selector, { value: "", innerHTML: "", textContent: "", hidden: false, classList: classList(), style: {}, dataset: {}, isConnected: true,
+    addEventListener(name, handler) { this[`on${name}`] = handler; }, removeEventListener(name, handler) { if (this[`on${name}`] === handler) this[`on${name}`] = null; },
+    setAttribute() {}, querySelector() { return null; }, querySelectorAll() { return []; }, reportValidity() { return true; }, showModal() { this.open = true; }, close() { this.open = false; } });
   return nodes.get(selector);
 };
 const document = { documentElement: { dataset: {} }, body: { classList: classList(), dataset: {} }, querySelector: node,
@@ -155,6 +156,56 @@ handlers.get("submit")({ target: { id: "quick-lesson-form" }, preventDefault() {
 assert.equal(node("#booking-dialog").open, true, "quick add opens booking page");
 assert.equal(node("#booking-dismiss-button").hidden, false, "a new booking keeps the dismiss button");
 assert.equal(node("#booking-cancel-button").hidden, true, "a new booking cannot be deleted before it exists");
+const bookingState = context.bookingFlowState.bookingDraft;
+bookingState.month = new Date(2026, 0, 1);
+await click({ action: "booking-month", delta: "0" });
+for (let offset = 0; offset < 36; offset += 1) {
+  const year = 2026 + Math.floor(offset / 12), month = offset % 12;
+  const html = node("#booking-calendar-days").innerHTML;
+  const centre = html.split('<div class="booking-calendar-page">')[1]?.split('</div></div>')[0] || "";
+  const dates = [...centre.matchAll(/data-date="(\d{4}-\d\d-\d\d)"/g)].map((match) => match[1]);
+  const first = new Date(year, month, 1);
+  const beginning = new Date(year, month, 1 - first.getDay());
+  assert.equal(node("#booking-month-label").textContent, `${year}年${month + 1}月`, "month label follows calculated month");
+  assert.equal(dates.length, 42, "every month renders six complete Sunday-to-Saturday weeks");
+  assert.equal(dates[0], [beginning.getFullYear(), String(beginning.getMonth() + 1).padStart(2, "0"), String(beginning.getDate()).padStart(2, "0")].join("-"), "first visible day is the Sunday before month start");
+  assert.equal(dates[first.getDay()], `${year}-${String(month + 1).padStart(2, "0")}-01`, "first day sits under its real weekday");
+  if (year === 2028 && month === 1) assert.ok(dates.includes("2028-02-29"), "leap-year February includes the 29th");
+  if (offset < 35) await click({ action: "booking-month", delta: "1" });
+}
+bookingState.month = new Date(2026, 11, 1);
+await click({ action: "booking-month", delta: "0" });
+const swipeTrack = node("#booking-calendar-days");
+swipeTrack.getBoundingClientRect = () => ({ width: 320 });
+const swipeSurface = node("#booking-calendar-viewport");
+swipeSurface.querySelector = () => swipeTrack;
+const swipeTarget = { closest: (selector) => selector === ".booking-calendar-viewport" ? swipeSurface : null };
+const bookingDialog = node("#booking-dialog");
+bookingDialog.ontouchstart({ touches: [{ clientX: 260, clientY: 200 }], target: swipeTarget });
+bookingDialog.ontouchmove({ touches: [{ clientX: 100, clientY: 202 }], preventDefault() {} });
+assert.match(swipeTrack.style.transform, /translate3d\(-480px/, "calendar follows the finger during the swipe");
+bookingDialog.ontouchend({ touches: [] });
+swipeTrack.ontransitionend({ target: swipeTrack, propertyName: "transform" });
+assert.equal(node("#booking-month-label").textContent, "2027年1月", "swipe advances into the next year");
+assert.equal(swipeTrack.style.transform, "", "finished swipe removes the old pixel offset");
+await new Promise((resolve) => setTimeout(resolve, 110));
+await click({ action: "booking-date", date: "2027-01-15" });
+assert.match(node("#booking-selected-count").textContent, /2/, "a date in the swiped-to month is immediately selectable");
+await click({ action: "booking-date", date: "2027-01-15" });
+bookingDialog.ontouchstart({ touches: [{ clientX: 260, clientY: 200 }], target: swipeTarget });
+bookingDialog.ontouchmove({ touches: [{ clientX: 100, clientY: 202 }], preventDefault() {} });
+bookingDialog.ontouchend({ touches: [] });
+await click({ action: "booking-month", delta: "-1" });
+swipeTrack.ontransitionend({ target: swipeTrack, propertyName: "transform" });
+assert.equal(node("#booking-month-label").textContent, "2026年12月", "arrow and swipe share the same calendar state");
+assert.equal(swipeTrack.style.transform, "", "a pending swipe cannot move the calendar again after an arrow redraw");
+await new Promise((resolve) => setTimeout(resolve, 30));
+bookingState.month = new Date(2026, 10, 1);
+await click({ action: "booking-month", delta: "0" });
+const lessonStart = node("#booking-start-2026-11-05");
+lessonStart.value = "18:00";
+handlers.get("input")({ target: { id: lessonStart.id || "booking-start-2026-11-05", value: "18:00", closest: (selector) => selector === ".booking-date-row" ? { dataset: { date: "2026-11-05" } } : null } });
+assert.equal(node("#booking-end-2026-11-05").value, "19:00", "editing a booked day's start time moves its end exactly one hour later");
 assert.match(node("#booking-groups").innerHTML, /請先選擇導師/, "course choices wait for a tutor");
 handlers.get("input")({ target: { id: "booking-search", value: "測試導師", dataset: {}, closest: () => null } });
 assert.match(node("#booking-groups").innerHTML, /data-action="booking-tutor"[^>]+data-value="t1"[^>]+aria-pressed="true"/, "searching one tutor selects that tutor automatically");
@@ -331,6 +382,7 @@ const unpaidBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBooking
 assert.equal(unpaidBooking.tutorIds.length, 2, "a new booking saves two compatible tutors");
 await click({ action: "edit-booking", id: unpaidBooking.id });
 const paymentLayout = node("#lesson-detail-content").innerHTML;
+assert.match(paymentLayout, /<section class="lesson-student-fees"><h3>課堂費用<\/h3>[\s\S]*未繳費學生[\s\S]*HK\$250/, "a single enrolled course shows its per-lesson price below attendance");
 assert.match(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-detail-student-row[\s\S]*lesson-type-options[\s\S]*data-action="lesson-student-type"/, "student lesson type choices sit beside the student name and number");
 assert.doesNotMatch(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-unpaid-tag|lesson-pay-button/, "payment warning and action are absent from the upper student list");
 assert.match(paymentLayout, /lesson-balance-head"><div class="lesson-balance-identity">[\s\S]*未繳費學生[\s\S]*lesson-balance-actions[\s\S]*data-action="lesson-invoice" data-id="s6"/, "student name and payment action share one balance row");
@@ -359,6 +411,25 @@ await click({ close: "receipt-dialog" });
 await click({ action: "student-invoice", id: "s6" });
 assert.equal(node("#receipt-content").innerHTML, lessonInvoice, "student-card payment opens the same receipt as lesson-detail payment");
 await click({ close: "receipt-dialog" });
+balanceStudent.enrollments.push({ id: "e6b", courseName: "課程甲", classSize: "1:2", ageGroup: "6 - 11", netFee: 390 });
+await click({ action: "edit-booking", id: unpaidBooking.id });
+assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-fee-select" data-id="s6" data-value="e6b"[^>]*>1:2 · HK\$390/, "multiple prices for the same course offer a class-size choice");
+await click({ action: "lesson-fee-select", id: "s6", value: "e6b" });
+assert.match(node("#lesson-detail-content").innerHTML, /HK\$390[\s\S]*data-action="lesson-fee-edit" data-id="s6"/, "selected price is shown alone with an edit button");
+await click({ action: "lesson-detail-save" });
+assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === unpaidBooking.id).studentFeeSelections.s6.fee, 390, "selected price persists with the booking");
+await click({ action: "student-invoice", id: "s6" });
+assert.match(node("#receipt-content").innerHTML, /HK\$390/, "invoice uses the chosen per-lesson price");
+await click({ close: "receipt-dialog" });
+await click({ action: "edit-booking", id: unpaidBooking.id });
+await click({ action: "lesson-fee-edit", id: "s6" });
+assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-fee-clear"/, "edit reopens all options and permits leaving the price undecided");
+await click({ action: "lesson-fee-clear", id: "s6" });
+await click({ action: "lesson-detail-save" });
+await click({ action: "student-invoice", id: "s6" });
+assert.match(node("#receipt-content").innerHTML, /單價待確認/, "ambiguous unselected prices remain unbilled pending confirmation");
+await click({ close: "receipt-dialog" });
+balanceStudent.enrollments.pop();
 const unbookedStudent = { id: "unbooked", name: "未編課堂學生", history: [], enrollments: [], prepaid: 0, remaining: 0 };
 context.bookingFlowState.students.push(unbookedStudent);
 await click({ action: "student-invoice", id: unbookedStudent.id });
@@ -591,4 +662,83 @@ await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() 
 assert.match(node("#booking-error").textContent, /導師已在.*甲泳池.*不同泳池/, "same tutor at another pool gives a clear scheduling warning");
 joinedLessons = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-01-05");
 assert.equal(joinedLessons.length, 1, "rejected cross-pool booking leaves the existing class intact");
-console.log("Booking flow tests passed: course matching, pool filtering, cross-pool students, multi-date save and confirmed cancellation.");
+const editedStudent = context.bookingFlowState.students.find((item) => item.id === "s1");
+const remainingBeforeCourseEdit = editedStudent.remaining;
+editedStudent.history.push({ id: "course-edit-history", bookingId: "booking-course-edit", type: "completed",
+  attendanceStatus: "present", lessonDate: "2026-11-19", courseId: "reference-0", courseName: "課程甲" });
+context.bookingFlowState.suite.lessonBookings.push({ id: "booking-course-edit", date: "2026-11-19", start: "11:00", end: "12:00",
+  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["s1"],
+  studentCourses: { s1: { courseId: "reference-0", courseName: "課程甲" } },
+  roomId: sharedLesson.roomId, roomName: "甲泳池", attendance: { s1: { status: "present", charged: true } } });
+await click({ action: "edit-booking", id: "booking-course-edit" });
+await click({ action: "lesson-detail-edit" });
+await click({ action: "booking-course", group: "0", value: "reference-3" });
+assert.match(node("#booking-groups").innerHTML, /data-action="booking-student"[^>]+data-value="s1"/, "the original student remains selectable when correcting an attended booking's course");
+await click({ action: "booking-student", group: "0", value: "s1" });
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+assert.equal(node("#booking-error").textContent, "", "course correction can be saved without deleting the attended booking");
+const correctedBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === "booking-course-edit");
+const correctedStudent = JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s1");
+assert.equal(correctedBooking.courseName, "課程乙", "booking uses the newly selected course");
+assert.equal(correctedBooking.studentCourses.s1.courseName, "課程乙", "per-student course metadata changes with the booking");
+assert.equal(correctedBooking.attendance.s1.status, "present", "course correction keeps the attendance mark");
+assert.equal(correctedStudent.history.find((entry) => entry.bookingId === "booking-course-edit").courseName, "課程乙", "saved attendance history uses the corrected course");
+assert.equal(correctedStudent.remaining, remainingBeforeCourseEdit, "course correction does not charge the student again");
+await click({ action: "student-history", id: "s1" });
+assert.match(node("#student-history-content").innerHTML, /2026-11-19[\s\S]*11:00 – 12:00 · 課程乙/, "the student history row immediately shows the corrected course");
+const transferringStudent = { ...shortcutStudent, id: "transfer-student", name: "轉班學生", nextDate: "", nextTime: "",
+  bookingManaged: false, history: [{ id: "transfer-history", bookingId: "transfer-old", type: "completed",
+    attendanceStatus: "present", lessonDate: "2026-12-08", courseId: "reference-0", courseName: "課程甲" }],
+  enrollments: [{ courseName: "課程甲" }, { courseName: "課程乙" }] };
+const targetStudent = { ...shortcutStudent, id: "target-student", name: "現有班學生", nextDate: "", nextTime: "", bookingManaged: false,
+  history: [], enrollments: [{ courseName: "課程乙" }] };
+context.bookingFlowState.students.push(transferringStudent, targetStudent);
+context.bookingFlowState.suite.accounts.find((item) => item.id === "t2").courseIds.push("reference-3");
+context.bookingFlowState.suite.lessonBookings.push({ id: "transfer-old", date: "2026-12-08", start: "19:00", end: "20:00",
+  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["transfer-student"],
+  studentCourses: { "transfer-student": { courseId: "reference-0", courseName: "課程甲" } },
+  roomId: sharedLesson.roomId, roomName: "甲泳池", attendance: { "transfer-student": { status: "present", charged: true } } },
+{ id: "transfer-target", date: "2026-12-08", start: "19:00", end: "20:00",
+  courseId: "reference-3", courseName: "課程乙", tutorIds: ["t2"], studentIds: ["target-student"],
+  roomId: sharedLesson.roomId, roomName: "甲泳池", attendance: { "target-student": { status: "absent", deduct: false, leave: true } } });
+const transferBalance = transferringStudent.remaining;
+await click({ action: "edit-booking", id: "transfer-old" });
+await click({ action: "lesson-detail-edit" });
+await click({ action: "booking-tutor", group: "0", value: "t1" });
+await click({ action: "booking-tutor", group: "0", value: "t2" });
+await click({ action: "booking-course", group: "0", value: "reference-3" });
+await click({ action: "booking-student", group: "0", value: "transfer-student" });
+const confirmBeforeTransfer = confirmationMessage;
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+assert.equal(node("#booking-error").textContent, "", "editing into an existing tutor, time and pool saves without a conflict error");
+assert.equal(confirmationMessage, confirmBeforeTransfer, "matching class merges without a spurious overlap confirmation");
+const transferredBookings = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings;
+assert.equal(transferredBookings.some((item) => item.id === "transfer-old"), false, "the former one-student booking is removed after transfer");
+const transferredTarget = transferredBookings.find((item) => item.id === "transfer-target");
+assert.deepEqual(transferredTarget.studentIds, ["target-student", "transfer-student"], "transfer joins the existing class instead of opening another one");
+assert.equal(transferredTarget.studentCourses["transfer-student"].courseName, "課程乙", "transferred student keeps the corrected course");
+assert.equal(transferredTarget.attendance["transfer-student"].status, "present", "transfer retains the attendance mark");
+assert.deepEqual(transferredTarget.attendance["target-student"], { status: "absent", deduct: false, leave: true }, "merge preserves the existing class's attendance");
+const transferredSavedStudent = JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "transfer-student");
+assert.equal(transferredSavedStudent.history[0].bookingId, "transfer-target", "attendance history points to the surviving class");
+assert.equal(transferredSavedStudent.history[0].courseName, "課程乙", "attendance history shows the corrected course");
+assert.equal(transferredSavedStudent.remaining, transferBalance, "joining an existing class does not deduct a second lesson");
+context.bookingFlowState.suite.lessonBookings.push({ id: "overlap-transfer-old", date: "2027-02-06", start: "09:30", end: "10:30",
+  courseId: "reference-0", courseName: "課程甲", tutorIds: ["t1"], studentIds: ["transfer-student"],
+  roomId: sharedLesson.roomId, roomName: "甲泳池" },
+{ id: "overlap-transfer-target", date: "2027-02-06", start: "10:00", end: "11:00",
+  courseId: "reference-3", courseName: "課程乙", tutorIds: ["t2"], studentIds: ["target-student"],
+  roomId: sharedLesson.roomId, roomName: "甲泳池" });
+await click({ action: "edit-booking", id: "overlap-transfer-old" });
+await click({ action: "lesson-detail-edit" });
+await click({ action: "booking-tutor", group: "0", value: "t1" });
+await click({ action: "booking-tutor", group: "0", value: "t2" });
+await click({ action: "booking-course", group: "0", value: "reference-3" });
+await click({ action: "booking-student", group: "0", value: "transfer-student" });
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+const overlapTransferBookings = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.filter((item) => item.date === "2027-02-06");
+assert.equal(overlapTransferBookings.length, 1, "editing into an overlapping same-tutor, same-pool class also merges");
+assert.deepEqual([overlapTransferBookings[0].start, overlapTransferBookings[0].end], ["09:30", "11:00"], "overlap transfer displays the full shared class interval");
+assert.deepEqual(overlapTransferBookings[0].studentSlots["transfer-student"], { start: "09:30", end: "10:30" }, "transferred student keeps their own overlapping time");
+assert.deepEqual(overlapTransferBookings[0].studentSlots["target-student"], { start: "10:00", end: "11:00" }, "existing student keeps their own overlapping time");
+console.log("Booking flow tests passed: course matching, pool filtering, new and edited class merging, attendance history, overlap slots and cancellation.");

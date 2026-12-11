@@ -2712,6 +2712,15 @@
         (!(student.enrollments || []).length && sameCourseValue(courseForStudent(student)?.name, courseName))));
   }
 
+  function bookingEligibleStudents(courseName, groupIndex) {
+    const enrolled = bookingStudentsForCourse(courseName);
+    const existing = groupIndex === 0 && state.bookingDraft?.editingId
+      ? state.suite.lessonBookings.find((item) => item.id === state.bookingDraft.editingId) : null;
+    if (!existing) return enrolled;
+    return enrolled.concat(existing.studentIds.map((id) => findById(state.students, id))
+      .filter((student) => student && !enrolled.some((item) => item.id === student.id)));
+  }
+
   function applyBookingSearch() {
     const draft = state.bookingDraft;
     const query = draft.search.trim().toLocaleLowerCase();
@@ -2779,7 +2788,7 @@
           else if (group.courseId === item.id) rows[existing] = option;
           return rows;
         }, []);
-      const eligibleStudents = group.courseName ? bookingStudentsForCourse(group.courseName) : [];
+      const eligibleStudents = group.courseName ? bookingEligibleStudents(group.courseName, index) : [];
       const selectedLegacy = [...group.studentIds].map((id) => findById(state.students, id)).filter((item) => item && !eligibleStudents.some((other) => other.id === item.id));
       const usedStudents = new Set(draft.groups.filter((_, other) => other !== index).flatMap((item) => [...item.studentIds]));
       const students = eligibleStudents.filter((item) => !group.studentIds.has(item.id) && !usedStudents.has(item.id) && group.filterPoolIds.has(studentPreferredPoolId(item)))
@@ -2806,7 +2815,13 @@
     const draft = state.bookingDraft;
     const first = new Date(draft.month.getFullYear(), draft.month.getMonth(), 1);
     document.querySelector("#booking-month-label").textContent = first.getFullYear() + "年" + (first.getMonth() + 1) + "月";
-    document.querySelector("#booking-calendar-days").innerHTML = [-1, 0, 1].map((offset) => '<div class="booking-calendar-page"' + (offset ? ' inert aria-hidden="true"' : '') + '><div class="booking-calendar-days">' + bookingCalendarPage(new Date(first.getFullYear(), first.getMonth() + offset, 1), draft) + '</div></div>').join("");
+    const track = document.querySelector("#booking-calendar-days");
+    // A swipe moves the track with an inline pixel transform. Restore the CSS
+    // centre-page position whenever the month is rebuilt (also for arrows).
+    track.style.transition = "none";
+    track.style.transform = "";
+    track.dataset.swipeRevision = String(Number(track.dataset.swipeRevision || 0) + 1);
+    track.innerHTML = [-1, 0, 1].map((offset) => '<div class="booking-calendar-page"' + (offset ? ' inert aria-hidden="true"' : '') + '><div class="booking-calendar-days">' + bookingCalendarPage(new Date(first.getFullYear(), first.getMonth() + offset, 1), draft) + '</div></div>').join("");
   }
 
   function bookingCalendarPage(first, draft) {
@@ -2961,7 +2976,8 @@
 
   function lessonDetailDraft(booking) {
     return { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
-      attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(), makeupStudentId: "",
+      attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(),
+      feeSelections: { ...booking.studentFeeSelections }, feeEditing: new Set(), makeupStudentId: "",
       makeupMonth: parseDate(booking.date), makeupDate: "", makeupStart: booking.start, makeupEnd: booking.end, cancelMakeupBookingId: "" };
   }
 
@@ -3036,7 +3052,29 @@
           '<label class="lesson-switch-row">標記為請假（家長會顯示請假，而非缺席） <input type="checkbox" data-lesson-leave="' + escapeHtml(student.id) + '"' + (record.leave ? ' checked' : '') + '><span class="lesson-switch"></span></label>' +
           '<button type="button" class="lesson-attend-makeup' + (draft.makeupStudentId === student.id ? ' is-active' : '') + '" data-action="lesson-makeup" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + (draft.makeupStudentId === student.id) + '">⟳ 改期／補堂</button>' +
           (draft.makeupStudentId === student.id ? lessonMakeupHtml(booking, draft) : '') + '</div>' : '') + '</div>';
-      }).join('') + '</section>';
+      }).join('') + '</section>' +
+      '<section class="lesson-student-fees"><h3>課堂費用</h3>' + students.map((student) => lessonFeeHtml(student, booking, draft)).join('') + '</section>';
+  }
+
+  function lessonFeeOptions(student, booking) {
+    const course = bookingCourseForStudent(booking, student.id);
+    return (student.enrollments || []).map((enrollment, index) => ({ enrollment, key: String(enrollment.id || index),
+      fee: enrollment.netFee ?? enrollment.originalFee })).filter((item) =>
+      sameCourseValue(item.enrollment.courseName, course.courseName) && item.fee !== "" && item.fee != null && Number.isFinite(Number(item.fee)) && Number(item.fee) >= 0)
+      .map((item) => ({ ...item, fee: Number(item.fee) }));
+  }
+
+  function lessonFeeHtml(student, booking, draft) {
+    const options = lessonFeeOptions(student, booking);
+    const selected = draft.feeSelections[student.id];
+    const editing = draft.feeEditing.has(student.id);
+    const title = '<div class="lesson-fee-name"><strong>' + escapeHtml(student.name) + '</strong><small>' + escapeHtml(bookingCourseForStudent(booking, student.id).courseName || "未指定課程") + '</small></div>';
+    if (!options.length && !selected) return '<div class="lesson-fee-row">' + title + '<span class="lesson-fee-missing">學生資料未有此課程費用</span></div>';
+    if (selected && !editing) return '<div class="lesson-fee-row">' + title + '<div class="lesson-fee-result"><strong>' + formatMoney(selected.fee, 2) + '</strong><button type="button" data-action="lesson-fee-edit" data-id="' + escapeHtml(student.id) + '" aria-label="修改' + escapeHtml(student.name) + '課堂費用" title="修改課堂費用">✎</button></div></div>';
+    if (options.length === 1) return '<div class="lesson-fee-row">' + title + '<strong>' + formatMoney(options[0].fee, 2) + '</strong></div>';
+    return '<div class="lesson-fee-row lesson-fee-row-options">' + title + '<div class="lesson-fee-choices">' + options.map((option) =>
+      '<button type="button" data-action="lesson-fee-select" data-id="' + escapeHtml(student.id) + '" data-value="' + escapeHtml(option.key) + '">' + escapeHtml(option.enrollment.classSize || option.enrollment.ageGroup || "課程") + ' · ' + formatMoney(option.fee, 2) + '</button>').join('') +
+      (selected ? '<button type="button" class="lesson-fee-clear" data-action="lesson-fee-clear" data-id="' + escapeHtml(student.id) + '">暫不選擇</button>' : '') + '</div></div>';
   }
 
   function invoiceBookingForStudent(student) {
@@ -3051,8 +3089,11 @@
   }
 
   function invoiceFeeForCourse(student, booking, courseName, lessonDate) {
+    const selected = booking?.studentFeeSelections?.[student.id];
+    if (selected && sameCourseValue(selected.courseName, courseName) && selected.fee !== "" && selected.fee != null && Number.isFinite(Number(selected.fee))) return Number(selected.fee);
     const enrollments = (student.enrollments || []).filter((item) =>
       (booking?.courseId && item.courseId === booking.courseId) || sameCourseValue(item.courseName, courseName));
+    if (enrollments.length > 1) return null;
     const matching = enrollments.filter((item) =>
       (!booking?.classSize || !item.classSize || sameCourseValue(item.classSize, booking.classSize)) &&
       (!booking?.ageGroup || !item.ageGroup || sameCourseValue(item.ageGroup, booking.ageGroup)));
@@ -3073,7 +3114,7 @@
       const course = source ? bookingCourseForStudent(source, student.id) : null;
       const courseName = course?.courseName || entry.courseName || findById(state.suite.courses, entry.courseId)?.name || "";
       const date = entry.lessonDate || source?.date || "";
-      return { courseName, date, fee: courseName ? invoiceFeeForCourse(student, source ? { ...source, ...course } : null, courseName, date) : null };
+      return { courseName, date, fee: courseName ? (entry.lessonFee ?? invoiceFeeForCourse(student, source ? { ...source, ...course } : null, courseName, date)) : null };
     }) : [{ courseName: bookingCourseForStudent(booking, student.id).courseName, date: booking.date || "",
       fee: invoiceFeeForCourse(student, { ...booking, ...bookingCourseForStudent(booking, student.id) }, bookingCourseForStudent(booking, student.id).courseName, booking.date || "") }];
     while (lessons.length < overdue) lessons.push({ courseName: "", date: "", fee: null });
@@ -3138,6 +3179,7 @@
       booking.lessonType = draft.lessonType;
       booking.roomId = draft.roomId;
       booking.roomName = locationSelectOptions().find((item) => item.value === draft.roomId)?.label || booking.roomName;
+      booking.studentFeeSelections = { ...draft.feeSelections };
       booking.attendance ||= {};
       for (const studentId of booking.studentIds) {
         const student = findById(state.students, studentId);
@@ -3162,6 +3204,7 @@
           lessonTime: (booking.studentSlots?.[studentId] || booking).start, tutorId: booking.tutorIds[0] || "",
           tutorIds: booking.tutorIds, courseId: bookingCourseForStudent(booking, studentId).courseId,
           courseName: bookingCourseForStudent(booking, studentId).courseName,
+          lessonFee: invoiceFeeForCourse(student, { ...booking, ...bookingCourseForStudent(booking, studentId) }, bookingCourseForStudent(booking, studentId).courseName, booking.date),
           durationMinutes: timeMinutes((booking.studentSlots?.[studentId] || booking).end) - timeMinutes((booking.studentSlots?.[studentId] || booking).start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
@@ -3348,7 +3391,7 @@
       if (!preserved && [...group.tutorIds].some((id) => !tutorCourseNames(validTutors.get(id)).some((name) => sameCourseValue(name, group.courseName)))) {
         errorNode.textContent = "課堂 " + (index + 1) + "：導師未獲設定任教所選課程。"; return;
       }
-      const eligible = new Set(bookingStudentsForCourse(group.courseName).map((item) => item.id));
+      const eligible = new Set(bookingEligibleStudents(group.courseName, index).map((item) => item.id));
       for (const id of group.studentIds) {
         if ((!preserved && !eligible.has(id)) || selectedStudentIds.has(id)) { errorNode.textContent = "同一時段的學生只能編入一班，並須已報讀該課程。"; return; }
         selectedStudentIds.add(id);
@@ -3364,10 +3407,18 @@
     const old = previous.find((item) => item.id === draft.editingId);
     const created = dates.flatMap(([date, slot], dateIndex) => draft.groups.map((group, groupIndex) => {
       const room = locationSelectOptions().find((item) => item.value === group.roomId);
-      return { ...(dateIndex === 0 && groupIndex === 0 && old ? { lessonType: old.lessonType, attendance: old.attendance } : {}), id: dateIndex === 0 && groupIndex === 0 && old ? old.id : makeId(), date, start: slot.start, end: slot.end,
+      return { ...(dateIndex === 0 && groupIndex === 0 && old ? { lessonType: old.lessonType, attendance: old.attendance,
+        studentFeeSelections: Object.fromEntries([...group.studentIds].flatMap((id) => {
+          const choice = old.studentFeeSelections?.[id];
+          return choice && sameCourseValue(group.courseName, old.courseName) &&
+            sameCourseValue(choice.courseName, bookingCourseForStudent(old, id).courseName) ? [[id, choice]] : [];
+        })) } : {}), id: dateIndex === 0 && groupIndex === 0 && old ? old.id : makeId(), date, start: slot.start, end: slot.end,
         courseId: group.courseId, courseName: group.courseName, ageGroup: group.ageGroup, classSize: group.classSize,
         tutorIds: [...group.tutorIds], studentIds: [...group.studentIds], studentCourses: Object.fromEntries([...group.studentIds].map((id) => [id,
-          old && dateIndex === 0 && groupIndex === 0 && old.studentIds.includes(id) ? bookingCourseForStudent(old, id) :
+          old && dateIndex === 0 && groupIndex === 0 && old.studentIds.includes(id) &&
+            group.courseId === old.courseId && sameCourseValue(group.courseName, old.courseName) &&
+            sameCourseValue(group.ageGroup, old.ageGroup) && sameCourseValue(group.classSize, old.classSize)
+            ? bookingCourseForStudent(old, id) :
             { courseId: group.courseId, courseName: group.courseName, ageGroup: group.ageGroup, classSize: group.classSize }])),
         studentSlots: Object.fromEntries([...group.studentIds].map((id) => [id,
           old && dateIndex === 0 && groupIndex === 0 && date === old.date && slot.start === old.start && slot.end === old.end && old.studentIds.includes(id)
@@ -3376,6 +3427,7 @@
     }));
     const remaining = previous.filter((item) => item.id !== draft.editingId);
     const bookingsToSave = remaining.slice();
+    let mergedEditedBookingId = "";
     let joinedCount = 0;
     const tutorConflicts = new Map();
     const samePool = (a, b) => {
@@ -3390,17 +3442,25 @@
       if (otherPool) { errorNode.textContent = booking.date + " 同一時間，所選導師已在「" + (locationNameForId(otherPool.roomId, otherPool.roomName) || "其他泳池") + "」上課，無法安排到不同泳池。"; return; }
       const sharedStudent = conflicting.find((item) => item.studentIds.some((id) => booking.studentIds.includes(id)));
       if (sharedStudent) { errorNode.textContent = booking.date + " 有學生已安排同時段課堂。"; return; }
-      const matching = !draft.editingId && conflicting.find((item) =>
+      const matching = conflicting.find((item) =>
         samePool(item, booking) &&
         item.tutorIds.length === 1 && booking.tutorIds.length === 1 && item.tutorIds[0] === booking.tutorIds[0]);
       if (matching) {
         const index = bookingsToSave.indexOf(matching);
         const existingSlots = matching.studentSlots || Object.fromEntries(matching.studentIds.map((id) => [id, { start: matching.start, end: matching.end }]));
         const existingCourses = matching.studentCourses || Object.fromEntries(matching.studentIds.map((id) => [id, bookingCourseForStudent(matching, id)]));
+        const movedAttendance = Object.fromEntries(booking.studentIds.flatMap((id) => {
+          const record = booking.attendance?.[id];
+          const lessonType = booking.lessonType && booking.lessonType !== matching.lessonType ? booking.lessonType : "";
+          return record || lessonType ? [[id, { ...record, ...(!record?.lessonType && lessonType ? { lessonType } : {}) }]] : [];
+        }));
         bookingsToSave[index] = { ...matching, start: timeMinutes(matching.start) < timeMinutes(booking.start) ? matching.start : booking.start,
           end: timeMinutes(matching.end) > timeMinutes(booking.end) ? matching.end : booking.end,
           studentIds: [...matching.studentIds, ...booking.studentIds], studentSlots: { ...existingSlots, ...booking.studentSlots },
-          studentCourses: { ...existingCourses, ...booking.studentCourses } };
+          studentCourses: { ...existingCourses, ...booking.studentCourses },
+          studentFeeSelections: { ...matching.studentFeeSelections, ...booking.studentFeeSelections },
+          ...(Object.keys(movedAttendance).length || matching.attendance ? { attendance: { ...matching.attendance, ...movedAttendance } } : {}) };
+        if (old && booking.id === old.id) mergedEditedBookingId = matching.id;
         joinedCount += booking.studentIds.length;
       } else {
         for (const item of conflicting.filter(sharedTutor)) {
@@ -3429,11 +3489,28 @@
     if (tutorConflicts.size && !window.confirm([...tutorConflicts.values()].join("\n") + "\n\n時間重疊，是否繼續新增課堂？")) return;
     const touched = new Set([...(old?.studentIds || []), ...draft.groups.flatMap((group) => [...group.studentIds])]);
     const snapshots = [...touched].map((id) => { const student = findById(state.students, id); return student && [student, student.nextDate, student.nextTime, student.bookingManaged, student.bookingFallbackDate, student.bookingFallbackTime]; }).filter(Boolean);
+    const updatedBooking = old && bookingsToSave.find((item) => item.id === (mergedEditedBookingId || old.id));
+    const historyUpdates = updatedBooking ? updatedBooking.studentIds.flatMap((id) => {
+      const student = findById(state.students, id);
+      const course = bookingCourseForStudent(updatedBooking, id);
+      return (student?.history || []).filter((entry) => entry.bookingId === old.id && (entry.type === "completed" || entry.type === "rescheduled"))
+        .map((entry) => ({ entry, bookingId: entry.bookingId, courseId: entry.courseId, courseName: entry.courseName,
+          lessonFee: entry.lessonFee, updatedCourse: course }));
+    }) : [];
     state.suite.lessonBookings = bookingsToSave;
+    historyUpdates.forEach(({ entry, updatedCourse }) => {
+      if (!sameCourseValue(entry.courseName, updatedCourse.courseName)) entry.lessonFee = null;
+      entry.bookingId = updatedBooking.id;
+      entry.courseId = updatedCourse.courseId;
+      entry.courseName = updatedCourse.courseName;
+    });
     touched.forEach(syncBookingStudent);
     try { saveAll(); }
     catch {
       state.suite.lessonBookings = previous;
+      historyUpdates.forEach(({ entry, bookingId, courseId, courseName, lessonFee }) => {
+        entry.bookingId = bookingId; entry.courseId = courseId; entry.courseName = courseName; entry.lessonFee = lessonFee;
+      });
       snapshots.forEach(([student, date, time, managed, fallbackDate, fallbackTime]) => Object.assign(student, { nextDate: date, nextTime: time, bookingManaged: managed, bookingFallbackDate: fallbackDate, bookingFallbackTime: fallbackTime }));
       errorNode.textContent = "瀏覽器儲存空間不足；未有新增課堂。請先備份。"; return;
     }
@@ -4531,6 +4608,25 @@
       expanded.has(id) ? expanded.delete(id) : expanded.add(id);
       return renderLessonDetail();
     }
+    if (action === "lesson-fee-edit") {
+      state.lessonDetail?.feeEditing.add(id);
+      return renderLessonDetail();
+    }
+    if (action === "lesson-fee-clear") {
+      delete state.lessonDetail?.feeSelections[id];
+      state.lessonDetail?.feeEditing.delete(id);
+      return renderLessonDetail();
+    }
+    if (action === "lesson-fee-select") {
+      const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
+      const student = findById(state.students, id);
+      const option = booking && student && lessonFeeOptions(student, booking).find((item) => item.key === button.dataset.value);
+      if (!option) return;
+      state.lessonDetail.feeSelections[id] = { enrollmentId: option.key, courseName: bookingCourseForStudent(booking, id).courseName,
+        classSize: option.enrollment.classSize || "", ageGroup: option.enrollment.ageGroup || "", fee: option.fee };
+      state.lessonDetail.feeEditing.delete(id);
+      return renderLessonDetail();
+    }
     if (action === "lesson-student-type") {
       const record = state.lessonDetail?.attendance[id];
       if (!record || !["normal", "makeup"].includes(button.dataset.value)) return;
@@ -5070,11 +5166,18 @@
     }
     const bookingRow = event.target.closest(".booking-date-row");
     if (bookingRow && state.bookingDraft) {
-      const slot = state.bookingDraft.dates[bookingRow.dataset.date];
+      const date = bookingRow.dataset.date;
+      const slot = state.bookingDraft.dates[date];
       if (slot) {
         const field = event.target.id.startsWith("booking-end-") ? "end" : "start";
         slot[field] = event.target.value.trim();
-        if (state.bookingDraft.baseDates[bookingRow.dataset.date]) state.bookingDraft.baseDates[bookingRow.dataset.date][field] = slot[field];
+        if (state.bookingDraft.baseDates[date]) state.bookingDraft.baseDates[date][field] = slot[field];
+        const start = field === "start" ? normalizeEnteredTime(slot.start) : "";
+        if (start && timeMinutes(start) + 60 <= 1440) {
+          slot.end = minutesText(timeMinutes(start) + 60);
+          document.getElementById("booking-end-" + date).value = slot.end;
+          if (state.bookingDraft.baseDates[date]) state.bookingDraft.baseDates[date].end = slot.end;
+        }
       }
     }
     if (event.target.name === "recordDate" && elements.formDialog.open && elements.formDialog.classList.contains("student-dialog")) {
@@ -5321,13 +5424,15 @@
 
   function attachPagedSwipe(host, surfaceSelector, trackSelector, commit) {
     let gesture = null;
+    let pendingFinish = null;
     host.addEventListener("touchstart", (event) => {
       if (event.touches.length !== 1) return;
+      if (pendingFinish) pendingFinish();
       const surface = event.target.closest?.(surfaceSelector);
       const track = surface?.querySelector(trackSelector);
       if (!track || event.target.closest("input, select, textarea, .timeline-event")) return;
       const touch = event.touches[0];
-      gesture = { track, x: touch.clientX, y: touch.clientY, dx: 0, started: Date.now(), horizontal: false };
+      gesture = { track, revision: track.dataset.swipeRevision, x: touch.clientX, y: touch.clientY, dx: 0, started: Date.now(), horizontal: false };
       track.style.transition = "none";
     }, { passive: true });
     host.addEventListener("touchmove", (event) => {
@@ -5350,20 +5455,30 @@
       const width = current.track.getBoundingClientRect().width;
       const velocity = Math.abs(current.dx) / Math.max(1, Date.now() - current.started);
       const shift = !cancelled && (Math.abs(current.dx) >= width * .25 || (Math.abs(current.dx) > 30 && velocity > .45)) ? (current.dx > 0 ? -1 : 1) : 0;
-      suppressMonthClickUntil = Date.now() + 450;
+      // touchmove is cancelled, so only guard the synthetic click from the
+      // release itself; a deliberate tap on the new month stays responsive.
+      suppressMonthClickUntil = Date.now() + (host === elements.bookingDialog ? 20 : 100);
       suppressTimelineClickUntil = Date.now() + 450;
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       let done = false;
+      const target = shift < 0 ? 0 : shift > 0 ? -2 * width : -width;
+      const duration = shift ? Math.max(90, Math.min(260, Math.round(Math.abs(target - (-width + current.dx)) / Math.max(velocity, .6)))) : 180;
+      const onTransitionEnd = (event) => { if (event.target === current.track && event.propertyName === "transform") complete(); };
       const complete = () => {
         if (done) return;
         done = true;
-        current.track.removeEventListener("transitionend", complete);
+        if (pendingFinish === complete) pendingFinish = null;
+        current.track.removeEventListener("transitionend", onTransitionEnd);
+        if (current.revision !== current.track.dataset.swipeRevision) return;
+        current.track.style.transition = "none";
+        current.track.style.transform = "";
         if (shift && current.track.isConnected) commit(shift);
       };
-      current.track.addEventListener("transitionend", complete);
-      current.track.style.transition = reduced ? "none" : "transform 240ms cubic-bezier(.2,.8,.2,1)";
-      current.track.style.transform = "translate3d(" + (shift < 0 ? 0 : shift > 0 ? -2 * width : -width) + "px,0,0)";
-      if (reduced) complete(); else setTimeout(complete, 300);
+      pendingFinish = complete;
+      current.track.addEventListener("transitionend", onTransitionEnd);
+      current.track.style.transition = reduced ? "none" : "transform " + duration + "ms cubic-bezier(.2,.8,.2,1)";
+      current.track.style.transform = "translate3d(" + target + "px,0,0)";
+      if (reduced) complete(); else setTimeout(complete, duration + 60);
     };
     host.addEventListener("touchend", (event) => finish(event, false), { passive: true });
     host.addEventListener("touchcancel", (event) => finish(event, true), { passive: true });

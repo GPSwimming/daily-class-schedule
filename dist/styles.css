@@ -1058,6 +1058,18 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-pay-button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .73rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .lesson-student-balances { padding: 8px 0 4px; }
 .lesson-student-balances h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-student-fees { padding: 8px 0 4px; border-top: 1px solid var(--line); }
+.lesson-student-fees h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 0; font-size: .86rem; }
+.lesson-fee-row + .lesson-fee-row { border-top: 1px solid var(--line); }
+.lesson-fee-name { display: grid; min-width: 0; gap: 2px; }
+.lesson-fee-name small, .lesson-fee-missing { color: var(--muted); font-size: .78rem; }
+.lesson-fee-result { display: flex; align-items: center; gap: 8px; }
+.lesson-fee-result button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); color: var(--teal); font: inherit; cursor: pointer; }
+.lesson-fee-choices { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.lesson-fee-choices button { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: #eee6d5; color: var(--ink); font: inherit; font-size: .79rem; cursor: pointer; }
+.lesson-fee-choices button:hover, .lesson-fee-choices button:focus-visible { border-color: #2879a9; background: #dceef7; color: #16618e; }
+.lesson-fee-choices .lesson-fee-clear { background: var(--paper-strong); }
 .lesson-balance-item { padding: 8px 0; }
 .lesson-balance-item + .lesson-balance-item { border-top: 1px solid var(--line); }
 .lesson-balance-toggle { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; font-size: .9rem; cursor: pointer; }
