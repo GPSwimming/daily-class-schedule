@@ -2894,6 +2894,10 @@
       makeupBookingId: saved?.makeupBookingId || "", charged: Boolean(saved?.charged || history?.type === "completed") };
   }
 
+  function lessonTypeForStudent(booking, studentId) {
+    return booking.attendance?.[studentId]?.lessonType || booking.lessonType || "normal";
+  }
+
   function lessonBalance(student) {
     const scheduledIds = new Set(state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id)).map((booking) => booking.id));
     const completed = (student.history || []).filter((entry) => entry.type === "completed");
@@ -2933,9 +2937,11 @@
       const record = lessonRecord(booking, student.id);
       const slot = booking.studentSlots?.[student.id] || booking;
       return { date: booking.date, time: slot.start + " – " + slot.end, course: bookingCourseForStudent(booking, student.id).courseName,
-        status: record.status === "absent" && !record.deduct && record.leave ? "leave" : record.status, bookingId: booking.id };
+        status: record.status === "absent" && !record.deduct && record.leave ? "leave" : record.status, bookingId: booking.id,
+        discountLabel: record.status === "absent" && !record.deduct ? "" : lessonDiscountLabel(booking, student) };
     })
-      .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? entry.attendanceStatus === "absent" ? "absent" : "present" : entry.parentLeave ? "leave" : "absent", bookingId: "" })))
+      .concat(completedHistory.map((entry) => ({ date: entry.lessonDate || "", time: entry.lessonTime || "", course: "", status: entry.type === "completed" ? entry.attendanceStatus === "absent" ? "absent" : "present" : entry.parentLeave ? "leave" : "absent", bookingId: "",
+        discountLabel: entry.type === "completed" ? discountLabelForAmount(entry.lessonFee, entry.lessonDiscount?.amount) : "" })))
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     if (!state.historyAnchorId || !bookings.some((booking) => booking.id === state.historyAnchorId)) state.historyAnchorId = rows.find((row) => row.bookingId)?.bookingId || "";
     document.querySelector("#student-history-title").textContent = "歷史課堂資訊";
@@ -2944,7 +2950,7 @@
       (student.unpaidLessons ? '<span class="lesson-unpaid-tag">需繳費：' + student.unpaidLessons + ' 堂</span>' : '') + '</div>' +
       '<div class="student-history-stats"><div>已買課堂<strong>' + balance.purchased + ' 堂</strong></div><div>已編排課堂<strong>' + balance.scheduled + ' 堂</strong></div><div>已出席課堂<strong>' + counts.attended + ' 堂</strong></div><div>缺席課堂 (扣堂)<strong>' + counts.deductedAbsent + ' 堂</strong></div><div>已請假課堂<strong>' + counts.leave + ' 堂</strong></div><div>剩餘課堂<strong>' + counts.remaining + ' 堂</strong></div></div>' +
       '<div class="student-history-heading-row"><h3 class="student-history-heading">已編排課堂</h3><button type="button" class="student-history-add" data-action="history-add-lesson" aria-label="為此學員新增課堂">＋</button></div>' +
-      (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
+      (rows.length ? '<div class="student-history-rows">' + rows.map((row) => '<div class="student-history-row"' + (row.bookingId ? ' data-booking-id="' + escapeHtml(row.bookingId) + '" role="button" tabindex="0" aria-label="查看 ' + escapeHtml(row.date) + ' 課堂詳情"' : '') + '><div class="student-history-row-main"><div class="student-history-row-date"><strong>' + escapeHtml(row.date) + '</strong>' + (row.status === "pending" ? '<span class="student-history-badge is-pending">未點名</span>' : '') + (row.discountLabel ? '<span class="student-history-badge is-discount">' + escapeHtml(row.discountLabel) + '</span>' : '') + '</div><span>' + escapeHtml(row.time + (row.course ? " · " + row.course : "")) + '</span></div>' +
         (row.bookingId ? '<div class="student-history-row-actions">' + (row.status === "pending" ? '<button class="student-history-mark is-present" type="button" data-action="history-mark-present" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">出席</button><button class="student-history-mark is-absent" type="button" data-action="history-mark-absent" data-id="' + escapeHtml(row.bookingId) + '" data-student-id="' + escapeHtml(student.id) + '">缺席</button>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假" })[row.status] + '</span>') + '</div>' : '<span class="student-history-badge is-' + row.status + '">' + ({ present: "出席", absent: "缺席", leave: "請假", pending: "未點名" })[row.status] + '</span>') + '</div>').join('') + '</div>' : '<p class="booking-empty">暫未有已編排課堂。</p>');
     document.querySelector("#student-history-dialog").showModal();
     document.body.classList.add("modal-open");
@@ -2977,7 +2983,7 @@
   function lessonDetailDraft(booking) {
     return { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
       attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(),
-      feeSelections: { ...booking.studentFeeSelections }, feeEditing: new Set(), makeupStudentId: "",
+      feeSelections: { ...booking.studentFeeSelections }, feeEditing: new Set(), discounts: { ...booking.studentDiscounts }, discountWorking: null, makeupStudentId: "",
       makeupMonth: parseDate(booking.date), makeupDate: "", makeupStart: booking.start, makeupEnd: booking.end, cancelMakeupBookingId: "" };
   }
 
@@ -3024,21 +3030,20 @@
       const record = draft.attendance[student.id];
       return record?.status !== "absent" || Boolean(record.deduct);
     });
-    const fees = chargedStudents.map((student) => lessonFeeAmount(student, booking, draft));
-    const knownTotal = fees.reduce((sum, fee) => sum + (fee ?? 0), 0);
-    const totalLabel = fees.some((fee) => fee === null)
+    const feeRows = chargedStudents.map((student) => ({ student, fee: lessonFeeAmount(student, booking, draft) }));
+    const discounts = feeRows.map(({ student, fee }) => ({ student, fee, discount: validLessonDiscount(draft.discounts[student.id], fee) }));
+    const knownTotal = feeRows.reduce((sum, row) => sum + (row.fee ?? 0), 0) - discounts.reduce((sum, row) => sum + (row.discount?.amount || 0), 0);
+    const needsFeeReview = feeRows.some((row) => row.fee === null) || discounts.some((row) =>
+      hasLessonDiscountAmount(draft.discounts[row.student.id]) && !row.discount);
+    const totalLabel = needsFeeReview
       ? (knownTotal ? "已知 " + formatMoney(knownTotal, 2) + " · 待確認" : "待確認") : formatMoney(knownTotal, 2);
     const studentSlot = (id) => booking.studentSlots?.[id] || { start: booking.start, end: booking.end };
     const variedSlots = students.some((student) => studentSlot(student.id).start !== booking.start || studentSlot(student.id).end !== booking.end);
     const boundaries = [...new Set(students.flatMap((student) => [studentSlot(student.id).start, studentSlot(student.id).end]))].sort();
     const overlaps = boundaries.slice(0, -1).map((start, index) => ({ start, end: boundaries[index + 1], count: students.filter((student) => studentSlot(student.id).start < boundaries[index + 1] && studentSlot(student.id).end > start).length })).filter((slot) => slot.count > 1);
     const needsPayment = (student) => Number(student.unpaidLessons) > 0 || Number(student.remaining) < 2;
-    const lessonTypeButtons = (student) => {
-      const lessonType = draft.attendance[student.id]?.lessonType || "normal";
-      return '<div class="lesson-type-options" role="group" aria-label="' + escapeHtml(student.name) + '課堂類型">' +
-        '<button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="normal" aria-pressed="' + (lessonType === "normal") + '" class="' + (lessonType === "normal" ? 'is-selected' : '') + '">正常課堂</button>' +
-        '<button type="button" data-action="lesson-student-type" data-id="' + escapeHtml(student.id) + '" data-value="makeup" aria-pressed="' + (lessonType === "makeup") + '" class="' + (lessonType === "makeup" ? 'is-selected' : '') + '">補堂</button></div>';
-    };
+    const lessonTypeBadge = (student) => { const label = lessonTypeForStudent(booking, student.id) === "makeup" ? "補堂" : "正常課堂";
+      return '<span class="lesson-type-badge" aria-label="課堂類型：' + label + '">' + label + '</span>'; };
     const poolOptions = locationSelectOptions();
     if (draft.roomId && !poolOptions.some((item) => item.value === draft.roomId)) poolOptions.push({ value: draft.roomId, label: booking.roomName || "既有地點" });
     document.querySelector("#lesson-detail-content").innerHTML =
@@ -3049,7 +3054,7 @@
       line("課程", escapeHtml(courseNames.join('、') || "未指定")) +
       line("泳池地點", '<select id="lesson-detail-room" aria-label="泳池地點">' + poolOptions.map((item) => '<option value="' + escapeHtml(item.value) + '"' + (item.value === draft.roomId ? ' selected' : '') + '>' + escapeHtml(item.label) + '</option>').join('') + '</select>') +
       line("學生", '<div class="lesson-detail-students">' + students.map((student) => '<div class="lesson-detail-student-row"><div class="lesson-detail-student-name"><strong>' + escapeHtml(student.name) + '</strong>' +
-        (student.studentNumber ? '<span>(' + escapeHtml(student.studentNumber) + ')</span>' : '') + (variedSlots ? '<span>' + escapeHtml(studentSlot(student.id).start + ' – ' + studentSlot(student.id).end) + '</span>' : '') + '</div>' + lessonTypeButtons(student) + '</div>').join('') + '</div>') +
+        (student.studentNumber ? '<span>(' + escapeHtml(student.studentNumber) + ')</span>' : '') + (variedSlots ? '<span>' + escapeHtml(studentSlot(student.id).start + ' – ' + studentSlot(student.id).end) + '</span>' : '') + '</div>' + lessonTypeBadge(student) + '</div>').join('') + '</div>') +
       '<section class="lesson-student-balances"><h3>點名 / 堂數資料</h3>' + students.map((student) => {
         const balance = lessonBalance(student), expanded = draft.expanded.has(student.id);
         const record = draft.attendance[student.id];
@@ -3064,8 +3069,34 @@
           '<button type="button" class="lesson-attend-makeup' + (draft.makeupStudentId === student.id ? ' is-active' : '') + '" data-action="lesson-makeup" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + (draft.makeupStudentId === student.id) + '">⟳ 改期／補堂</button>' +
           (draft.makeupStudentId === student.id ? lessonMakeupHtml(booking, draft) : '') + '</div>' : '') + '</div>';
       }).join('') + '</section>' +
-      '<section class="lesson-student-fees"><h3>課堂費用</h3>' + chargedStudents.map((student) => lessonFeeHtml(student, booking, draft)).join('') +
+      '<section class="lesson-student-fees"><div class="lesson-fees-heading"><h3>課堂費用</h3><button type="button" class="lesson-discount-button" data-action="lesson-discount-open">折扣</button></div>' + chargedStudents.map((student) => lessonFeeHtml(student, booking, draft)).join('') +
+      ["class", "trial"].map((reason) => { const items = discounts.filter((row) => row.discount?.reason === reason); return items.length ?
+        '<div class="lesson-discount-summary"><h4>' + (reason === "class" ? "課堂折扣" : "試堂優惠") + '</h4>' + items.map(({ student, discount }) =>
+          '<div class="lesson-discount-summary-row"><span>' + escapeHtml(student.name) + '</span><strong>-' + formatMoney(discount.amount, 2) + '</strong></div>').join('') + '</div>' : ''; }).join('') +
       '<div class="lesson-fee-total"><strong>課堂總收入</strong><strong>' + escapeHtml(totalLabel) + '</strong></div></section>';
+  }
+
+  function validLessonDiscount(discount, fee) {
+    const amount = Number(discount?.amount);
+    return discount && ["class", "trial"].includes(discount.reason) && Number.isFinite(amount) && amount > 0 && fee != null && amount <= fee
+      ? { amount, reason: discount.reason } : null;
+  }
+
+  function hasLessonDiscountAmount(discount) {
+    return discount && discount.amount != null && String(discount.amount).trim() !== "" && Number(discount.amount) !== 0;
+  }
+
+  function discountLabelForAmount(fee, amount) {
+    const base = Number(fee), reduction = Number(amount);
+    if (!Number.isFinite(base) || base <= 0 || !Number.isFinite(reduction) || reduction <= 0 || reduction > base) return "";
+    if (Math.abs(base - reduction) < 0.005) return "free";
+    return String(Math.round(reduction / base * 1000 + 1e-9) / 10) + "% off";
+  }
+
+  function lessonDiscountLabel(booking, student) {
+    const fee = lessonFeeAmount(student, booking, { feeSelections: booking.studentFeeSelections || {} });
+    const discount = validLessonDiscount(booking.studentDiscounts?.[student.id], fee);
+    return discount ? discountLabelForAmount(fee, discount.amount) : "";
   }
 
   function lessonFeeAmount(student, booking, draft) {
@@ -3100,6 +3131,61 @@
     return '<div class="lesson-fee-row lesson-fee-row-options">' + title + '<div class="lesson-fee-choices">' + options.map((option) =>
       '<button type="button" data-action="lesson-fee-select" data-id="' + escapeHtml(student.id) + '" data-value="' + escapeHtml(option.key) + '">' + escapeHtml(option.enrollment.classSize || option.enrollment.ageGroup || "課程") + ' · ' + formatMoney(option.fee, 2) + '</button>').join('') +
       (selected ? '<button type="button" class="lesson-fee-clear" data-action="lesson-fee-clear" data-id="' + escapeHtml(student.id) + '">暫不選擇</button>' : '') + '</div></div>';
+  }
+
+  function renderLessonDiscountDialog() {
+    const draft = state.lessonDetail;
+    const booking = findById(state.suite.lessonBookings, draft?.bookingId);
+    if (!booking || !draft.discountWorking) return;
+    const students = booking.studentIds.map((id) => findById(state.students, id)).filter((student) =>
+      student && (draft.attendance[student.id]?.status !== "absent" || draft.attendance[student.id]?.deduct));
+    document.querySelector("#lesson-discount-content").innerHTML = students.length ? students.map((student) => {
+      const fee = lessonFeeAmount(student, booking, draft);
+      const discount = draft.discountWorking[student.id] || {};
+      const amount = String(discount.amount ?? "");
+      const hasAmount = Number(amount) > 0;
+      const reasonButtons = [["class", "課堂折扣"], ["trial", "試堂優惠"]].map(([value, label]) =>
+        '<button type="button" data-action="lesson-discount-reason" data-id="' + escapeHtml(student.id) + '" data-value="' + value + '" aria-pressed="' + (discount.reason === value) + '" class="' + (discount.reason === value ? 'is-selected' : '') + '">' + label + '</button>').join('');
+      return '<div class="lesson-discount-row"><div class="lesson-discount-entry"><div><strong>' + escapeHtml(student.name) + '</strong><small>' + (fee === null ? "課堂費用待確認" : "課堂費用 " + formatMoney(fee, 2)) + '</small></div>' +
+        '<label class="lesson-discount-input"><span>$</span><input type="text" inputmode="decimal" data-lesson-discount-amount="' + escapeHtml(student.id) + '" value="' + escapeHtml(amount) + '" placeholder="0" aria-label="' + escapeHtml(student.name) + '折扣金額"' + (fee === null ? ' disabled' : '') + '></label></div>' +
+        '<div class="lesson-discount-reasons" id="lesson-discount-reason-' + escapeHtml(student.id) + '"' + (hasAmount ? '' : ' hidden') + '>' + reasonButtons + '</div>' +
+        '<p class="lesson-discount-warning" id="lesson-discount-warning-' + escapeHtml(student.id) + '">' + (hasAmount && fee !== null && Number(amount) > fee ? '折扣不能超過課堂費用。' : '') + '</p></div>';
+    }).join('') : '<p class="helper-text">今堂沒有需要收費的學生。</p>';
+  }
+
+  function openLessonDiscountDialog() {
+    const draft = state.lessonDetail;
+    if (!draft) return;
+    draft.discountWorking = Object.fromEntries(Object.entries(draft.discounts).map(([id, value]) => [id, { ...value }]));
+    document.querySelector("#lesson-discount-error").textContent = "";
+    renderLessonDiscountDialog();
+    document.querySelector("#lesson-discount-dialog").showModal();
+  }
+
+  function confirmLessonDiscount() {
+    const draft = state.lessonDetail;
+    const booking = findById(state.suite.lessonBookings, draft?.bookingId);
+    if (!booking || !draft.discountWorking) return;
+    const error = document.querySelector("#lesson-discount-error");
+    const next = { ...draft.discounts };
+    for (const id of booking.studentIds) {
+      const student = findById(state.students, id);
+      if (!student || draft.attendance[id]?.status === "absent" && !draft.attendance[id]?.deduct) continue;
+      const raw = String(draft.discountWorking[id]?.amount ?? "").trim();
+      if (!raw || Number(raw) === 0) { delete next[id]; continue; }
+      const fee = lessonFeeAmount(student, booking, draft);
+      const amount = Number(raw);
+      if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isFinite(amount) || amount < 0 || fee === null || amount > fee) {
+        error.textContent = student.name + "：折扣金額必須有效，且不能超過課堂費用。"; return;
+      }
+      const reason = draft.discountWorking[id]?.reason;
+      if (!["class", "trial"].includes(reason)) { error.textContent = student.name + "：請選擇課堂折扣或試堂優惠。"; return; }
+      next[id] = { amount, reason };
+    }
+    draft.discounts = next;
+    draft.discountWorking = null;
+    document.querySelector("#lesson-discount-dialog").close();
+    renderLessonDetail();
   }
 
   function invoiceBookingForStudent(student) {
@@ -3200,11 +3286,21 @@
       state.students.some((student) => student.history?.some((entry) => entry.bookingId === cancellingMakeup.id)))) {
       error.textContent = "補堂已點名，不能取消已完成的課堂。"; return false;
     }
+    for (const studentId of booking.studentIds) {
+      const student = findById(state.students, studentId);
+      const record = draft.attendance[studentId];
+      if (!student || record?.status === "absent" && !record.deduct) continue;
+      const discount = draft.discounts[studentId];
+      if (hasLessonDiscountAmount(discount) && !validLessonDiscount(discount, lessonFeeAmount(student, booking, draft))) {
+        error.textContent = student.name + "：請核對折扣金額及課堂費用。"; return false;
+      }
+    }
     try {
       booking.lessonType = draft.lessonType;
       booking.roomId = draft.roomId;
       booking.roomName = locationSelectOptions().find((item) => item.value === draft.roomId)?.label || booking.roomName;
       booking.studentFeeSelections = { ...draft.feeSelections };
+      booking.studentDiscounts = { ...draft.discounts };
       booking.attendance ||= {};
       for (const studentId of booking.studentIds) {
         const student = findById(state.students, studentId);
@@ -3225,15 +3321,15 @@
         const hasMakeup = Boolean((record.makeupBookingId && record.makeupBookingId !== draft.cancelMakeupBookingId) || draft.makeupStudentId === studentId);
         if (record.status !== "pending") student.history.unshift({ id: makeId(), bookingId: booking.id, type: willCharge ? "completed" : "rescheduled",
           attendanceStatus: record.status === "present" ? "present" : "absent", absenceDecision: record.status === "absent" ? willCharge ? "no_makeup" : hasMakeup ? "makeup" : "pending_makeup" : "",
-          parentLeave: record.leave, absenceReason: record.note || "", lessonType: record.lessonType, lessonDate: booking.date,
+          parentLeave: record.leave, absenceReason: record.note || "", lessonType: lessonTypeForStudent(booking, studentId), lessonDate: booking.date,
           lessonTime: (booking.studentSlots?.[studentId] || booking).start, tutorId: booking.tutorIds[0] || "",
           tutorIds: booking.tutorIds, courseId: bookingCourseForStudent(booking, studentId).courseId,
           courseName: bookingCourseForStudent(booking, studentId).courseName,
-          lessonFee: invoiceFeeForCourse(student, { ...booking, ...bookingCourseForStudent(booking, studentId) }, bookingCourseForStudent(booking, studentId).courseName, booking.date),
+          lessonFee: lessonFeeAmount(student, booking, draft), lessonDiscount: willCharge ? validLessonDiscount(draft.discounts[studentId], lessonFeeAmount(student, booking, draft)) : null,
           durationMinutes: timeMinutes((booking.studentSlots?.[studentId] || booking).end) - timeMinutes((booking.studentSlots?.[studentId] || booking).start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
-        booking.attendance[studentId] = { ...record, charged: willCharge };
+        booking.attendance[studentId] = { ...record, lessonType: lessonTypeForStudent(booking, studentId), charged: willCharge };
         syncBookingStudent(studentId);
       }
       if (draft.cancelMakeupBookingId) {
@@ -3254,7 +3350,7 @@
           }
         } else {
           const makeup = { ...booking, id: makeId(), date: makeupDate, start: makeupStart, end: makeupEnd, studentIds: [draft.makeupStudentId],
-            lessonType: "makeup", attendance: {}, createdAt: new Date().toISOString() };
+            lessonType: "makeup", makeupSourceBookingId: booking.id, studentDiscounts: {}, attendance: {}, createdAt: new Date().toISOString() };
           record.makeupBookingId = makeup.id;
           state.suite.lessonBookings.push(makeup);
           syncBookingStudent(draft.makeupStudentId);
@@ -3433,6 +3529,10 @@
     const created = dates.flatMap(([date, slot], dateIndex) => draft.groups.map((group, groupIndex) => {
       const room = locationSelectOptions().find((item) => item.value === group.roomId);
       return { ...(dateIndex === 0 && groupIndex === 0 && old ? { lessonType: old.lessonType, attendance: old.attendance,
+        studentDiscounts: Object.fromEntries([...group.studentIds].flatMap((id) => {
+          const discount = old.studentDiscounts?.[id];
+          return discount && sameCourseValue(group.courseName, bookingCourseForStudent(old, id).courseName) ? [[id, discount]] : [];
+        })),
         studentFeeSelections: Object.fromEntries([...group.studentIds].flatMap((id) => {
           const choice = old.studentFeeSelections?.[id];
           return choice && sameCourseValue(group.courseName, old.courseName) &&
@@ -3484,6 +3584,7 @@
           studentIds: [...matching.studentIds, ...booking.studentIds], studentSlots: { ...existingSlots, ...booking.studentSlots },
           studentCourses: { ...existingCourses, ...booking.studentCourses },
           studentFeeSelections: { ...matching.studentFeeSelections, ...booking.studentFeeSelections },
+          studentDiscounts: { ...matching.studentDiscounts, ...booking.studentDiscounts },
           ...(Object.keys(movedAttendance).length || matching.attendance ? { attendance: { ...matching.attendance, ...movedAttendance } } : {}) };
         if (old && booking.id === old.id) mergedEditedBookingId = matching.id;
         joinedCount += booking.studentIds.length;
@@ -4627,6 +4728,20 @@
       return booking && openBookingForm(booking, booking);
     }
     if (action === "lesson-detail-save") return saveLessonDetail();
+    if (action === "lesson-discount-open") return openLessonDiscountDialog();
+    if (action === "lesson-discount-cancel") {
+      if (state.lessonDetail) state.lessonDetail.discountWorking = null;
+      document.querySelector("#lesson-discount-dialog").close();
+      return;
+    }
+    if (action === "lesson-discount-confirm") return confirmLessonDiscount();
+    if (action === "lesson-discount-reason") {
+      const working = state.lessonDetail?.discountWorking?.[id];
+      if (!working || !["class", "trial"].includes(button.dataset.value) || !(Number(working.amount) > 0)) return;
+      working.reason = button.dataset.value;
+      renderLessonDiscountDialog();
+      return;
+    }
     if (action === "lesson-balance-toggle") {
       const expanded = state.lessonDetail?.expanded;
       if (!expanded) return;
@@ -4650,12 +4765,6 @@
       state.lessonDetail.feeSelections[id] = { enrollmentId: option.key, courseName: bookingCourseForStudent(booking, id).courseName,
         classSize: option.enrollment.classSize || "", ageGroup: option.enrollment.ageGroup || "", fee: option.fee };
       state.lessonDetail.feeEditing.delete(id);
-      return renderLessonDetail();
-    }
-    if (action === "lesson-student-type") {
-      const record = state.lessonDetail?.attendance[id];
-      if (!record || !["normal", "makeup"].includes(button.dataset.value)) return;
-      record.lessonType = button.dataset.value;
       return renderLessonDetail();
     }
     if (action === "lesson-invoice") {
@@ -5150,6 +5259,21 @@
   document.addEventListener("input", (event) => {
     if (syncStudentDatePicker(event.target)) return;
     if (state.lessonDetail && document.querySelector("#lesson-detail-dialog")?.open) {
+      const discountId = event.target.dataset.lessonDiscountAmount;
+      if (discountId && state.lessonDetail.discountWorking && document.querySelector("#lesson-discount-dialog")?.open) {
+        const raw = String(event.target.value || "").trim();
+        const previous = state.lessonDetail.discountWorking[discountId] || {};
+        state.lessonDetail.discountWorking[discountId] = { amount: raw, reason: raw ? previous.reason || "" : "" };
+        const reasons = document.getElementById("lesson-discount-reason-" + discountId);
+        if (reasons) reasons.hidden = !(Number(raw) > 0);
+        const warning = document.getElementById("lesson-discount-warning-" + discountId);
+        const booking = findById(state.suite.lessonBookings, state.lessonDetail.bookingId);
+        const student = findById(state.students, discountId);
+        const fee = booking && student ? lessonFeeAmount(student, booking, state.lessonDetail) : null;
+        if (warning) warning.textContent = Number(raw) > 0 && (fee === null || Number(raw) > fee) ? "折扣不能超過課堂費用。" : "";
+        document.querySelector("#lesson-discount-error").textContent = "";
+        return;
+      }
       if (event.target.id === "lesson-detail-room") { state.lessonDetail.roomId = event.target.value; return; }
       if (event.target.id === "lesson-makeup-start") { state.lessonDetail.makeupStart = event.target.value; return; }
       if (event.target.id === "lesson-makeup-end") { state.lessonDetail.makeupEnd = event.target.value; return; }

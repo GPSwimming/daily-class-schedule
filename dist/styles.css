@@ -1058,13 +1058,40 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-pay-button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .73rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .lesson-student-balances { padding: 8px 0 4px; }
 .lesson-student-balances h3 { margin: 6px 0; font-size: .88rem; }
-.lesson-student-fees { padding: 8px 0 4px; border-top: 1px solid var(--line); }
+.lesson-student-fees { padding: 8px 0 4px; }
 .lesson-student-fees h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-fees-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lesson-discount-button { min-width: 54px; min-height: 42px; padding: 7px 10px; border: 1px solid #efc4bf; border-radius: 11px; color: #a53128; background: #f9e2df; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+.lesson-discount-button:hover, .lesson-discount-button:focus-visible { background: #f5d2cd; outline-color: #a53128; }
 .lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; font-size: .86rem; }
 .lesson-fee-name { display: grid; min-width: 0; gap: 2px; }
 .lesson-fee-name small, .lesson-fee-missing { color: var(--muted); font-size: .78rem; }
 .lesson-fee-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 10px; padding: 10px 0 2px; font-size: .95rem; }
 .lesson-fee-total strong:last-child { color: var(--teal); font-size: 1.05rem; }
+.lesson-discount-summary { margin-top: 12px; }
+.lesson-discount-summary h4 { margin: 0 0 4px; font-size: .86rem; }
+.lesson-discount-summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: .86rem; }
+.lesson-discount-summary-row strong { color: #a53128; }
+.modal.lesson-discount-dialog { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 28px); overflow-y: auto; }
+.lesson-discount-dialog .modal-header, .lesson-discount-dialog .modal-actions { position: sticky; z-index: 1; background: var(--paper); }
+.lesson-discount-dialog .modal-header { top: -24px; padding: 4px 0 12px; }
+.lesson-discount-dialog .modal-actions { bottom: -24px; margin-top: 14px; padding: 12px 0 0; }
+.lesson-discount-row { padding: 10px 0; }
+.lesson-discount-row + .lesson-discount-row { border-top: 1px solid var(--line); }
+.lesson-discount-entry { display: grid; grid-template-columns: minmax(0, 1fr) 118px; align-items: center; gap: 12px; }
+.lesson-discount-entry > div { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.lesson-discount-entry small { color: var(--muted); font-size: .76rem; }
+.lesson-discount-input { display: flex; align-items: center; gap: 3px; min-height: 42px; padding: 0 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-strong); }
+.lesson-discount-input span { color: var(--muted); font-weight: 700; }
+.lesson-discount-input input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; }
+.lesson-discount-input:focus-within { outline: 2px solid var(--teal); }
+.lesson-discount-input:has(input:disabled) { opacity: .55; }
+.lesson-discount-reasons { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.lesson-discount-reasons[hidden] { display: none; }
+.lesson-discount-reasons button { min-height: 36px; padding: 6px 12px; border: 1px solid #efc4bf; border-radius: 999px; color: #a53128; background: #f9e2df; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.lesson-discount-reasons button.is-selected { color: white; background: #a53128; }
+.lesson-discount-warning { margin: 5px 0 0; color: #a53128; font-size: .78rem; }
+.lesson-discount-warning:empty { display: none; }
 .lesson-fee-result { display: flex; align-items: center; gap: 8px; }
 .lesson-fee-result button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); color: var(--teal); font: inherit; cursor: pointer; }
 .lesson-fee-choices { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -1087,10 +1114,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-attendance-segment .lesson-attend-present.is-active { color: white; background: #629746; }
 .lesson-attendance-segment .lesson-attend-absent { color: #ad3123; }
 .lesson-attendance-segment .lesson-attend-absent.is-active { color: white; background: #ad3123; }
-.lesson-type-options { display: flex; flex: 0 0 auto; gap: 4px; }
-.lesson-type-options button { min-height: 30px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper-strong); color: var(--muted); font: inherit; font-size: .72rem; cursor: pointer; }
-.lesson-type-options button.is-selected { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 800; }
-.lesson-type-options button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.lesson-type-badge { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 30px; padding: 3px 8px; border: 1px solid var(--teal); border-radius: 999px; color: var(--teal); background: var(--teal-soft); font-size: .72rem; font-weight: 800; white-space: nowrap; }
 .lesson-balance-values { color: var(--muted); font-size: .83rem; line-height: 1.7; }
 .lesson-absence-options { display: grid; gap: 10px; padding-top: 10px; }
 .lesson-absence-options > button { min-height: 39px; border-radius: 999px; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
@@ -1147,6 +1171,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .student-history-mark.is-absent:hover { color: white; background: #ad3123; }
 .student-history-badge { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-height: 27px; padding: 3px 9px; border-radius: 999px; font-size: .75rem; font-weight: 800; white-space: nowrap; }
 .student-history-badge.is-pending, .student-history-badge.is-absent { color: #ab3127; background: #f9e2df; }
+.student-history-badge.is-discount { color: #ab3127; background: #f9e2df; }
 .student-history-badge.is-present { color: #397320; background: #e6f1db; }
 .student-history-badge.is-leave { color: #80479e; background: #f0e4f6; }
 .history-absence-dialog p { margin: 12px 0; color: var(--muted); }
@@ -1157,7 +1182,7 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 @media (max-width: 420px) { .lesson-detail-dialog { padding-inline: 16px; } .lesson-detail-line { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; } }
 @media (max-width: 360px) {
   .lesson-detail-student-row { grid-template-columns: minmax(0, 1fr); }
-  .lesson-detail-student-row .lesson-type-options { justify-self: end; }
+  .lesson-detail-student-row .lesson-type-badge { justify-self: end; }
 }
 .booking-search { display: flex; min-height: 55px; align-items: center; gap: 12px; padding: 0 15px; border: 1px solid #d4cec1; border-radius: 10px; background: var(--paper-strong); }
 .booking-search[hidden] { display: none; }

@@ -382,8 +382,9 @@ const unpaidBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBooking
 assert.equal(unpaidBooking.tutorIds.length, 2, "a new booking saves two compatible tutors");
 await click({ action: "edit-booking", id: unpaidBooking.id });
 const paymentLayout = node("#lesson-detail-content").innerHTML;
-assert.match(paymentLayout, /<section class="lesson-student-fees"><h3>課堂費用<\/h3>[\s\S]*未繳費學生[\s\S]*HK\$250/, "a single enrolled course shows its per-lesson price below attendance");
-assert.match(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-detail-student-row[\s\S]*lesson-type-options[\s\S]*data-action="lesson-student-type"/, "student lesson type choices sit beside the student name and number");
+assert.match(paymentLayout, /<section class="lesson-student-fees"><div class="lesson-fees-heading"><h3>課堂費用<\/h3>[\s\S]*未繳費學生[\s\S]*HK\$250/, "a single enrolled course shows its per-lesson price below attendance");
+assert.match(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-detail-student-row[\s\S]*lesson-type-badge[^>]*>正常課堂<\/span>/, "student lesson type is shown as a single read-only badge");
+assert.doesNotMatch(paymentLayout, /data-action="lesson-student-type"/, "lesson type cannot be changed manually");
 assert.doesNotMatch(paymentLayout.split('<section class="lesson-student-balances">')[0], /lesson-unpaid-tag|lesson-pay-button/, "payment warning and action are absent from the upper student list");
 assert.match(paymentLayout, /lesson-balance-head"><div class="lesson-balance-identity">[\s\S]*未繳費學生[\s\S]*lesson-balance-actions[\s\S]*data-action="lesson-invoice" data-id="s6"/, "student name and payment action share one balance row");
 assert.doesNotMatch(paymentLayout, /需繳款/, "the red payment warning no longer takes space in the attendance row");
@@ -477,12 +478,8 @@ assert.match(node("#student-history-content").innerHTML, /需繳費：1 堂/, "h
 await click({ action: "student-history", id: "s3" });
 await click({ action: "history-open-booking", id: pastBookingId });
 const attendanceHtml = () => node("#lesson-detail-content").innerHTML;
-await click({ action: "lesson-student-type", id: "s3", value: "makeup" });
-assert.match(attendanceHtml(), /data-action="lesson-student-type" data-id="s3" data-value="makeup" aria-pressed="true"/, "makeup choice applies to one student");
+assert.doesNotMatch(attendanceHtml(), /data-action="lesson-student-type"/, "normal and makeup badges have no manual selection action");
 await click({ action: "lesson-detail-save" });
-let savedLessonTypes = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === pastBookingId).attendance;
-assert.equal(savedLessonTypes.s3.lessonType, "makeup", "per-student makeup type is persisted");
-assert.equal(savedLessonTypes.s1.lessonType, "normal", "other student's normal type remains independent");
 await click({ action: "edit-booking", id: pastBookingId });
 assert.doesNotMatch(attendanceHtml(), /data-lesson-note="s3"|data-lesson-deduct="s3"|data-action="lesson-makeup" data-id="s3"/, "absence options start hidden");
 assert.doesNotMatch(attendanceHtml(), /lesson-attend-leave/, "redundant leave button is removed");
@@ -535,6 +532,11 @@ await click({ action: "lesson-detail-save" });
 let makeupBooking = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.date === "2026-11-19" && item.studentIds.includes("s4"));
 assert.equal(makeupBooking?.start, "12:00", "selected date and start time create the makeup lesson");
 assert.equal(makeupBooking?.end, "13:00", "selected end time is saved");
+assert.deepEqual(makeupBooking?.studentDiscounts, {}, "a new makeup lesson starts without copying any discount from the original lesson");
+await click({ action: "edit-booking", id: makeupBooking.id });
+assert.match(attendanceHtml(), /lesson-type-badge[^>]*>補堂<\/span>/, "a lesson created by the reschedule flow automatically shows the makeup badge");
+assert.doesNotMatch(attendanceHtml(), /data-action="lesson-student-type"/, "the makeup badge is also read-only");
+await click({ close: "lesson-detail-dialog" });
 assert.equal(JSON.parse(saved.get("swim-class-balance.v1")).find((item) => item.id === "s4").remaining, 4, "scheduled makeup does not deduct the original absence");
 await click({ action: "edit-booking", id: pastBookingId });
 await click({ action: "lesson-makeup", id: "s4" });
@@ -793,4 +795,90 @@ feeBooking.studentCourses[feeStudents[1].id] = { courseName: "成人技術改良
 feeStudents[1].enrollments = [{ id: "fee-adult", courseName: "成人技術改良游泳班", netFee: 220 }];
 await click({ action: "edit-booking", id: feeBooking.id });
 assert.match(node("#lesson-detail-content").innerHTML, /<span>課程<\/span><div>進階游泳課程、成人技術改良游泳班<\/div>/, "a merged class lists each distinct scheduled course once");
+await click({ close: "lesson-detail-dialog" });
+const discountStudent = { ...balanceStudent, id: "discount-charlotte", name: "Charlotte", studentNumber: "K260006",
+  history: [], remaining: 4, unpaidLessons: 0, enrollments: [{ id: "charlotte-course", courseName: "感統改良課程", netFee: 330 }] };
+context.bookingFlowState.students.push(discountStudent);
+const discountBooking = { ...unpaidBooking, id: "discount-booking", date: "2026-12-02", start: "09:00", end: "10:00",
+  courseId: "", courseName: "感統改良課程", studentIds: [discountStudent.id],
+  studentCourses: { [discountStudent.id]: { courseName: "感統改良課程" } }, studentFeeSelections: {}, studentDiscounts: {}, attendance: {} };
+context.bookingFlowState.suite.lessonBookings.push(discountBooking);
+await click({ action: "edit-booking", id: discountBooking.id });
+assert.match(node("#lesson-detail-content").innerHTML, /lesson-discount-button[^>]*data-action="lesson-discount-open"[^>]*>折扣<\/button>/, "lesson fee heading contains the requested discount button");
+await click({ action: "lesson-discount-open" });
+assert.equal(node("#lesson-discount-dialog").open, true, "discount opens a separate dialog");
+assert.match(node("#lesson-discount-content").innerHTML, /Charlotte[\s\S]*課堂費用 HK\$330[\s\S]*<span>\$<\/span><input[^>]*data-lesson-discount-amount="discount-charlotte"/, "discount row shows student's price and a currency-prefixed amount box");
+assert.match(node("#lesson-discount-content").innerHTML, /id="lesson-discount-reason-discount-charlotte" hidden/, "reason choices stay hidden without an amount");
+handlers.get("input")({ target: { id: "", dataset: { lessonDiscountAmount: discountStudent.id }, value: "331" } });
+assert.equal(node("#lesson-discount-reason-discount-charlotte").hidden, false, "entering an amount immediately reveals both reasons");
+assert.match(node("#lesson-discount-warning-discount-charlotte").textContent, /不能超過/, "over-price discount warns immediately");
+await click({ action: "lesson-discount-confirm" });
+assert.match(node("#lesson-discount-error").textContent, /不能超過/, "over-price discount cannot be confirmed");
+handlers.get("input")({ target: { id: "", dataset: { lessonDiscountAmount: discountStudent.id }, value: "165" } });
+await click({ action: "lesson-discount-confirm" });
+assert.match(node("#lesson-discount-error").textContent, /請選擇/, "a positive discount requires one of the two reasons");
+await click({ action: "lesson-discount-reason", id: discountStudent.id, value: "class" });
+await click({ action: "lesson-discount-confirm" });
+assert.equal(node("#lesson-discount-dialog").open, false, "valid discount returns to lesson detail");
+assert.match(node("#lesson-detail-content").innerHTML, /課堂費用[\s\S]*Charlotte[\s\S]*HK\$330[\s\S]*課堂折扣[\s\S]*Charlotte[\s\S]*-HK\$165[\s\S]*課堂總收入[\s\S]*HK\$165/, "class discount is itemized and immediately deducted from revenue");
+await click({ action: "lesson-detail-save" });
+assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === discountBooking.id).studentDiscounts[discountStudent.id].amount, 165, "discount persists with the booking");
+await click({ action: "student-history", id: discountStudent.id });
+assert.match(node("#student-history-content").innerHTML, /2026-12-02<\/strong><span class="student-history-badge is-pending">未點名<\/span><span class="student-history-badge is-discount">50% off<\/span>/, "history shows a 50% off badge beside the lesson date");
+await click({ close: "student-history-dialog" });
+for (const [amount, reason, label] of [[264, "trial", "80% off"], [110, "class", "33.3% off"], [330, "class", "free"]]) {
+  await click({ action: "edit-booking", id: discountBooking.id });
+  await click({ action: "lesson-discount-open" });
+  handlers.get("input")({ target: { id: "", dataset: { lessonDiscountAmount: discountStudent.id }, value: String(amount) } });
+  await click({ action: "lesson-discount-reason", id: discountStudent.id, value: reason });
+  await click({ action: "lesson-discount-confirm" });
+  assert.match(node("#lesson-detail-content").innerHTML, new RegExp(reason === "trial" ? "試堂優惠" : "課堂折扣"), "selected discount reason is shown in lesson detail");
+  await click({ action: "lesson-detail-save" });
+  await click({ action: "student-history", id: discountStudent.id });
+  assert.match(node("#student-history-content").innerHTML, new RegExp(label), "history shows " + label + " after saving");
+  await click({ close: "student-history-dialog" });
+}
+await click({ action: "edit-booking", id: discountBooking.id });
+await click({ action: "lesson-status", id: discountStudent.id, value: "absent" });
+handlers.get("input")({ target: { id: "", dataset: { lessonLeave: discountStudent.id }, checked: true } });
+const leaveFeeSection = node("#lesson-detail-content").innerHTML.split('<section class="lesson-student-fees">')[1];
+assert.doesNotMatch(leaveFeeSection, /lesson-fee-name[^>]*>[\s\S]*Charlotte/, "leave without deduction excludes the student's fee and discount");
+assert.match(leaveFeeSection, /課堂總收入<\/strong><strong>HK\$0/, "leave without deduction reduces net revenue to zero immediately");
+await click({ action: "lesson-detail-save" });
+await click({ action: "student-history", id: discountStudent.id });
+assert.doesNotMatch(node("#student-history-content").innerHTML, /student-history-badge is-discount/, "an uncharged leave does not advertise a discount in history");
+await click({ close: "student-history-dialog" });
+await click({ action: "edit-booking", id: discountBooking.id });
+await click({ action: "lesson-status", id: discountStudent.id, value: "present" });
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>HK\$0/, "restoring attendance reapplies the saved free lesson discount immediately");
+await click({ action: "lesson-detail-save" });
+await click({ action: "edit-booking", id: discountBooking.id });
+await click({ action: "lesson-discount-open" });
+handlers.get("input")({ target: { id: "", dataset: { lessonDiscountAmount: discountStudent.id }, value: "" } });
+assert.equal(node("#lesson-discount-reason-discount-charlotte").hidden, true, "clearing an amount hides the reason choices immediately");
+await click({ action: "lesson-discount-confirm" });
+assert.doesNotMatch(node("#lesson-detail-content").innerHTML, /lesson-discount-summary/, "no discount produces no discount line");
+assert.match(node("#lesson-detail-content").innerHTML, /課堂總收入<\/strong><strong>HK\$330/, "removing discount restores full revenue before saving");
+await click({ action: "lesson-detail-save" });
+assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === discountBooking.id).studentDiscounts[discountStudent.id], undefined, "empty amount removes the saved discount");
+await click({ action: "edit-booking", id: discountBooking.id });
+await click({ action: "lesson-discount-open" });
+handlers.get("input")({ target: { id: "", dataset: { lessonDiscountAmount: discountStudent.id }, value: "165" } });
+await click({ action: "lesson-discount-reason", id: discountStudent.id, value: "class" });
+await click({ action: "lesson-discount-confirm" });
+await click({ action: "lesson-detail-save" });
+await click({ action: "edit-booking", id: discountBooking.id });
+await click({ action: "lesson-detail-edit" });
+await handlers.get("submit")({ target: { id: "booking-form" }, preventDefault() {} });
+assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === discountBooking.id).studentDiscounts[discountStudent.id].amount, 165, "editing the booking keeps its student-specific discount");
+const mixedTypeBooking = { ...feeBooking, id: "mixed-makeup-class", date: "2027-03-04", lessonType: "makeup",
+  studentIds: [feeStudents[0].id, feeStudents[1].id], attendance: {
+    [feeStudents[0].id]: { lessonType: "makeup", status: "pending" },
+    [feeStudents[1].id]: { lessonType: "normal", status: "pending" }
+  } };
+context.bookingFlowState.suite.lessonBookings.push(mixedTypeBooking);
+await click({ action: "edit-booking", id: mixedTypeBooking.id });
+assert.match(node("#lesson-detail-content").innerHTML, /晉諾[\s\S]*lesson-type-badge[^>]*>補堂<\/span>[\s\S]*承允[\s\S]*lesson-type-badge[^>]*>正常課堂<\/span>/, "a merged class derives each student's makeup badge from its own booking record");
+await click({ action: "lesson-detail-save" });
+assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === mixedTypeBooking.id).attendance[feeStudents[1].id].lessonType, "normal", "saving a mixed class does not relabel a normal student as makeup");
 console.log("Booking flow tests passed: course matching, pool filtering, new and edited class merging, attendance history, overlap slots and cancellation.");
