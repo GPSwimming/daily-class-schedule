@@ -45,6 +45,7 @@
     bookingStudentReturn: false,
     lessonDetail: null,
     lessonDetailReturnStudentId: "",
+    bookingReturnStudentId: "",
     historyStudentId: "",
     historyPendingAbsence: null,
     bookingLocationReturn: null,
@@ -679,7 +680,7 @@
       settings: renderSettings,
       contact: renderContact,
       help: renderHelp,
-      "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=month-pass-safe-5" allow="web-share"></iframe>'
+      "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=month-pass-safe-6" allow="web-share"></iframe>'
     };
     elements.moduleContent.innerHTML = renderers[meta.id]();
   }
@@ -3372,7 +3373,8 @@
     return true;
   }
 
-  function openBookingForm(slot, existing) {
+  function openBookingForm(slot, existing, returnStudentId = "") {
+    state.bookingReturnStudentId = returnStudentId;
     const firstDate = slot.date || todayYmd();
     const selectedStudent = !existing && slot.studentId ? findById(state.students, slot.studentId) : null;
     const selectedCourse = selectedStudent && latestEnrolledCourseForStudent(selectedStudent);
@@ -3646,6 +3648,9 @@
     state.scheduleDate = dates[0][0];
     renderModule();
     showToast(joinedCount ? "已將 " + joinedCount + " 位學生加入現有班別" : "已預約 " + created.length + " 個日期的課堂");
+    const returnStudentId = state.bookingReturnStudentId;
+    state.bookingReturnStudentId = "";
+    if (returnStudentId) openStudentHistory(findById(state.students, returnStudentId));
   }
 
   function completeBooking(booking) {
@@ -3704,6 +3709,9 @@
       state.bookingDraft = null;
     }
     renderModule(); showToast("預約已取消，沒有扣堂");
+    const returnStudentId = state.bookingReturnStudentId;
+    state.bookingReturnStudentId = "";
+    if (returnStudentId) openStudentHistory(findById(state.students, returnStudentId));
   }
 
   function openLessonForm(student) {
@@ -4725,7 +4733,9 @@
     if (action === "lesson-detail-edit") {
       const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
       document.querySelector("#lesson-detail-dialog").close();
-      return booking && openBookingForm(booking, booking);
+      const returnStudentId = state.lessonDetailReturnStudentId;
+      state.lessonDetailReturnStudentId = "";
+      return booking && openBookingForm(booking, booking, returnStudentId);
     }
     if (action === "lesson-detail-save") return saveLessonDetail();
     if (action === "lesson-discount-open") return openLessonDiscountDialog();

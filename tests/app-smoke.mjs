@@ -64,11 +64,12 @@ assert.match(html, /時間表/);
 assert.match(html, /付款/);
 assert.match(html, /數位手冊/);
 
-const [passHtml, passStyle, passNav, passAssets, gateway, storagePolicy] = await Promise.all([
+const [passHtml, passStyle, passNav, passAssets, passApp, gateway, storagePolicy] = await Promise.all([
   readFile(new URL("dist/month-pass/index.html", root), "utf8"),
   readFile(new URL("dist/month-pass/style.css", root), "utf8"),
   readFile(new URL("dist/month-pass/navigation.js", root), "utf8"),
   readFile(new URL("dist/month-pass/secure-assets.js", root), "utf8"),
+  readFile(new URL("dist/month-pass/app.js", root), "utf8"),
   readFile(new URL("supabase/functions/swim-admin-gateway/index.ts", root), "utf8"),
   readFile(new URL("supabase/month_pass_storage.sql", root), "utf8"),
 ]);
@@ -77,6 +78,8 @@ assert.match(passStyle, /aspect-ratio:589\/1200/, "status-bar crop retains the s
 assert.match(passStyle, /top:-6\.666667%/, "original screenshot status row is outside the fixed viewport");
 assert.match(passStyle, /\.controls\{display:none\}/, "month pass detail omits playback and download controls");
 assert.match(passAssets, /pool-motion-15s\.mp4/, "the existing 15-second month-pass video remains available as a private asset");
+assert.match(passHtml, /2026年11月25日 - 12月24日/, "month-pass list shows the updated validity period");
+assert.match(passApp, /2026年11月25日 -[\s\S]*12月24日/, "month-pass animated detail uses the same validity period");
 assert.match(passStyle, /\.phone\{width:min\(100vw,589px,49\.083333dvh\);height:auto/, "month pass detail keeps the same fixed iPhone proportions as the other screens");
 assert.match(passHtml, /class="clear-heading facilities-heading"/, "facilities title is rendered as sharp native text");
 assert.doesNotMatch(passHtml, /sharp-app-header|mobile-header-logo/, "facilities keeps the original SmartPLAY logo without a second white header");
