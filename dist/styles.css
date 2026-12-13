@@ -1057,21 +1057,28 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-unpaid-tag { display: inline-block; padding: 3px 8px; border-radius: 999px; color: #ab3127; background: #f9e2df; font-size: .78rem; font-weight: 750; }
 .lesson-pay-button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #ad3123; border-radius: 999px; color: white; background: #ad3123; font: inherit; font-size: .73rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .lesson-student-balances { padding: 8px 0 4px; }
-.lesson-student-balances h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-student-balances h3 { margin: 6px 0 8px; font-size: 1rem; font-weight: 800; }
 .lesson-student-fees { padding: 8px 0 4px; }
-.lesson-student-fees h3 { margin: 6px 0; font-size: .88rem; }
+.lesson-student-fees h3 { margin: 6px 0; font-size: 1rem; font-weight: 800; }
 .lesson-fees-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lesson-discount-button { min-width: 54px; min-height: 42px; padding: 7px 10px; border: 1px solid #efc4bf; border-radius: 11px; color: #a53128; background: #f9e2df; font: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; }
+.lesson-fee-actions { display: flex; align-items: center; gap: 7px; }
+.lesson-discount-button, .lesson-advance-button { min-width: 48px; min-height: 34px; padding: 5px 9px; border: 1px solid #efc4bf; border-radius: 10px; color: #a53128; background: #f9e2df; font: inherit; font-size: .79rem; font-weight: 800; cursor: pointer; }
 .lesson-discount-button:hover, .lesson-discount-button:focus-visible { background: #f5d2cd; outline-color: #a53128; }
-.lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; font-size: .86rem; }
+.lesson-advance-button { border-color: #b6dce9; color: #186382; background: #e1f2fa; }
+.lesson-advance-button:hover, .lesson-advance-button:focus-visible { background: #d1eaf7; outline-color: #186382; }
+.lesson-fee-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 7px 0 7px 12px; font-size: .86rem; }
 .lesson-fee-name { display: grid; min-width: 0; gap: 2px; }
 .lesson-fee-name small, .lesson-fee-missing { color: var(--muted); font-size: .78rem; }
 .lesson-fee-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 10px; padding: 10px 0 2px; font-size: .95rem; }
 .lesson-fee-total strong:last-child { color: var(--teal); font-size: 1.05rem; }
 .lesson-discount-summary { margin-top: 12px; }
-.lesson-discount-summary h4 { margin: 0 0 4px; font-size: .86rem; }
-.lesson-discount-summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: .86rem; }
+.lesson-discount-summary h4, .lesson-advance-summary h4 { margin: 0 0 6px; font-size: 1rem; font-weight: 800; }
+.lesson-discount-summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0 6px 12px; font-size: .86rem; }
 .lesson-discount-summary-row strong { color: #a53128; }
+.lesson-advance-summary { margin-top: 12px; }
+.lesson-advance-student { padding: 5px 0 6px 12px; font-size: .86rem; }
+.lesson-advance-summary-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0 4px 12px; font-size: .82rem; }
+.lesson-advance-summary-row strong { white-space: nowrap; }
 .modal.lesson-discount-dialog { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 28px); overflow-y: auto; }
 .lesson-discount-dialog .modal-header, .lesson-discount-dialog .modal-actions { position: sticky; z-index: 1; background: var(--paper); }
 .lesson-discount-dialog .modal-header { top: -24px; padding: 4px 0 12px; }
@@ -1092,6 +1099,19 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-discount-reasons button.is-selected { color: white; background: #a53128; }
 .lesson-discount-warning { margin: 5px 0 0; color: #a53128; font-size: .78rem; }
 .lesson-discount-warning:empty { display: none; }
+.lesson-advance-editor { padding: 10px 0; }
+.lesson-advance-editor + .lesson-advance-editor { border-top: 1px solid var(--line); }
+.lesson-advance-student-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lesson-advance-add { min-height: 30px; padding: 3px 11px; border: 1px solid #efc4bf; border-radius: 9px; color: #a53128; background: #f9e2df; font: inherit; font-size: .83rem; font-weight: 750; cursor: pointer; }
+.lesson-advance-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 24px; align-items: center; gap: 6px; padding: 8px 0 0 12px; font-size: .8rem; }
+.lesson-advance-edit-name { min-width: 0; overflow-wrap: anywhere; }
+.lesson-advance-edit-name input { width: 100%; min-height: 38px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper-strong); font: inherit; }
+.lesson-advance-edit-row .lesson-discount-input { min-height: 38px; padding: 0 6px; }
+.lesson-advance-remove { width: 24px; height: 30px; padding: 0; border: 0; color: var(--muted); background: transparent; font: inherit; font-size: 1.2rem; cursor: pointer; }
+.modal.lesson-advance-type-dialog { width: min(430px, calc(100% - 24px)); }
+.lesson-advance-type-options { display: grid; gap: 9px; }
+.lesson-advance-type-options button { min-height: 46px; padding: 10px 13px; border: 1px solid #efc4bf; border-radius: 12px; color: #a53128; background: #fff9f7; font: inherit; font-weight: 750; text-align: left; cursor: pointer; }
+.lesson-advance-type-options button:hover, .lesson-advance-type-options button:focus-visible { background: #f9e2df; }
 .lesson-fee-result { display: flex; align-items: center; gap: 8px; }
 .lesson-fee-result button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); color: var(--teal); font: inherit; cursor: pointer; }
 .lesson-fee-choices { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -1099,15 +1119,15 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-fee-choices button:hover, .lesson-fee-choices button:focus-visible { border-color: #2879a9; background: #dceef7; color: #16618e; }
 .lesson-fee-choices .lesson-fee-clear { background: var(--paper-strong); }
 .lesson-balance-item { padding: 8px 0; }
-.lesson-balance-item + .lesson-balance-item { border-top: 1px solid var(--line); }
+.lesson-balance-item + .lesson-balance-item { border-top: 0; }
 .lesson-balance-toggle { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; padding: 8px 0; border: 0; color: var(--ink); background: transparent; font: inherit; font-size: .9rem; cursor: pointer; }
 .lesson-balance-toggle strong { font-weight: 800; }
 .lesson-balance-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; min-width: 0; }
-.lesson-balance-identity { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.lesson-balance-identity { display: flex; align-items: center; gap: 7px; min-width: 0; padding-left: 12px; }
 .lesson-balance-identity .lesson-balance-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lesson-balance-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .lesson-attendance-segment { display: inline-flex; flex: 0 0 auto; align-items: center; overflow: hidden; border: 1px solid #b9b7ae; border-radius: 999px; background: var(--paper-strong); }
-.lesson-attendance-segment button { min-width: 46px; min-height: 38px; padding: 5px 6px; border: 0; background: transparent; font: inherit; font-size: .74rem; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; }
+.lesson-attendance-segment button { min-width: 42px; min-height: 34px; padding: 4px 5px; border: 0; background: transparent; font: inherit; font-size: .74rem; font-weight: 800; text-align: center; white-space: nowrap; cursor: pointer; }
 .lesson-attendance-segment button:focus-visible { position: relative; z-index: 1; outline: 3px solid #267da8; outline-offset: -3px; }
 .lesson-attendance-segment .lesson-attend-absent { border-left: 1px solid #b9b7ae; }
 .lesson-attendance-segment .lesson-attend-present { color: #4f862e; }

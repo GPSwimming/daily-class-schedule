@@ -2984,7 +2984,8 @@
   function lessonDetailDraft(booking) {
     return { bookingId: booking.id, roomId: booking.roomId || "", lessonType: booking.lessonType || "normal",
       attendance: Object.fromEntries(booking.studentIds.map((id) => [id, lessonRecord(booking, id)])), expanded: new Set(),
-      feeSelections: { ...booking.studentFeeSelections }, feeEditing: new Set(), discounts: { ...booking.studentDiscounts }, discountWorking: null, makeupStudentId: "",
+      feeSelections: { ...booking.studentFeeSelections }, feeEditing: new Set(), discounts: { ...booking.studentDiscounts }, discountWorking: null,
+      advances: cloneLessonAdvances(booking.studentAdvanceCharges), advanceWorking: null, advanceStudentId: "", makeupStudentId: "",
       makeupMonth: parseDate(booking.date), makeupDate: "", makeupStart: booking.start, makeupEnd: booking.end, cancelMakeupBookingId: "" };
   }
 
@@ -3033,7 +3034,8 @@
     });
     const feeRows = chargedStudents.map((student) => ({ student, fee: lessonFeeAmount(student, booking, draft) }));
     const discounts = feeRows.map(({ student, fee }) => ({ student, fee, discount: validLessonDiscount(draft.discounts[student.id], fee) }));
-    const knownTotal = feeRows.reduce((sum, row) => sum + (row.fee ?? 0), 0) - discounts.reduce((sum, row) => sum + (row.discount?.amount || 0), 0);
+    const advances = feeRows.flatMap(({ student }) => (draft.advances[student.id] || []).map((item) => ({ student, item })).filter(({ item }) => validLessonAdvance(item)));
+    const knownTotal = Math.round((feeRows.reduce((sum, row) => sum + (row.fee ?? 0), 0) + advances.reduce((sum, row) => sum + Number(row.item.amount), 0) - discounts.reduce((sum, row) => sum + (row.discount?.amount || 0), 0)) * 100) / 100;
     const needsFeeReview = feeRows.some((row) => row.fee === null) || discounts.some((row) =>
       hasLessonDiscountAmount(draft.discounts[row.student.id]) && !row.discount);
     const totalLabel = needsFeeReview
@@ -3070,7 +3072,11 @@
           '<button type="button" class="lesson-attend-makeup' + (draft.makeupStudentId === student.id ? ' is-active' : '') + '" data-action="lesson-makeup" data-id="' + escapeHtml(student.id) + '" aria-expanded="' + (draft.makeupStudentId === student.id) + '">⟳ 改期／補堂</button>' +
           (draft.makeupStudentId === student.id ? lessonMakeupHtml(booking, draft) : '') + '</div>' : '') + '</div>';
       }).join('') + '</section>' +
-      '<section class="lesson-student-fees"><div class="lesson-fees-heading"><h3>課堂費用</h3><button type="button" class="lesson-discount-button" data-action="lesson-discount-open">折扣</button></div>' + chargedStudents.map((student) => lessonFeeHtml(student, booking, draft)).join('') +
+      '<section class="lesson-student-fees"><div class="lesson-fees-heading"><h3>課堂費用</h3><div class="lesson-fee-actions"><button type="button" class="lesson-advance-button" data-action="lesson-advance-open">代付</button><button type="button" class="lesson-discount-button" data-action="lesson-discount-open">折扣</button></div></div>' + chargedStudents.map((student) => lessonFeeHtml(student, booking, draft)).join('') +
+      (advances.length ? '<div class="lesson-advance-summary"><h4>代付費用</h4>' + chargedStudents.map((student) => {
+        const items = advances.filter((row) => row.student.id === student.id);
+        return items.length ? '<div class="lesson-advance-student"><strong>' + escapeHtml(student.name) + '</strong>' + items.map(({ item }) => '<div class="lesson-advance-summary-row"><span>' + escapeHtml(item.type === "purchase" ? item.description : lessonAdvanceLabel(item.type)) + '</span><strong>' + formatMoney(item.amount, 2) + '</strong></div>').join('') + '</div>' : '';
+      }).join('') + '</div>' : '') +
       ["class", "trial"].map((reason) => { const items = discounts.filter((row) => row.discount?.reason === reason); return items.length ?
         '<div class="lesson-discount-summary"><h4>' + (reason === "class" ? "課堂折扣" : "試堂優惠") + '</h4>' + items.map(({ student, discount }) =>
           '<div class="lesson-discount-summary-row"><span>' + escapeHtml(student.name) + '</span><strong>-' + formatMoney(discount.amount, 2) + '</strong></div>').join('') + '</div>' : ''; }).join('') +
@@ -3085,6 +3091,17 @@
 
   function hasLessonDiscountAmount(discount) {
     return discount && discount.amount != null && String(discount.amount).trim() !== "" && Number(discount.amount) !== 0;
+  }
+
+  const lessonAdvanceTypes = [["travel", "交通費"], ["student-entry", "學生入場費"], ["coach-entry", "教練入場費"], ["purchase", "代購費用"]];
+  function lessonAdvanceLabel(type) { return lessonAdvanceTypes.find(([value]) => value === type)?.[1] || ""; }
+  function cloneLessonAdvances(value) {
+    return Object.fromEntries(Object.entries(value || {}).map(([id, items]) => [id, Array.isArray(items) ? items.map((item) => ({ ...item })) : []]));
+  }
+  function validLessonAdvance(item) {
+    const raw = String(item?.amount ?? "").trim();
+    return Boolean(lessonAdvanceLabel(item?.type)) && /^\d+(?:\.\d{0,2})?$/.test(raw) && Number(raw) > 0 &&
+      (item.type !== "purchase" || Boolean(String(item.description || "").trim()));
   }
 
   function discountLabelForAmount(fee, amount) {
@@ -3189,6 +3206,55 @@
     renderLessonDetail();
   }
 
+  function renderLessonAdvanceDialog() {
+    const draft = state.lessonDetail;
+    const booking = findById(state.suite.lessonBookings, draft?.bookingId);
+    if (!booking || !draft.advanceWorking) return;
+    const students = booking.studentIds.map((id) => findById(state.students, id)).filter(Boolean);
+    document.querySelector("#lesson-advance-content").innerHTML = students.map((student) => {
+      const items = draft.advanceWorking[student.id] || [];
+      return '<div class="lesson-advance-editor"><div class="lesson-advance-student-head"><strong>' + escapeHtml(student.name) + '</strong><button type="button" class="lesson-advance-add" data-action="lesson-advance-add" data-id="' + escapeHtml(student.id) + '">新增</button></div>' +
+        items.map((item, index) => '<div class="lesson-advance-edit-row"><div class="lesson-advance-edit-name">' + (item.type === "purchase" ?
+          '<input type="text" maxlength="100" data-lesson-advance-description="' + escapeHtml(student.id) + '" data-index="' + index + '" value="' + escapeHtml(item.description || "") + '" placeholder="e.g. 游泳鏡代購" aria-label="' + escapeHtml(student.name) + '代購物品描述">' :
+          '<span>' + escapeHtml(lessonAdvanceLabel(item.type)) + '</span>') + '</div><label class="lesson-discount-input"><span>$</span><input type="text" inputmode="decimal" data-lesson-advance-amount="' + escapeHtml(student.id) + '" data-index="' + index + '" value="' + escapeHtml(String(item.amount ?? "")) + '" placeholder="0.00" aria-label="' + escapeHtml(student.name + lessonAdvanceLabel(item.type)) + '金額"></label><button type="button" class="lesson-advance-remove" data-action="lesson-advance-remove" data-id="' + escapeHtml(student.id) + '" data-index="' + index + '" aria-label="移除' + escapeHtml(lessonAdvanceLabel(item.type)) + '">×</button></div>').join('') + '</div>';
+    }).join('') || '<p class="helper-text">今堂沒有學生。</p>';
+  }
+
+  function openLessonAdvanceDialog() {
+    const draft = state.lessonDetail;
+    if (!draft) return;
+    draft.advanceWorking = cloneLessonAdvances(draft.advances);
+    document.querySelector("#lesson-advance-error").textContent = "";
+    renderLessonAdvanceDialog();
+    document.querySelector("#lesson-advance-dialog").showModal();
+  }
+
+  function confirmLessonAdvance() {
+    const draft = state.lessonDetail;
+    const booking = findById(state.suite.lessonBookings, draft?.bookingId);
+    if (!booking || !draft.advanceWorking) return;
+    const next = {};
+    for (const id of booking.studentIds) {
+      const student = findById(state.students, id);
+      const items = draft.advanceWorking[id] || [];
+      next[id] = [];
+      for (const item of items) {
+        const raw = String(item.amount ?? "").trim();
+        if (!raw || Number(raw) === 0) continue;
+        if (!validLessonAdvance(item)) {
+          document.querySelector("#lesson-advance-error").textContent = (student?.name || "學生") + '：請輸入有效金額（最多兩位小數）；代購費用須填寫物品描述。';
+          return;
+        }
+        next[id].push({ type: item.type, description: item.type === "purchase" ? String(item.description).trim() : "", amount: Number(raw) });
+      }
+      if (!next[id].length) delete next[id];
+    }
+    draft.advances = next;
+    draft.advanceWorking = null;
+    document.querySelector("#lesson-advance-dialog").close();
+    renderLessonDetail();
+  }
+
   function invoiceBookingForStudent(student) {
     const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds.includes(student.id));
     const latestDate = nextScheduledDate(student);
@@ -3290,6 +3356,9 @@
     for (const studentId of booking.studentIds) {
       const student = findById(state.students, studentId);
       const record = draft.attendance[studentId];
+      if ((draft.advances[studentId] || []).some((item) => !validLessonAdvance(item))) {
+        error.textContent = (student?.name || "學生") + "：請核對代付費用。"; return false;
+      }
       if (!student || record?.status === "absent" && !record.deduct) continue;
       const discount = draft.discounts[studentId];
       if (hasLessonDiscountAmount(discount) && !validLessonDiscount(discount, lessonFeeAmount(student, booking, draft))) {
@@ -3302,6 +3371,7 @@
       booking.roomName = locationSelectOptions().find((item) => item.value === draft.roomId)?.label || booking.roomName;
       booking.studentFeeSelections = { ...draft.feeSelections };
       booking.studentDiscounts = { ...draft.discounts };
+      booking.studentAdvanceCharges = cloneLessonAdvances(draft.advances);
       booking.attendance ||= {};
       for (const studentId of booking.studentIds) {
         const student = findById(state.students, studentId);
@@ -3327,6 +3397,7 @@
           tutorIds: booking.tutorIds, courseId: bookingCourseForStudent(booking, studentId).courseId,
           courseName: bookingCourseForStudent(booking, studentId).courseName,
           lessonFee: lessonFeeAmount(student, booking, draft), lessonDiscount: willCharge ? validLessonDiscount(draft.discounts[studentId], lessonFeeAmount(student, booking, draft)) : null,
+          lessonAdvanceCharges: willCharge ? (draft.advances[studentId] || []).map((item) => ({ ...item })) : [],
           durationMinutes: timeMinutes((booking.studentSlots?.[studentId] || booking).end) - timeMinutes((booking.studentSlots?.[studentId] || booking).start),
           roomId: booking.roomId, roomName: booking.roomName, createdAt: new Date().toISOString() });
         student.history = student.history.slice(0, 100);
@@ -3351,7 +3422,7 @@
           }
         } else {
           const makeup = { ...booking, id: makeId(), date: makeupDate, start: makeupStart, end: makeupEnd, studentIds: [draft.makeupStudentId],
-            lessonType: "makeup", makeupSourceBookingId: booking.id, studentDiscounts: {}, attendance: {}, createdAt: new Date().toISOString() };
+            lessonType: "makeup", makeupSourceBookingId: booking.id, studentDiscounts: {}, studentAdvanceCharges: {}, attendance: {}, createdAt: new Date().toISOString() };
           record.makeupBookingId = makeup.id;
           state.suite.lessonBookings.push(makeup);
           syncBookingStudent(draft.makeupStudentId);
@@ -3535,6 +3606,10 @@
           const discount = old.studentDiscounts?.[id];
           return discount && sameCourseValue(group.courseName, bookingCourseForStudent(old, id).courseName) ? [[id, discount]] : [];
         })),
+        studentAdvanceCharges: Object.fromEntries([...group.studentIds].flatMap((id) => {
+          const charges = old.studentAdvanceCharges?.[id];
+          return charges && sameCourseValue(group.courseName, bookingCourseForStudent(old, id).courseName) ? [[id, charges.map((item) => ({ ...item }))]] : [];
+        })),
         studentFeeSelections: Object.fromEntries([...group.studentIds].flatMap((id) => {
           const choice = old.studentFeeSelections?.[id];
           return choice && sameCourseValue(group.courseName, old.courseName) &&
@@ -3587,6 +3662,7 @@
           studentCourses: { ...existingCourses, ...booking.studentCourses },
           studentFeeSelections: { ...matching.studentFeeSelections, ...booking.studentFeeSelections },
           studentDiscounts: { ...matching.studentDiscounts, ...booking.studentDiscounts },
+          studentAdvanceCharges: { ...matching.studentAdvanceCharges, ...booking.studentAdvanceCharges },
           ...(Object.keys(movedAttendance).length || matching.attendance ? { attendance: { ...matching.attendance, ...movedAttendance } } : {}) };
         if (old && booking.id === old.id) mergedEditedBookingId = matching.id;
         joinedCount += booking.studentIds.length;
@@ -4745,6 +4821,34 @@
       return;
     }
     if (action === "lesson-discount-confirm") return confirmLessonDiscount();
+    if (action === "lesson-advance-open") return openLessonAdvanceDialog();
+    if (action === "lesson-advance-cancel") {
+      if (state.lessonDetail) state.lessonDetail.advanceWorking = null;
+      document.querySelector("#lesson-advance-dialog").close(); return;
+    }
+    if (action === "lesson-advance-confirm") return confirmLessonAdvance();
+    if (action === "lesson-advance-add") {
+      const draft = state.lessonDetail;
+      if (!draft?.advanceWorking || !findById(state.students, id)) return;
+      draft.advanceStudentId = id;
+      document.querySelector("#lesson-advance-type-content").innerHTML = lessonAdvanceTypes.map(([type, label]) =>
+        '<button type="button" data-action="lesson-advance-type" data-value="' + type + '">' + label + '</button>').join('');
+      document.querySelector("#lesson-advance-type-dialog").showModal(); return;
+    }
+    if (action === "lesson-advance-type-cancel") { document.querySelector("#lesson-advance-type-dialog").close(); return; }
+    if (action === "lesson-advance-type") {
+      const draft = state.lessonDetail, type = button.dataset.value;
+      if (!draft?.advanceWorking || !lessonAdvanceLabel(type) || !draft.advanceStudentId) return;
+      (draft.advanceWorking[draft.advanceStudentId] ||= []).push({ type, description: "", amount: "" });
+      document.querySelector("#lesson-advance-type-dialog").close();
+      renderLessonAdvanceDialog(); return;
+    }
+    if (action === "lesson-advance-remove") {
+      const items = state.lessonDetail?.advanceWorking?.[id];
+      const index = Number(button.dataset.index);
+      if (!items || !Number.isInteger(index) || index < 0 || index >= items.length) return;
+      items.splice(index, 1); renderLessonAdvanceDialog(); return;
+    }
     if (action === "lesson-discount-reason") {
       const working = state.lessonDetail?.discountWorking?.[id];
       if (!working || !["class", "trial"].includes(button.dataset.value) || !(Number(working.amount) > 0)) return;
@@ -5269,6 +5373,19 @@
   document.addEventListener("input", (event) => {
     if (syncStudentDatePicker(event.target)) return;
     if (state.lessonDetail && document.querySelector("#lesson-detail-dialog")?.open) {
+      const advanceId = event.target.dataset.lessonAdvanceAmount || event.target.dataset.lessonAdvanceDescription;
+      if (advanceId && state.lessonDetail.advanceWorking && document.querySelector("#lesson-advance-dialog")?.open) {
+        const item = state.lessonDetail.advanceWorking[advanceId]?.[Number(event.target.dataset.index)];
+        if (!item) return;
+        if (event.target.dataset.lessonAdvanceAmount) {
+          const clean = String(event.target.value).replace(/[^\d.]/g, "");
+          const [whole, ...fraction] = clean.split(".");
+          item.amount = fraction.length ? whole + "." + fraction.join("").slice(0, 2) : whole;
+          event.target.value = item.amount;
+        } else item.description = event.target.value;
+        document.querySelector("#lesson-advance-error").textContent = "";
+        return;
+      }
       const discountId = event.target.dataset.lessonDiscountAmount;
       if (discountId && state.lessonDetail.discountWorking && document.querySelector("#lesson-discount-dialog")?.open) {
         const raw = String(event.target.value || "").trim();

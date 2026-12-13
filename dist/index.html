@@ -7,7 +7,7 @@
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <link rel="icon" type="image/png" href="./genius-pro-logo.png" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=lesson-discounts-1" />
+    <link rel="stylesheet" href="./styles.css?v=lesson-advance-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -262,6 +262,17 @@
       <p id="lesson-discount-error" class="form-error" role="alert"></p>
       <div class="modal-actions"><button class="button button-secondary" type="button" data-action="lesson-discount-cancel">取消</button><button class="button button-primary" type="button" data-action="lesson-discount-confirm">確認</button></div>
     </dialog>
+    <dialog id="lesson-advance-dialog" class="modal lesson-discount-dialog lesson-advance-dialog" aria-labelledby="lesson-advance-title">
+      <div class="modal-header"><h2 id="lesson-advance-title">代付/代購費用</h2><button class="icon-button" type="button" data-action="lesson-advance-cancel" aria-label="關閉">×</button></div>
+      <div id="lesson-advance-content"></div>
+      <p id="lesson-advance-error" class="form-error" role="alert"></p>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-action="lesson-advance-cancel">取消</button><button class="button button-primary" type="button" data-action="lesson-advance-confirm">確認</button></div>
+    </dialog>
+    <dialog id="lesson-advance-type-dialog" class="modal lesson-advance-type-dialog" aria-labelledby="lesson-advance-type-title">
+      <div class="modal-header"><h2 id="lesson-advance-type-title">新增代付項目</h2><button class="icon-button" type="button" data-action="lesson-advance-type-cancel" aria-label="關閉">×</button></div>
+      <div id="lesson-advance-type-content" class="lesson-advance-type-options"></div>
+      <div class="modal-actions"><button class="button button-secondary" type="button" data-action="lesson-advance-type-cancel">取消</button></div>
+    </dialog>
 
     <dialog id="student-history-dialog" class="modal lesson-detail-dialog" aria-labelledby="student-history-title">
       <div class="modal-header"><h2 id="student-history-title">歷史課堂資訊</h2><button class="icon-button" type="button" data-close="student-history-dialog" aria-label="關閉">×</button></div>
@@ -416,6 +427,6 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=auth-relogin-1" defer></script>
     <script src="./login-ui.js?v=mobile-viewport-1" defer></script>
-    <script src="./app.js?v=history-return-month-pass-1" defer></script>
+    <script src="./app.js?v=lesson-advance-1" defer></script>
   </body>
 </html>
