@@ -73,6 +73,7 @@
     manualFilter: "all",
     messageStudentId: null,
     messageType: "lesson",
+    phoneCountryPending: null,
     formHandler: null,
     announcementImages: [],
     announcementViewer: null,
@@ -100,6 +101,7 @@
   }
   clearLegacyRooms();
   clearIncompleteCourses();
+  reconcileExistingFamilies();
 
   const elements = {
     homeView: document.querySelector("#home-view"),
@@ -282,6 +284,9 @@
         guardianName: String(item.guardianName || ""),
         whatsapp: String(item.whatsapp || ""),
         email: String(item.email || ""),
+        parentAccountEmail: String(item.parentAccountEmail || ""),
+        parentFamilyId: String(item.parentFamilyId || ""),
+        originalStudentEmail: String(item.originalStudentEmail || ""),
         homeMtr: String(item.homeMtr || ""),
         schoolMtr: String(item.schoolMtr || ""),
         workMtr: String(item.workMtr || ""),
@@ -1119,7 +1124,8 @@
       '<div class="people-tools"><label class="people-search"><span aria-hidden="true">⌕</span><input id="people-search" type="search" placeholder="' + (state.peopleTab === "tutors" ? '搜尋導師' : '搜尋學生') + '" value="' + escapeHtml(state.peopleSearch) + '" aria-label="搜尋個人資訊"></label>' +
       '<button class="people-round-button' + (state.peopleTab === "tutors" ? ' is-active' : '') + '" type="button" data-action="people-tab" data-value="' + (state.peopleTab === "tutors" ? 'students' : 'tutors') + '">♟ <span>' + (state.peopleTab === "tutors" ? '學員' : '導師') + '</span></button>' +
       (state.peopleTab === "students" ? '<button class="people-round-button people-table-toggle' + (state.peopleLayout === "table" ? ' is-active' : '') + '" type="button" data-action="people-layout">▦ <span>' + (state.peopleLayout === "table" ? '卡片' : '表格') + '</span></button>' : '') + '</div>' +
-      (state.peopleTab === "students" ? peoplePoolFilterHtml() : '') +
+      (state.peopleTab === "students" ? peoplePoolFilterHtml() + (unresolvedPhoneFamilies().length ?
+        '<div class="people-family-review"><span>有 ' + unresolvedPhoneFamilies().length + ' 組同號碼學生需要核對家長身分。</span><button class="mini-button" type="button" data-action="review-families">核對家長</button></div>' : '') : '') +
       '<div id="people-results">' + peopleResultsHtml() + '</div><p class="people-footnote">導師檔案先保存在此瀏覽器。要讓導師登入查看班別，須在 Supabase 建立帳戶並於「帳戶管理」同步導師資料。</p></section>';
   }
 
@@ -1237,10 +1243,9 @@
   function studentActionsHtml(student) {
     const id = escapeHtml(student.id);
     if (student.enrollmentStatus === "pending") return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">修改學生資訊</button><button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
-    const low = student.remaining <= lowBalance();
     return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">編輯資料</button>' +
-      '<button class="mini-button" type="button" data-action="complete-lesson" data-id="' + id + '">完成一堂</button>' +
-      '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="' + (low ? 'payment' : 'lesson') + '">準備提醒</button>' +
+      '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="lesson">上堂提醒</button>' +
+      '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="payment">續費提醒</button>' +
       '<button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
   }
 
@@ -1307,7 +1312,8 @@
     elements.studentProfileContent.innerHTML = '<div class="student-profile-head">' + studentAvatarHtml(student) + '<strong>' + escapeHtml(studentCardName(student)) + '</strong></div>' +
       studentProfileSection("基本資料", [["學生姓名", studentName], ["學生編號", student.studentNumber], ["出生日期", birthDate], ["學校地點", student.schoolMtr]]) +
       (enrollments.length ? enrollments.map((row, index) => studentProfileSection("報讀課程 " + (index + 1), [["課程名稱", row.courseName], ["課程人數", row.classSize], ["首堂日期", row.firstDate ? formatStudentRecordDate(row.firstDate) : ""], ["每堂費用", row.netFee == null ? "" : formatMoney(row.netFee, 2)]])).join("") : studentProfileSection("報讀課程", [["課程", "未有報讀課程"]])) +
-      studentProfileSection("聯絡與登入資料", [[minor ? "家長姓名" : "聯絡人", minor ? student.guardianName : student.name], ["聯絡號碼（WhatsApp）", student.whatsapp], ["居住地點", student.homeMtr], ["初選泳池", initialRoom], ...(!minor ? [["工作地點", student.workMtr]] : []), ["電郵（稍後登入用）", student.email]]);
+      studentProfileSection("聯絡與登入資料", [[minor ? "家長姓名" : "聯絡人", minor ? student.guardianName : student.name], ["聯絡號碼（WhatsApp）", student.whatsapp], ["居住地點", student.homeMtr], ["初選泳池", initialRoom], ...(!minor ? [["工作地點", student.workMtr]] : []), ["電郵（稍後登入用）", student.email],
+        ...(student.parentAccountEmail ? [["同一位家長的學生", state.students.filter((item) => item.parentAccountEmail === student.parentAccountEmail).map((item) => item.name).join("、")]] : [])]);
     elements.studentProfileDialog.showModal();
     document.body.classList.add("modal-open");
   }
@@ -1324,8 +1330,9 @@
         '</span></div><div class="balance-row"><span>剩餘堂數</span><strong>' + student.remaining + ' 堂</strong></div><div class="progress"><span style="width:' +
         progress + '%"></span></div><div class="card-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + student.id +
         '">編輯資料</button><button class="mini-button" type="button" data-action="complete-lesson" data-id="' + student.id +
-        '">完成一堂</button><button class="mini-button" type="button" data-action="prepare-message" data-id="' + student.id + '" data-type="' + (low ? "payment" : "lesson") +
-        '">準備提醒</button><button class="mini-button danger" type="button" data-action="delete-student" data-id="' + student.id + '">刪除</button></div></article>';
+        '">完成一堂</button><button class="mini-button" type="button" data-action="prepare-message" data-id="' + student.id + '" data-type="lesson">上堂提醒</button>' +
+        '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + student.id + '" data-type="payment">續費提醒</button>' +
+        '<button class="mini-button danger" type="button" data-action="delete-student" data-id="' + student.id + '">刪除</button></div></article>';
     }).join("") + "</div>";
   }
 
@@ -1906,6 +1913,7 @@
     const latestBirthYear = Math.max(new Date().getFullYear(), Number(recordDate.slice(0, 4)) || 0, Number(birthYear) || 0);
     const birthYears = Array.from({ length: latestBirthYear - 1899 }, (_, index) => ({ value: String(latestBirthYear - index), label: String(latestBirthYear - index) }));
     const roomOptions = locationSelectOptions();
+    const editableEmail = item.parentAccountEmail ? item.originalStudentEmail || (item.studentNumber ? item.studentNumber + "@gpswimming.com" : "") : item.email || "";
     if (item.roomId && item.roomId !== OTHER_POOL_OPTION && !roomOptions.some((option) => option.value === item.roomId)) roomOptions.push({ value: item.roomId, label: item.roomName || "舊有地點" });
     return '<input type="hidden" name="id" value="' + escapeHtml(item.id || "") + '">' +
       '<div class="student-photo-row"><span class="student-photo-preview" id="student-photo-preview">' + (item.photo ? '<img src="' + escapeHtml(item.photo) + '" alt="學生相片預覽">' : '<span aria-hidden="true">👤</span>') + '</span><label class="student-photo-upload"><input id="student-photo-file" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif">▣ 上載相片</label><small>PNG、JPG、WebP 或 GIF，最多 1MB</small></div>' +
@@ -1922,13 +1930,14 @@
       '<div class="student-number-panel student-number-result"><h3>學生編號</h3><strong id="student-number-preview" aria-live="polite"></strong></div></div>' +
       '<section class="student-enrollments student-wide"><div class="student-section-heading"><div><h3>報讀課程</h3><p>每位學生最多可新增四個課堂。</p></div><button class="mini-button" type="button" data-action="student-add-course" id="student-add-course">新增</button></div><div id="student-course-list"></div></section>' +
       '<div id="student-guardian-field"' + (isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("guardianName", "家長姓名", item.guardianName || "") + '</div>' +
-      studentFloatingField("whatsapp", "聯絡號碼 (WhatsApp)", item.whatsapp || "", { required: !legacy, type: "tel", inputmode: "tel", maxlength: 30 }) +
+      '<div class="student-phone-field">' + studentFloatingField("whatsapp", "聯絡號碼 (WhatsApp)", item.whatsapp || "", { required: !legacy, type: "tel", inputmode: "tel", maxlength: 30 }) +
+      '<small class="helper-text">離開欄位後會檢查國際區號及號碼格式；WhatsApp 帳戶需喺開啟對話後核對。</small></div>' +
       studentFloatingField("homeMtr", "居住地點", item.homeMtr || "", { placeholder: "請填寫鄰近港鐵站", floatHintOnFocus: true }) +
       '<div id="student-school-field"' + (isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("schoolMtr", "學校地點", item.schoolMtr || "", { placeholder: "請填寫鄰近港鐵站", floatHintOnFocus: true }) + '</div>' +
       '<div id="student-work-field"' + (age && !isMinorAge(age) ? '' : ' hidden') + '>' + studentFloatingField("workMtr", "工作地點", item.workMtr || "", { placeholder: "請填寫鄰近港鐵站" }) + '</div>' +
       '<div class="student-location-stack">' + studentLocationPickerHtml(item.roomId || "", roomOptions) +
       '<div class="student-other-pool-field" id="student-other-pool-field"' + (item.roomId === OTHER_POOL_OPTION ? '' : ' hidden') + '>' + studentFloatingField("otherPoolName", "其他泳池 (請註明)", item.roomId === OTHER_POOL_OPTION ? item.roomName || "" : "", { maxlength: 120 }) + '</div></div>' +
-      '<div class="field student-wide student-email-field"><label for="student-email-local">電郵（稍後登入用）</label><div class="student-email-control"><input id="student-email-local" name="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._%+\\-]*" value="' + escapeHtml(item.email?.toLocaleLowerCase().endsWith("@gpswimming.com") && item.email.split("@")[0] !== item.studentNumber ? item.email.split("@")[0] : "") + '" aria-label="電郵名稱"><span>@gpswimming.com</span></div>' + (item.email && !item.email.toLocaleLowerCase().endsWith("@gpswimming.com") ? '<small class="helper-text">現有電郵：' + escapeHtml(item.email) + '。未輸入新名稱前會保留。</small>' : '') + '</div>' +
+      '<div class="field student-wide student-email-field"><label for="student-email-local">電郵（稍後登入用）</label><div class="student-email-control"><input id="student-email-local" name="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._%+\\-]*" value="' + escapeHtml(editableEmail.toLocaleLowerCase().endsWith("@gpswimming.com") && editableEmail.split("@")[0] !== item.studentNumber ? editableEmail.split("@")[0] : "") + '" aria-label="電郵名稱"><span>@gpswimming.com</span></div>' + (item.parentAccountEmail ? '<small class="helper-text">現時與同一位家長嘅學生共用 ' + escapeHtml(item.parentAccountEmail) + '。</small>' : item.email && !item.email.toLocaleLowerCase().endsWith("@gpswimming.com") ? '<small class="helper-text">現有電郵：' + escapeHtml(item.email) + '。未輸入新名稱前會保留。</small>' : '') + '</div>' +
       '<label class="field student-wide"><span>密碼（接駁 Supabase 後設定）</span><input type="password" autocomplete="new-password" placeholder="目前未啟用" disabled><small class="helper-text">現時不會建立登入帳戶或儲存密碼。</small></label>';
   }
 
@@ -2081,12 +2090,173 @@
     target.replaceWith(replacement);
   }
 
+  const phoneCountryDialog = document.querySelector("#phone-country-dialog");
+  const phoneCountrySearch = document.querySelector("#phone-country-search");
+  const phoneCountryList = document.querySelector("#phone-country-list");
+  let phoneResolution = null;
+
+  function renderPhoneCountries() {
+    const search = phoneCountrySearch.value.trim().toLocaleLowerCase();
+    const matching = window.SwimPhone.countries.filter((entry) => !search ||
+      entry.code.toLocaleLowerCase().includes(search) || entry.name.toLocaleLowerCase().includes(search) ||
+      entry.callingCode.includes(search));
+    phoneCountryList.innerHTML = matching.map((entry) => '<button type="button" role="option" data-country="' + entry.code + '"><span>' + escapeHtml(entry.name) + '</span><strong>+' + entry.callingCode + '</strong></button>').join("") || '<p class="helper-text">搵唔到相符嘅地區。</p>';
+  }
+
+  function choosePhoneCountry() {
+    phoneCountrySearch.value = "";
+    renderPhoneCountries();
+    phoneCountryDialog.showModal();
+    phoneCountrySearch.focus();
+    return new Promise((resolve) => { state.phoneCountryPending = resolve; });
+  }
+
+  phoneCountrySearch.addEventListener("input", renderPhoneCountries);
+  phoneCountryList.addEventListener("click", (event) => {
+    const code = event.target.closest("[data-country]")?.dataset.country;
+    if (!code) return;
+    const done = state.phoneCountryPending;
+    state.phoneCountryPending = null;
+    phoneCountryDialog.close();
+    if (done) done(code);
+  });
+  phoneCountryDialog.addEventListener("close", () => {
+    if (state.phoneCountryPending) { const done = state.phoneCountryPending; state.phoneCountryPending = null; done(""); }
+  });
+
+  function studentAccountEmail(student) {
+    return student.studentNumber ? student.studentNumber + "@gpswimming.com" : student.parentAccountEmail || student.email || "";
+  }
+
+  function earliestFamilyStudent(students) {
+    return [...students].sort((a, b) => {
+      const numberA = a.studentNumber || "";
+      const numberB = b.studentNumber || "";
+      if (numberA && numberB) return numberA.localeCompare(numberB, undefined, { numeric: true });
+      if (numberA) return -1;
+      if (numberB) return 1;
+      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    })[0];
+  }
+
+  function duplicatePhoneFamilies() {
+    if (!window.SwimPhone) return [];
+    const groups = new Map();
+    for (const student of state.students) {
+      const phone = window.SwimPhone.normalizeExisting(student.whatsapp);
+      if (!phone) continue;
+      if (!groups.has(phone)) groups.set(phone, []);
+      groups.get(phone).push(student);
+    }
+    return [...groups.entries()].filter(([, students]) => students.length > 1);
+  }
+
+  function linkFamilyStudents(students) {
+    const anchor = earliestFamilyStudent(students);
+    const email = studentAccountEmail(anchor);
+    let changed = false;
+    for (const student of students) {
+      if (student.parentFamilyId === anchor.id && (!email || student.parentAccountEmail === email && student.email === email)) continue;
+      student.originalStudentEmail ||= student.email;
+      student.parentFamilyId = anchor.id;
+      if (email) { student.parentAccountEmail = email; student.email = email; }
+      changed = true;
+    }
+    return changed;
+  }
+
+  function reconcileExistingFamilies() {
+    let changed = false;
+    for (const [, students] of duplicatePhoneFamilies()) {
+      const names = students.map((student) => (student.guardianName || student.name).trim().toLocaleLowerCase());
+      if (students.every((student) => isMinorAge(student.ageGroup)) && names[0] && names.every((name) => name === names[0]))
+        changed = linkFamilyStudents(students) || changed;
+    }
+    if (changed) saveAll();
+  }
+
+  function unresolvedPhoneFamilies() {
+    return duplicatePhoneFamilies().filter(([, students]) => {
+      const email = studentAccountEmail(earliestFamilyStudent(students));
+      const anchor = earliestFamilyStudent(students);
+      return students.some((student) => student.parentFamilyId !== anchor.id || email &&
+        (student.parentAccountEmail !== email || student.email !== email));
+    });
+  }
+
+  function reviewExistingFamilies() {
+    let changed = false;
+    for (const [phone, students] of unresolvedPhoneFamilies()) {
+      const names = students.map((student) => student.name + (student.studentNumber ? "（" + student.studentNumber + "）" : "")).join("、");
+      if (!window.confirm(phone + "：請確認呢啲學生係同一位家長？\n" + names)) continue;
+      const email = studentAccountEmail(earliestFamilyStudent(students));
+      if (window.confirm("是否同意將 " + names + " 嘅家長資料關聯到 " + (email || "最早加入學生將來編配嘅家長電郵") + "？")) changed = linkFamilyStudents(students) || changed;
+    }
+    if (changed) commit("同號碼家長資料已關聯");
+    else showToast("未有家長資料更新；請核對未處理嘅聯絡號碼。");
+  }
+
+  async function resolveStudentPhone(form) {
+    if (phoneResolution) return phoneResolution;
+    phoneResolution = (async () => {
+      const input = form.elements.whatsapp;
+      const raw = input.value.trim();
+      if (!raw) return "";
+      if (form.dataset.confirmedPhone === raw) return raw;
+      let parsed = window.SwimPhone.parse(raw);
+      if (parsed.needsCountry) {
+        const country = await choosePhoneCountry();
+        if (!country) throw new Error("請選擇聯絡號碼所屬國家／地區。");
+        parsed = window.SwimPhone.parse(raw, country);
+      }
+      if (!parsed.e164) throw new Error(parsed.error || "請檢查聯絡號碼。");
+      const matches = state.students.filter((student) => student.id !== form.elements.id.value &&
+        window.SwimPhone.normalizeExisting(student.whatsapp) === parsed.e164);
+      if (matches.length) {
+        const current = findById(state.students, form.elements.id.value);
+        if (current?.parentFamilyId && window.SwimPhone.normalizeExisting(current.whatsapp) === parsed.e164 &&
+          matches.every((student) => student.parentFamilyId === current.parentFamilyId)) {
+          form.dataset.familyAnchorId = current.parentFamilyId;
+          form.dataset.familyAccountEmail = current.parentAccountEmail;
+        } else {
+          const names = matches.map((student) => student.name + (student.studentNumber ? "（" + student.studentNumber + "）" : "")).join("、");
+          if (!window.confirm("請確認：呢位家長同時係 " + names + " 嘅家長？")) {
+            input.setCustomValidity("此號碼已用於其他學生；請輸入另一個合規嘅聯絡號碼。");
+            input.reportValidity();
+            throw new Error("請修改聯絡號碼，或確認同一位家長。");
+          }
+          const earliest = earliestFamilyStudent(current ? [current, ...matches] : matches);
+          const accountEmail = studentAccountEmail(earliest);
+          if (!window.confirm("是否同意將呢位家長同 " + names + " 嘅資料關聯到 " + (accountEmail || "最早加入學生將來編配嘅家長電郵") + "，日後一併管理及瀏覽課堂資訊？")) {
+            input.setCustomValidity("請輸入另一個未被使用嘅合規聯絡號碼。");
+            input.reportValidity();
+            throw new Error("請修改聯絡號碼，或同意共用家長電郵。");
+          }
+          form.dataset.familyAnchorId = earliest.id;
+          form.dataset.familyAccountEmail = accountEmail;
+        }
+      } else { form.dataset.familyAnchorId = ""; form.dataset.familyAccountEmail = ""; }
+      input.setCustomValidity("");
+      input.value = parsed.display;
+      form.dataset.confirmedPhone = parsed.display;
+      return parsed.display;
+    })();
+    try { return await phoneResolution; }
+    finally { phoneResolution = null; }
+  }
+
   function openStudentForm(student) {
     const item = student || null;
-    openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", submitLabel: student ? "確認修改" : "確認", fields: [], onSubmit: (data, form) => saveStudentProfile(data, form) });
+    openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", submitLabel: student ? "確認修改" : "確認", fields: [], onSubmit: async (data, form) => {
+      await resolveStudentPhone(form);
+      data.whatsapp = form.elements.whatsapp.value;
+      return saveStudentProfile(data, form);
+    } });
     elements.formDialog.classList.add("student-dialog");
-    if (state.bookingStudentReturn) state.formHandler = (data, form) => {
+    if (state.bookingStudentReturn) state.formHandler = async (data, form) => {
       if (!studentEnrollmentDrafts(form).length) throw new Error("請先為新學生選擇報讀課程。");
+      await resolveStudentPhone(form);
+      data.whatsapp = form.elements.whatsapp.value;
       const saved = saveStudentProfile(data, form);
       if (saved) resumeBookingAfterStudent(saved);
     };
@@ -2100,6 +2270,15 @@
     renderStudentEnrollments(form, item && item.enrollments || []);
     updateStudentForm(form);
     updateStudentOtherPoolField(form);
+    form.elements.whatsapp?.addEventListener("input", () => {
+      form.elements.whatsapp.setCustomValidity("");
+      form.dataset.confirmedPhone = "";
+      form.dataset.familyAnchorId = "";
+      form.dataset.familyAccountEmail = "";
+    });
+    form.elements.whatsapp?.addEventListener("blur", () => {
+      if (form.elements.whatsapp.value.trim()) resolveStudentPhone(form).catch((error) => { elements.formError.textContent = error.message; });
+    });
     if (student) requestAnimationFrame(() => form.elements.name.focus());
   }
 
@@ -2141,7 +2320,10 @@
     if (emailLocal && !/^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}$/.test(emailLocal)) throw new Error("電郵名稱只可使用英文字母、數字及 . _ % + -，最多 64 字元。");
     const emailNumber = existing?.studentNumber || assigned?.value || "";
     const preserveLegacyEmail = existing?.email && !existing.email.toLocaleLowerCase().endsWith("@gpswimming.com");
-    const email = emailLocal ? emailLocal + "@gpswimming.com" : preserveLegacyEmail ? existing.email : emailNumber ? emailNumber + "@gpswimming.com" : "";
+    const ownEmail = emailLocal ? emailLocal + "@gpswimming.com" : preserveLegacyEmail ? existing.email : emailNumber ? emailNumber + "@gpswimming.com" : "";
+    const familyAccountEmail = form.dataset?.familyAccountEmail || "";
+    const parentFamilyId = form.dataset?.familyAnchorId || "";
+    const email = familyAccountEmail || ownEmail;
     const dateValue = validDate(data.nextDate) ? data.nextDate : existing ? nextScheduledDate(existing) : "";
     const roomId = data.roomId || "";
     const otherPoolName = roomId === OTHER_POOL_OPTION ? String(data.otherPoolName || "").trim() : "";
@@ -2151,7 +2333,11 @@
       birthDate: isMinorAge(ageGroup) && existing && validDate(existing.birthDate) &&
         String(Number(existing.birthDate.slice(5, 7))) === String(data.birthMonth || "") && existing.birthDate.slice(0, 4) === String(data.birthYear || "") ? existing.birthDate : "",
       birthMonth: isMinorAge(ageGroup) ? String(data.birthMonth || "") : "", birthYear: isMinorAge(ageGroup) ? String(data.birthYear || "") : "",
-      guardianName: isMinorAge(ageGroup) ? String(data.guardianName || "").trim() : existing?.guardianName || "", whatsapp, email, homeMtr: String(data.homeMtr || "").trim(),
+      guardianName: isMinorAge(ageGroup) ? String(data.guardianName || "").trim() : existing?.guardianName || "", whatsapp, email,
+      parentAccountEmail: familyAccountEmail || (existing?.parentAccountEmail && window.SwimPhone.normalizeExisting(existing.whatsapp) === window.SwimPhone.normalizeExisting(whatsapp) ? existing.parentAccountEmail : ""),
+      parentFamilyId: parentFamilyId || (existing?.parentFamilyId && window.SwimPhone.normalizeExisting(existing.whatsapp) === window.SwimPhone.normalizeExisting(whatsapp) ? existing.parentFamilyId : ""),
+      originalStudentEmail: familyAccountEmail ? existing?.originalStudentEmail || ownEmail : existing?.originalStudentEmail || "",
+      homeMtr: String(data.homeMtr || "").trim(),
       schoolMtr: isMinorAge(ageGroup) ? String(data.schoolMtr || "").trim() : "", workMtr: isMinorAge(ageGroup) ? "" : String(data.workMtr || "").trim(),
       photo: state.studentFormPhoto, enrollments, courseId: first ? first.courseId : existing?.courseId || "",
       tutorId: existing?.tutorId || "", weekday: existing?.weekday ?? 1, time: existing?.time || "18:00",
@@ -2164,14 +2350,21 @@
       bookingFallbackTime: existing?.bookingFallbackTime || "",
       status: existing?.status || "active", history: existing?.history || [], createdAt: existing?.createdAt || new Date().toISOString() };
     const before = existing ? { ...existing } : null;
+    const familyMatches = parentFamilyId ? state.students.filter((student) => student.id !== existing?.id &&
+      window.SwimPhone.normalizeExisting(student.whatsapp) === window.SwimPhone.normalizeExisting(whatsapp)) : [];
+    const familyBefore = familyMatches.map((student) => ({ student, email: student.email,
+      parentAccountEmail: student.parentAccountEmail, parentFamilyId: student.parentFamilyId, originalStudentEmail: student.originalStudentEmail }));
     const oldCounter = assigned ? state.suite.studentNumberCounters[assigned.key] : undefined;
     if (assigned) state.suite.studentNumberCounters[assigned.key] = assigned.sequence;
     if (existing) Object.assign(existing, payload);
     else state.students.push(payload);
+    if (parentFamilyId) linkFamilyStudents([...familyMatches, existing || payload]);
     try { commit(existing ? "學生資料已更新" : "學生已新增"); }
     catch (error) {
       if (existing) Object.assign(existing, before);
       else state.students = state.students.filter((item) => item.id !== payload.id);
+      for (const item of familyBefore) Object.assign(item.student, { email: item.email,
+        parentAccountEmail: item.parentAccountEmail, parentFamilyId: item.parentFamilyId, originalStudentEmail: item.originalStudentEmail });
       if (assigned) {
         if (oldCounter == null) delete state.suite.studentNumberCounters[assigned.key];
         else state.suite.studentNumberCounters[assigned.key] = oldCounter;
@@ -3216,7 +3409,7 @@
       return '<div class="lesson-advance-editor"><div class="lesson-advance-student-head"><strong>' + escapeHtml(student.name) + '</strong><button type="button" class="lesson-advance-add" data-action="lesson-advance-add" data-id="' + escapeHtml(student.id) + '">新增</button></div>' +
         items.map((item, index) => '<div class="lesson-advance-edit-row"><div class="lesson-advance-edit-name">' + (item.type === "purchase" ?
           '<input type="text" maxlength="100" data-lesson-advance-description="' + escapeHtml(student.id) + '" data-index="' + index + '" value="' + escapeHtml(item.description || "") + '" placeholder="e.g. 游泳鏡代購" aria-label="' + escapeHtml(student.name) + '代購物品描述">' :
-          '<span>' + escapeHtml(lessonAdvanceLabel(item.type)) + '</span>') + '</div><label class="lesson-discount-input"><span>$</span><input type="text" inputmode="decimal" data-lesson-advance-amount="' + escapeHtml(student.id) + '" data-index="' + index + '" value="' + escapeHtml(String(item.amount ?? "")) + '" placeholder="0.00" aria-label="' + escapeHtml(student.name + lessonAdvanceLabel(item.type)) + '金額"></label><button type="button" class="lesson-advance-remove" data-action="lesson-advance-remove" data-id="' + escapeHtml(student.id) + '" data-index="' + index + '" aria-label="移除' + escapeHtml(lessonAdvanceLabel(item.type)) + '">×</button></div>').join('') + '</div>';
+          '<span>' + escapeHtml(lessonAdvanceLabel(item.type)) + '</span>') + '</div><label class="lesson-discount-input"><span>$</span><input type="text" inputmode="decimal" data-lesson-advance-amount="' + escapeHtml(student.id) + '" data-index="' + index + '" value="' + escapeHtml(String(item.amount ?? "")) + '" placeholder="0.00" aria-label="' + escapeHtml(student.name + lessonAdvanceLabel(item.type)) + '金額"></label></div>').join('') + '</div>';
     }).join('') || '<p class="helper-text">今堂沒有學生。</p>';
   }
 
@@ -4380,6 +4573,7 @@
   }
 
   function openMessage(student, type) {
+    if (!student) return;
     state.messageStudentId = student.id;
     state.messageType = type || "lesson";
     elements.messageTitle.textContent = student.name + "｜提醒訊息";
@@ -4389,13 +4583,80 @@
     document.body.classList.add("modal-open");
   }
 
+  function messageDate(value) {
+    const date = parseDate(value);
+    return date.getFullYear() + "年" + (date.getMonth() + 1) + "月" + date.getDate() + "日（" + WEEKDAYS[date.getDay()] + "）";
+  }
+
+  function upcomingMessageBookings(student) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds?.includes(student.id) &&
+      validDate(booking.date) && booking.date >= todayYmd() && lessonRecord(booking, student.id).status === "pending")
+      .sort((a, b) => (a.date + (a.studentSlots?.[student.id]?.start || a.start)).localeCompare(b.date + (b.studentSlots?.[student.id]?.start || b.start)));
+    if (!bookings.length && !student.bookingManaged && nextScheduledDate(student) >= todayYmd()) {
+      bookings.push({ date: nextScheduledDate(student), start: student.nextTime || student.time,
+        end: "", roomId: student.roomId, roomName: student.roomName });
+    }
+    return bookings;
+  }
+
+  function messageLessonFee(student) {
+    const bookings = state.suite.lessonBookings.filter((booking) => booking.studentIds?.includes(student.id))
+      .sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
+    for (const booking of bookings) {
+      const fee = lessonFeeAmount(student, booking, { feeSelections: booking.studentFeeSelections || {} });
+      if (fee !== null && Number.isFinite(fee)) return fee;
+    }
+    const history = (student.history || []).filter((item) => item.type === "completed" && item.lessonFee != null && Number.isFinite(Number(item.lessonFee)))
+      .sort((a, b) => String(b.lessonDate || "").localeCompare(String(a.lessonDate || "")))[0];
+    if (history) return Number(history.lessonFee);
+    const prices = (student.enrollments || []).map((item) => Number(item.netFee)).filter(Number.isFinite);
+    return prices.length === 1 ? prices[0] : null;
+  }
+
+  function messageRecipient(student) {
+    if (!isMinorAge(student.ageGroup)) return student.name;
+    const name = student.guardianName || student.name;
+    return /(媽媽|爸爸|家長|先生|小姐|太太)$/.test(name) ? name : name + "家長";
+  }
+
   function updateMessageText() {
     const student = findById(state.students, state.messageStudentId);
     if (!student) return;
     if (state.messageType === "payment") {
-      elements.messageText.value = "你好，提提你：" + student.name + (student.remaining === 0 ? "現有預繳課堂已經完成" : "目前尚餘 " + student.remaining + " 堂預繳課堂") + "。請安排續繳，以便保留之後的上課時段，謝謝！";
+      const remaining = Math.max(0, Number(student.remaining) || 0);
+      const overdue = Math.max(0, Number(student.unpaidLessons) || 0);
+      const fee = messageLessonFee(student);
+      const bookings = state.suite.lessonBookings.filter((item) => item.studentIds?.includes(student.id) && validDate(item.date))
+        .sort((a, b) => b.date.localeCompare(a.date));
+      const lastDate = bookings.find((item) => item.date >= todayYmd())?.date || "";
+      const recipient = messageRecipient(student);
+      const subject = isMinorAge(student.ageGroup) ? student.name + "嘅課堂" : "你嘅課堂";
+      const lines = [recipient + "你好，", "提醒你，" + subject + (overdue ? "目前有 " + overdue + " 堂費用尚未繳付。" : "目前尚餘 " + remaining + " 堂預繳課堂。")];
+      if (overdue) {
+        const charged = (student.history || []).filter((item) => item.type === "completed")
+          .sort((a, b) => String(b.lessonDate || "").localeCompare(String(a.lessonDate || ""))).slice(0, overdue);
+        const known = charged.length === overdue && charged.every((item) => item.lessonFee != null && Number.isFinite(Number(item.lessonFee)));
+        lines.push(known ? "未付課堂費用合共 " + formatMoney(charged.reduce((sum, item) => sum + Number(item.lessonFee), 0), 2) + "，請立即清繳。" : "請立即清繳尚欠課堂費用；金額請與負責人核對。");
+      } else if (remaining === 0) {
+        lines.push(fee === null ? "請預繳未來 8 堂課堂費用；每堂金額請與負責人確認。" :
+          "請預繳未來 8 堂課堂費用：" + formatMoney(fee, 2) + " × 8 堂 = " + formatMoney(fee * 8, 2) + "。");
+      } else lines.push("請喺最後一堂" + (lastDate ? "（" + messageDate(lastDate) + "）" : "") + "完成前繳付下期課堂費用，以保留上課時段。");
+      lines.push("建議付款方法：FPS 9288 3320。", "其他方法：PayMe、7-11 二維碼入數、WeChat、Alipay；請聯絡負責人索取資料。", "謝謝！");
+      elements.messageText.value = lines.join("\n\n");
     } else {
-      elements.messageText.value = "你好，提提你：" + student.name + " 下一堂游泳課是 " + formatLongDate(student.nextDate) + " " + formatTime(student.nextTime || student.time) + "。如需改期，請提早通知，謝謝！";
+      const siblings = student.parentAccountEmail ? state.students.filter((item) => item.parentAccountEmail === student.parentAccountEmail) : [student];
+      const lessons = siblings.map((item) => ({ student: item, booking: upcomingMessageBookings(item)[0] })).filter((item) => item.booking)
+        .sort((a, b) => (a.booking.date + a.booking.start).localeCompare(b.booking.date + b.booking.start));
+      if (!lessons.length) {
+        elements.messageText.value = messageRecipient(student) + "你好，目前未有已編排嘅未來課堂；請與負責人確認上課日期、時間同泳池。";
+        return;
+      }
+      elements.messageText.value = messageRecipient(student) + "你好，提醒你" + (isMinorAge(student.ageGroup) ? "小朋友" : "") + "嚟緊上堂安排：\n\n" +
+        lessons.map(({ student: item, booking }) => {
+          const slot = booking.studentSlots?.[item.id] || booking;
+          const pool = locationNameForId(booking.roomId, booking.roomName) || "泳池地點待確認";
+          return item.name + "：" + messageDate(booking.date) + " " + slot.start + (slot.end ? "–" + slot.end : "") + "，" + pool + "。";
+        }).join("\n") + "\n\n如需改期，請提早通知。謝謝！";
     }
   }
 
@@ -4448,9 +4709,8 @@
     if (typeof File !== 'undefined' && typeof navigator.share === 'function') {
       const file = new File([blob], filename, { type: 'application/json' });
       if (navigator.canShare?.({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: '泳堂管家備份' }); showToast('備份已匯出'); }
-        catch (error) { if (error?.name !== 'AbortError') showToast('未能開啟分享；請再試一次。'); }
-        return;
+        try { await navigator.share({ files: [file], title: '泳堂管家備份' }); showToast('備份已匯出'); return; }
+        catch (error) { if (error?.name === 'AbortError') return; }
       }
     }
     const link = document.createElement("a");
@@ -4472,6 +4732,7 @@
       state.suite = { ...defaultSuite(), ...payload.suite, settings: { ...defaultSuite().settings, ...(payload.suite.settings || {}) } };
       clearLegacyRooms();
       clearIncompleteCourses();
+      reconcileExistingFamilies();
       commit("備份已匯入");
     } catch (error) {
       showToast(error.message || "無法匯入備份");
@@ -4843,12 +5104,6 @@
       document.querySelector("#lesson-advance-type-dialog").close();
       renderLessonAdvanceDialog(); return;
     }
-    if (action === "lesson-advance-remove") {
-      const items = state.lessonDetail?.advanceWorking?.[id];
-      const index = Number(button.dataset.index);
-      if (!items || !Number.isInteger(index) || index < 0 || index >= items.length) return;
-      items.splice(index, 1); renderLessonAdvanceDialog(); return;
-    }
     if (action === "lesson-discount-reason") {
       const working = state.lessonDetail?.discountWorking?.[id];
       if (!working || !["class", "trial"].includes(button.dataset.value) || !(Number(working.amount) > 0)) return;
@@ -5057,6 +5312,7 @@
       return booking ? openBookingForm(booking, booking) : openLessonForm(student);
     }
     if (action === "prepare-message") return openMessage(findById(state.students, id), button.dataset.type);
+    if (action === "review-families") return reviewExistingFamilies();
     if (action === "add-lesson") return openQuickLesson();
     if (action === "select-course-name") {
       state.courseSelection = { name: sameCourseValue(state.courseSelection.name, button.dataset.value) ? "" : button.dataset.value, ageGroup: "", classSize: "" };
@@ -5851,14 +6107,15 @@
     if (!elements.bottomNav.contains(event.relatedTarget)) document.body.classList.remove("nav-expanded");
   });
 
-  document.querySelector("#copy-message").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(elements.messageText.value);
-    } catch {
-      elements.messageText.select();
-      document.execCommand("copy");
-    }
-    showToast("訊息已複製，請檢查後再發送");
+  document.querySelector("#send-message").addEventListener("click", () => {
+    const student = findById(state.students, state.messageStudentId);
+    const phone = window.SwimPhone.normalizeExisting(student?.whatsapp);
+    const message = elements.messageText.value.trim();
+    if (!phone) { showToast("請先喺學生資料設定有效嘅國際聯絡號碼。"); return; }
+    if (!message) { showToast("請先填寫訊息內容。"); return; }
+    const url = window.SwimPhone.whatsappUrl(phone, message);
+    window.open(url, "_blank", "noopener,noreferrer");
+    showToast("已開啟 WhatsApp 草稿；請核對後自行發送。");
   });
 
   elements.importData.addEventListener("change", () => {

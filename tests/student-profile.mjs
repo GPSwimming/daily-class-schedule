@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { catalog } from "./catalog-fixture.mjs";
 
-const [locationSource, courseSource, appSource] = await Promise.all([
+const [locationSource, courseSource, phoneLibrarySource, phoneSource, appSource] = await Promise.all([
   readFile(new URL("../dist/location-import.js", import.meta.url), "utf8"),
   readFile(new URL("../dist/course-import.js", import.meta.url), "utf8"),
+  readFile(new URL("../dist/vendor/libphonenumber-min.js", import.meta.url), "utf8"),
+  readFile(new URL("../dist/phone.js", import.meta.url), "utf8"),
   readFile(new URL("../dist/app.js", import.meta.url), "utf8")
 ]);
 const saved = new Map([
@@ -46,11 +48,14 @@ const context = {
 };
 vm.runInNewContext(locationSource, context);
 vm.runInNewContext(courseSource, context);
-const instrumented = appSource.replace(/\n\}\)\(\);\s*$/, "\n  globalThis.studentTest = { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state };\n})();");
+vm.runInNewContext(phoneLibrarySource, context);
+context.window.libphonenumber = context.libphonenumber;
+vm.runInNewContext(phoneSource, context);
+const instrumented = appSource.replace(/\n\}\)\(\);\s*$/, "\n  globalThis.studentTest = { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, reconcileExistingFamilies, unresolvedPhoneFamilies, resolveStudentPhone, updateMessageText, state };\n})();");
 vm.runInNewContext(instrumented, context);
 node("#admin-login-form").elements = { email: { value: "admin@example.com" }, password: { value: "test-only" } };
 await node("#admin-login-form").onsubmit({ preventDefault() {} });
-const { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, state } = context.studentTest;
+const { fiscalYear, studentJoiningYears, latestEnrolledCourseForStudent, studentMobileCardHtml, studentDetailHtml, openStudentProfile, studentCardName, studentCardSummaryHtml, isMinorAge, nextStudentNumber, studentAgeGroups, studentCoursesForAge, studentRecordDateYmd, formatStudentRecordDate, studentFormHtml, studentEnrollmentHtml, studentLocationPickerHtml, renderStudentYears, prepareStudentImport, saveStudentProfile, syncStudentDatePicker, lessonsForDate, renderPeople, reconcileExistingFamilies, unresolvedPhoneFamilies, resolveStudentPhone, updateMessageText, state } = context.studentTest;
 
 assert.equal(fiscalYear("2026-03-31"), 2025);
 assert.equal(fiscalYear("2026-04-01"), 2026);
@@ -401,5 +406,41 @@ node("#admin-login-form").elements.password.value = "test-after-expiry";
 await node("#admin-login-form").onsubmit({ preventDefault() {} });
 assert.equal(state.loggedIn, true, "login works again without reloading after expiry");
 assert.equal(loginAttempts, 4, "all four login submissions reached the authentication service");
+
+const family = [
+  { id: "family-first", name: "小朋友甲", studentNumber: "K260001", ageGroup: "2.5 - 5", guardianName: "陳媽媽", whatsapp: "+852 9047 2918", email: "K260001@gpswimming.com" },
+  { id: "family-second", name: "小朋友乙", studentNumber: "K260010", ageGroup: "2.5 - 5", guardianName: "陳媽媽", whatsapp: "90472918", email: "K260010@gpswimming.com" },
+  { id: "unclear-first", name: "小朋友丙", studentNumber: "K260011", ageGroup: "2.5 - 5", guardianName: "吳媽媽", whatsapp: "+852 9333 8822", email: "K260011@gpswimming.com" },
+  { id: "unclear-second", name: "小朋友丁", studentNumber: "K260012", ageGroup: "2.5 - 5", guardianName: "李媽媽", whatsapp: "93338822", email: "K260012@gpswimming.com" }
+];
+state.students.push(...family);
+reconcileExistingFamilies();
+assert.equal(family[1].email, "K260001@gpswimming.com", "matching parent and normalized number share the earliest student's future email");
+assert.equal(family[1].originalStudentEmail, "K260010@gpswimming.com", "former email is kept for a reversible review");
+assert.equal(family[3].email, "K260012@gpswimming.com", "conflicting guardian names never merge automatically");
+assert.ok(unresolvedPhoneFamilies().some(([, students]) => students.includes(family[3])), "conflicting families stay in the review queue");
+let confirmations = 0;
+context.window.confirm = () => { confirmations++; return true; };
+const matchingPhone = { elements: { id: { value: "" }, whatsapp: { value: "+852 9047 2918", setCustomValidity() {} } }, dataset: {} };
+await resolveStudentPhone(matchingPhone);
+assert.equal(confirmations, 2, "a new student with the same number requires both guardian and shared-email confirmation");
+assert.equal(matchingPhone.dataset.familyAccountEmail, "K260001@gpswimming.com");
+assert.equal(matchingPhone.elements.whatsapp.value, "+852 9047 2918");
+context.window.confirm = () => false;
+const rejectedPhone = { elements: { id: { value: "" }, whatsapp: { value: "+852 9047 2918", setCustomValidity(value) { this.error = value; }, reportValidity() {} } }, dataset: {} };
+await assert.rejects(resolveStudentPhone(rejectedPhone), /請修改聯絡號碼/, "rejecting the guardian match blocks shared registration");
+assert.match(rejectedPhone.elements.whatsapp.error, /另一個合規嘅聯絡號碼/);
+family[0].enrollments = [{ courseName: "感統改良課程", netFee: 190 }];
+family[1].enrollments = [{ courseName: "感統改良課程", netFee: 190 }];
+state.suite.lessonBookings.push({ id: "family-lesson", date: "2099-01-01", start: "10:00", end: "11:00",
+  studentIds: [family[0].id, family[1].id], tutorIds: [], courseName: "感統改良課程", roomName: "觀塘游泳池", attendance: {} });
+state.messageStudentId = family[0].id;
+state.messageType = "lesson";
+updateMessageText();
+assert.match(node("#message-text").value, /小朋友甲[\s\S]*小朋友乙/, "one verified parent receives both children's upcoming lessons");
+assert.match(node("#message-text").value, /10:00–11:00，觀塘游泳池/, "lesson reminder states the booked time and pool");
+state.messageType = "payment";
+updateMessageText();
+assert.match(node("#message-text").value, /190.*× 8 堂.*1,520/, "renewal reminder calculates eight lessons from the latest lesson fee");
 
 console.log("Student profile tests passed: fiscal years, unique IDs, age groups and legacy storage.");

@@ -7,7 +7,7 @@
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <link rel="icon" type="image/png" href="./genius-pro-logo.png" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=lesson-advance-1" />
+    <link rel="stylesheet" href="./styles.css?v=family-phone-1" />
   </head>
   <body>
     <div class="app-shell">
@@ -384,10 +384,10 @@
         <span>訊息內容</span>
         <textarea id="message-text" rows="7"></textarea>
       </label>
-      <p class="helper-text">工具不會自動傳送。請檢查日期、時間及堂數，再貼到你慣用的通訊程式。</p>
+      <p class="helper-text">按「傳送訊息」會開啟 WhatsApp 並預填目前文字；請在 WhatsApp 核對收件人及內容後自行發送。</p>
       <div class="modal-actions">
         <button class="button button-secondary" type="button" data-close="message-dialog">關閉</button>
-        <button class="button button-primary" id="copy-message" type="button">複製訊息</button>
+        <button class="button button-primary" id="send-message" type="button">傳送訊息</button>
       </div>
     </dialog>
 
@@ -422,11 +422,19 @@
     </dialog>
     <input id="import-data" type="file" accept="application/json" hidden />
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="phone-country-dialog" class="modal modal-small">
+      <div class="modal-header"><h2>選擇國際電話區號</h2><button class="icon-button" type="button" data-close="phone-country-dialog" aria-label="關閉">×</button></div>
+      <p class="helper-text">請選擇聯絡號碼所屬國家或地區。</p>
+      <label class="field"><span>搜尋地區或區號</span><input id="phone-country-search" type="search" placeholder="例如 852、香港、86" autocomplete="off"></label>
+      <div id="phone-country-list" class="phone-country-list" role="listbox"></div>
+    </dialog>
+    <script src="./vendor/libphonenumber-min.js?v=1.13.18" defer></script>
+    <script src="./phone.js?v=1" defer></script>
     <script src="./student-import.js" defer></script>
     <script src="./course-import.js" defer></script>
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=auth-relogin-1" defer></script>
     <script src="./login-ui.js?v=mobile-viewport-1" defer></script>
-    <script src="./app.js?v=lesson-advance-1" defer></script>
+    <script src="./app.js?v=family-phone-1" defer></script>
   </body>
 </html>

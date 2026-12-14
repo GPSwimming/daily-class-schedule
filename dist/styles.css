@@ -1100,18 +1100,20 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .lesson-discount-warning { margin: 5px 0 0; color: #a53128; font-size: .78rem; }
 .lesson-discount-warning:empty { display: none; }
 .lesson-advance-editor { padding: 10px 0; }
-.lesson-advance-editor + .lesson-advance-editor { border-top: 1px solid var(--line); }
 .lesson-advance-student-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .lesson-advance-add { min-height: 30px; padding: 3px 11px; border: 1px solid #efc4bf; border-radius: 9px; color: #a53128; background: #f9e2df; font: inherit; font-size: .83rem; font-weight: 750; cursor: pointer; }
-.lesson-advance-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 24px; align-items: center; gap: 6px; padding: 8px 0 0 12px; font-size: .8rem; }
+.lesson-advance-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 112px; align-items: center; gap: 8px; padding: 8px 0 0 12px; font-size: .8rem; }
 .lesson-advance-edit-name { min-width: 0; overflow-wrap: anywhere; }
 .lesson-advance-edit-name input { width: 100%; min-height: 38px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--paper-strong); font: inherit; }
-.lesson-advance-edit-row .lesson-discount-input { min-height: 38px; padding: 0 6px; }
-.lesson-advance-remove { width: 24px; height: 30px; padding: 0; border: 0; color: var(--muted); background: transparent; font: inherit; font-size: 1.2rem; cursor: pointer; }
+.lesson-advance-edit-row .lesson-discount-input { min-height: 38px; padding: 0 6px; justify-self: end; width: 100%; }
 .modal.lesson-advance-type-dialog { width: min(430px, calc(100% - 24px)); }
 .lesson-advance-type-options { display: grid; gap: 9px; }
-.lesson-advance-type-options button { min-height: 46px; padding: 10px 13px; border: 1px solid #efc4bf; border-radius: 12px; color: #a53128; background: #fff9f7; font: inherit; font-weight: 750; text-align: left; cursor: pointer; }
-.lesson-advance-type-options button:hover, .lesson-advance-type-options button:focus-visible { background: #f9e2df; }
+.lesson-advance-type-options button { min-height: 46px; padding: 10px 13px; border: 1px solid transparent; border-radius: 12px; color: #25333b; font: inherit; font-weight: 750; text-align: left; cursor: pointer; }
+.lesson-advance-type-options button[data-value="travel"] { background: #dceef7; border-color: #9bc9df; }
+.lesson-advance-type-options button[data-value="student-entry"] { background: #e2f1db; border-color: #add3a2; }
+.lesson-advance-type-options button[data-value="coach-entry"] { background: #f9e9d2; border-color: #eac293; }
+.lesson-advance-type-options button[data-value="purchase"] { background: #ece3f6; border-color: #c8afe3; }
+.lesson-advance-type-options button:hover, .lesson-advance-type-options button:focus-visible { filter: brightness(.96); outline: 2px solid #2879a9; outline-offset: 2px; }
 .lesson-fee-result { display: flex; align-items: center; gap: 8px; }
 .lesson-fee-result button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper-strong); color: var(--teal); font: inherit; cursor: pointer; }
 .lesson-fee-choices { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
@@ -2338,3 +2340,13 @@ body[data-module="announcements"] .module-content { display: block; }
   .student-overview-buttons { width: 100%; margin-left: 0; }
   .student-overview-buttons .button { flex: 1; min-width: 0; padding-inline: 8px; }
 }
+
+.phone-country-list { display: grid; gap: 5px; max-height: min(45vh, 360px); overflow-y: auto; margin: 12px 0; }
+.phone-country-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); color: inherit; padding: 8px 12px; text-align: left; cursor: pointer; }
+.phone-country-list button:hover, .phone-country-list button:focus-visible { border-color: #087d91; background: #e5f5f8; }
+.phone-country-list strong { white-space: nowrap; }
+.people-family-review { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0; padding: 10px 12px; border: 1px solid #d7b974; border-radius: 12px; background: #fff6df; font-size: .86rem; }
+.people-family-review button { flex: 0 0 auto; }
+.student-phone-field { min-width: 0; }
+.student-phone-field .student-floating { width: 100%; }
+.student-phone-field .helper-text { display: block; margin: 5px 2px 0; }

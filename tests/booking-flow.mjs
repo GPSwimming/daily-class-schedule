@@ -899,6 +899,7 @@ assert.match(node("#lesson-advance-content").innerHTML, /Charlotte[\s\S]*data-ac
 await click({ action: "lesson-advance-add", id: discountStudent.id });
 assert.match(node("#lesson-advance-type-content").innerHTML, /交通費[\s\S]*學生入場費[\s\S]*教練入場費[\s\S]*代購費用/, "all four advance categories are offered");
 await click({ action: "lesson-advance-type", value: "travel" });
+assert.doesNotMatch(node("#lesson-advance-content").innerHTML, /lesson-advance-remove/, "advance amount rows do not show a delete icon");
 const travelAmount = { id: "", dataset: { lessonAdvanceAmount: discountStudent.id, index: "0" }, value: "12.345" };
 handlers.get("input")({ target: travelAmount });
 assert.equal(travelAmount.value, "12.34", "advance entry keeps at most two decimal places");
@@ -908,8 +909,12 @@ handlers.get("input")({ target: { id: "", dataset: { lessonAdvanceAmount: discou
 await click({ action: "lesson-advance-confirm" });
 assert.match(node("#lesson-advance-error").textContent, /物品描述/, "purchase requires a description");
 handlers.get("input")({ target: { id: "", dataset: { lessonAdvanceDescription: discountStudent.id, index: "1" }, value: "游泳鏡" } });
+await click({ action: "lesson-advance-add", id: discountStudent.id });
+await click({ action: "lesson-advance-type", value: "coach-entry" });
+handlers.get("input")({ target: { id: "", dataset: { lessonAdvanceAmount: discountStudent.id, index: "2" }, value: "0" } });
 await click({ action: "lesson-advance-confirm" });
 assert.equal(node("#lesson-advance-dialog").open, false, "confirming advance items returns to lesson detail");
+assert.doesNotMatch(node("#lesson-detail-content").innerHTML, /教練入場費/, "zero amount advance is omitted from lesson detail");
 assert.match(node("#lesson-detail-content").innerHTML, /課堂費用[\s\S]*代付費用[\s\S]*交通費[\s\S]*HK\$12\.34[\s\S]*游泳鏡[\s\S]*HK\$5\.5[\s\S]*課堂折扣[\s\S]*課堂總收入[\s\S]*HK\$182\.84/, "revenue adds advance items before subtracting discounts");
 await click({ action: "lesson-detail-save" });
 assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === discountBooking.id).studentAdvanceCharges[discountStudent.id].length, 2, "advance items persist with the booking");
