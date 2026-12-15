@@ -4,6 +4,8 @@ import vm from "node:vm";
 import { catalog } from "./catalog-fixture.mjs";
 
 const source = await readFile(new URL("../dist/app.js", import.meta.url), "utf8");
+const phoneSource = await readFile(new URL("../dist/phone.js", import.meta.url), "utf8");
+const phoneLibrary = await readFile(new URL("../dist/vendor/libphonenumber-min.js", import.meta.url), "utf8");
 const locationSource = await readFile(new URL("../dist/location-import.js", import.meta.url), "utf8");
 const courseSource = await readFile(new URL("../dist/course-import.js", import.meta.url), "utf8");
 const saved = new Map([
@@ -33,12 +35,17 @@ const context = {
   document,
   localStorage: { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) },
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-  window: { scrollTo() {}, AdminAuth: { signIn: async () => {}, signOut: async () => {}, check: async () => true, getCatalog: async () => catalog, setOnExpired() {} } },
+  window: { scrollTo() {}, confirm: () => true, AdminAuth: { signIn: async () => {}, signOut: async () => {}, check: async () => true, getCatalog: async () => catalog, setOnExpired() {} } },
   FormData: class { constructor(form) { this.form = form; } entries() { return Object.entries(this.form.fields); } },
   setTimeout: () => 1,
   clearTimeout() {},
   console
 };
+const phoneContext = { Intl };
+phoneContext.window = phoneContext;
+vm.runInNewContext(phoneLibrary, phoneContext);
+vm.runInNewContext(phoneSource, phoneContext);
+context.window.SwimPhone = phoneContext.SwimPhone;
 vm.runInNewContext(locationSource, context, { filename: "dist/location-import.js" });
 vm.runInNewContext(courseSource, context, { filename: "dist/course-import.js" });
 vm.runInNewContext(source, context, { filename: "dist/app.js" });
@@ -181,7 +188,7 @@ assert.equal(node("#module-actions").innerHTML, "", "people heading does not dup
 assert.equal(node("#theme-toggle").hidden, true, "theme control is hidden outside the homepage");
 assert.equal(node("#logout-button").hidden, true, "logout control is hidden outside the homepage");
 assert.match(content(), /Rajinder Afghan/, "existing student remains visible");
-context.window.SwimStudentImport = { parse: async () => [{ rowNumber: 2, values: ["Excel 測試學生", "6 - 11", "11 月", "2017", "男", "已付款", "14-11-26", "2026", "進階游泳課程", "1:1", "陳太", "+85291234567", "太子", "", "student@example.com", ""] }] };
+context.window.SwimStudentImport = { parse: async () => [{ rowNumber: 2, values: ["Excel 測試學生", "6 - 11", "11 月", "2017", "男", "已付款", "14-11-26", "2026", "進階游泳課程", "1:1", "陳太", "+852 9123 4567", "太子", "", "student@example.com", ""] }] };
 await click({ action: "import-students" });
 node("#student-import-file").files = [{ name: "students.xlsx" }];
 nodeHandlers.get("#student-import-file:change")();
@@ -195,9 +202,9 @@ assert.equal(importedStudent.enrollments.length, 1, "Excel import creates exactl
 assert.equal(importedStudent.enrollments[0].firstDate, "", "first lesson date remains blank for later completion");
 assert.equal(importedStudent.enrollments[0].discount, 0, "Excel import defaults the discount to zero");
 const importRow = (name, whatsapp) => ({ rowNumber: 2, values: [name, "6 - 11", "11 月", "2017", "男", "待確認，未付款", "14-11-26", "2026", "進階游泳課程", "1:1", "陳太", whatsapp, "太子", "", "", ""] });
-const duplicateExisting = importRow("現有號碼重複學生", "85291234567");
-const batchOriginal = { ...importRow("同批原學生", "98887777"), rowNumber: 3 };
-const duplicateBatch = { ...importRow("同批重複學生", "98887777"), rowNumber: 4 };
+const duplicateExisting = importRow("現有號碼重複學生", "+85291234567");
+const batchOriginal = { ...importRow("同批原學生", "+85298887777"), rowNumber: 3 };
+const duplicateBatch = { ...importRow("同批重複學生", "+852 9888 7777"), rowNumber: 4 };
 context.window.SwimStudentImport = { parse: async () => [duplicateExisting, batchOriginal, duplicateBatch] };
 await click({ action: "import-students" });
 node("#student-import-file").files = [{ name: "duplicates.xlsx" }];

@@ -3,6 +3,7 @@
 
   const LEGACY_KEY = "swim-class-balance.v1";
   const SUITE_KEY = "swim-class-suite.v2";
+  const CLOUD_KEY = "swim-class-cloud.v1";
   const OTHER_POOL_OPTION = "other-pool";
   const LOW_DEFAULT = 2;
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
@@ -80,6 +81,9 @@
     loggedIn: false,
     role: "",
     tutorPortal: null,
+    parentPortal: null,
+    parentFamilies: [],
+    parentCredential: null,
     tutorSyncStatus: "",
     tutorLeaveRequests: [],
     tutorAttendance: []
@@ -94,6 +98,16 @@
   let loginGeneration = 0;
   let loginAttemptActive = false;
   let pendingScheduleAddDate = "";
+  let cloudRevision = null;
+  let cloudStatus = "登入後可核對雲端資料。";
+  let cloudEnabled = false;
+  let cloudBusy = false;
+  let cloudSaveTimer;
+  let suppressCloudSave = false;
+  let cloudMarker = (() => {
+    try { return JSON.parse(localStorage.getItem(CLOUD_KEY)) || null; }
+    catch { return null; }
+  })();
 
   for (const student of state.students) {
     const match = String(student.studentNumber || "").match(/^([KA]\d{2})(\d{4})$/);
@@ -304,6 +318,128 @@
     localStorage.setItem(LEGACY_KEY, JSON.stringify(state.students));
     localStorage.setItem(SUITE_KEY, JSON.stringify(state.suite));
     if (state.loggedIn && state.role === "admin") state.tutorSyncStatus = "本機資料已變更，請重新同步導師工作台。";
+    if (cloudEnabled && !suppressCloudSave) queueCloudSave();
+  }
+
+  function cloudPayload() {
+    const { catalog, ...suite } = state.suite;
+    return { students: state.students, suite };
+  }
+
+  function cloudHash() {
+    const value = JSON.stringify(cloudPayload());
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i += 1) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+    return value.length + ":" + (hash >>> 0).toString(16);
+  }
+
+  function setCloudMarker(revision, hash) {
+    cloudRevision = revision;
+    cloudMarker = { revision, hash };
+    localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudMarker));
+    cloudEnabled = true;
+    cloudStatus = "已同步雲端版本 " + revision + "。";
+  }
+
+  function cloudCounts(data) {
+    return (data.students?.length || 0) + " 位學生、" + (data.suite?.lessonBookings?.length || 0) + " 堂課";
+  }
+
+  function applyCloudData(data) {
+    if (!Array.isArray(data.students) || !data.suite || typeof data.suite !== "object") throw new Error("雲端資料格式不正確。");
+    const { catalog, ...suite } = data.suite;
+    const previousStudents = state.students;
+    const previousSuite = state.suite;
+    suppressCloudSave = true;
+    try {
+      state.students = data.students;
+      state.suite = { ...defaultSuite(), ...suite, settings: { ...defaultSuite().settings, ...(suite.settings || {}) } };
+      saveAll();
+      setCloudMarker(data.revision, cloudHash());
+    } catch (error) {
+      state.students = previousStudents;
+      state.suite = previousSuite;
+      throw error;
+    } finally { suppressCloudSave = false; }
+    renderShell();
+  }
+
+  async function uploadCloudData(revision = cloudRevision) {
+    if (cloudBusy || !Number.isSafeInteger(revision)) return;
+    cloudBusy = true;
+    const payload = JSON.parse(JSON.stringify(cloudPayload()));
+    const snapshotHash = cloudHash();
+    try {
+      const result = await window.AdminAuth.saveData(revision, payload.students, payload.suite);
+      setCloudMarker(result.revision, snapshotHash);
+      if (cloudHash() !== snapshotHash) queueCloudSave();
+    } catch (error) {
+      cloudEnabled = false;
+      cloudStatus = error.message || "雲端未能同步；本機資料已保留。";
+      showToast(cloudStatus);
+    } finally {
+      cloudBusy = false;
+      if (state.currentModule === "settings") renderModule();
+    }
+  }
+
+  function queueCloudSave() {
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(() => uploadCloudData(), 800);
+  }
+
+  async function checkCloudData() {
+    if (state.role !== "admin" || !window.AdminAuth?.readData) return;
+    try {
+      const { data } = await window.AdminAuth.readData();
+      const localHash = cloudHash();
+      cloudRevision = data.revision;
+      if (!cloudMarker) {
+        cloudStatus = "雲端現有 " + cloudCounts(data) + "；請喺下方選擇首次上載或下載。";
+      } else if (localHash === cloudMarker.hash && data.revision >= cloudMarker.revision) {
+        if (data.revision > cloudMarker.revision) applyCloudData(data);
+        else { cloudEnabled = true; cloudStatus = "已同步雲端版本 " + data.revision + "。"; }
+      } else if (data.revision === cloudMarker.revision) {
+        cloudEnabled = true;
+        cloudStatus = "正在上載本機新變更。";
+        queueCloudSave();
+      } else {
+        cloudEnabled = false;
+        cloudStatus = "雲端及本機都有不同變更，請先匯出備份，再人手核對。";
+      }
+    } catch (error) {
+      cloudEnabled = false;
+      cloudStatus = (error.message || "無法讀取雲端資料") + "；本機資料仍然保留。";
+    }
+    if (state.currentModule === "settings") renderModule();
+  }
+
+  async function manualCloudSync(direction) {
+    if (state.role !== "admin") return;
+    if (cloudBusy) { showToast("正在同步資料，請稍後再試。"); return; }
+    try {
+      const { data } = await window.AdminAuth.readData();
+      cloudRevision = data.revision;
+      if (direction === "download") {
+        if (!window.confirm("雲端有 " + cloudCounts(data) + "；目前裝置有 " + cloudCounts(cloudPayload()) + "。下載會取代呢部裝置嘅本機資料。請先匯出備份。確定下載？")) return;
+        applyCloudData(data);
+      } else {
+        if (cloudMarker && data.revision > cloudMarker.revision) {
+          cloudEnabled = false;
+          cloudStatus = "雲端已有更新版本；請先匯出本機備份並核對，避免覆蓋其他裝置嘅變更。";
+          showToast(cloudStatus);
+          if (state.currentModule === "settings") renderModule();
+          return;
+        }
+        if (!window.confirm("目前裝置有 " + cloudCounts(cloudPayload()) + "；雲端有 " + cloudCounts(data) + "。上載會以目前裝置資料取代雲端學生與課堂，其他裝置稍後會收到新版本。確定上載？")) return;
+        await uploadCloudData(data.revision);
+      }
+      showToast(cloudStatus);
+    } catch (error) {
+      cloudStatus = error.message || "雲端連線失敗；本機資料已保留。";
+      showToast(cloudStatus);
+    }
+    if (state.currentModule === "settings") renderModule();
   }
 
   function clearLegacyRooms() {
@@ -477,6 +613,7 @@
     elements.featureGrid.innerHTML = FEATURES.map(featureCardHtml).join("");
     if (!state.loggedIn) showLoggedOut();
     else if (state.role === "tutor") renderTutorPortal();
+    else if (state.role === "parent") renderParentPortal();
     else if (state.currentModule) renderModule();
     else showHome();
   }
@@ -489,6 +626,7 @@
 
   function showHome() {
     if (state.role === "tutor") return renderTutorPortal();
+    if (state.role === "parent") return renderParentPortal();
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (state.currentModule === "month-pass") elements.moduleContent.innerHTML = "";
@@ -523,6 +661,8 @@
     state.loggedIn = false;
     state.role = "";
     state.tutorPortal = null;
+    state.parentPortal = null;
+    state.parentCredential = null;
     if (resetLogin) {
       loginGeneration += 1;
       state.currentModule = null;
@@ -593,6 +733,38 @@
       '<section class="panel"><div class="panel-heading"><div><h2>請假申請</h2><p>提交後由管理員處理。</p></div></div><form id="tutor-leave-form" class="tutor-leave-form"><label class="field"><span>開始日期</span><input name="startDate" type="date" required></label><label class="field"><span>結束日期</span><input name="endDate" type="date" required></label><label class="field tutor-leave-reason"><span>原因</span><textarea name="reason" maxlength="500" required></textarea></label><button class="button button-primary" type="submit">提交請假申請</button><p id="tutor-leave-error" class="form-error" role="alert"></p></form>' + (leaveRequests.length ? '<div class="list-stack tutor-leave-history">' + leaveRequests.map((item) => '<article class="list-row"><div class="row-main"><strong>' + escapeHtml(item.start_date + ' 至 ' + item.end_date) + '</strong><span>' + escapeHtml(item.reason) + '</span><span>' + escapeHtml(tutorLeaveStatus(item.status)) + '</span></div></article>').join('') + '</div>' : '<p class="helper-text">暫未有請假申請。</p>') + '</section>';
   }
 
+  function renderParentPortal() {
+    const portal = state.parentPortal || {};
+    const students = Array.isArray(portal.students) ? portal.students : [];
+    const bookings = Array.isArray(portal.bookings) ? portal.bookings : [];
+    const announcements = Array.isArray(portal.announcements) ? portal.announcements : [];
+    document.documentElement.classList?.remove("auth-logged-out");
+    document.body.classList.remove("auth-logged-out");
+    document.body.dataset.module = "parent-portal";
+    elements.homeView.hidden = true;
+    elements.loggedOutView.hidden = true;
+    elements.moduleView.hidden = false;
+    elements.moduleHeading.hidden = false;
+    elements.bottomNav.hidden = true;
+    elements.peopleTopActions.hidden = true;
+    elements.peopleMoreButton.hidden = true;
+    elements.locationTopActions.hidden = true;
+    elements.locationMoreButton.hidden = true;
+    elements.themeToggle.hidden = false;
+    elements.logoutButton.hidden = false;
+    elements.pageLabel.textContent = "家長／學員專區";
+    elements.moduleKicker.textContent = "專屬帳戶";
+    elements.moduleTitle.textContent = "課堂資訊";
+    elements.moduleDescription.textContent = "只顯示此登入帳戶獲授權嘅學生資料。";
+    elements.moduleActions.innerHTML = '<button class="button button-secondary" type="button" data-action="parent-refresh">更新資料</button>';
+    elements.moduleContent.innerHTML = '<section class="panel"><div class="panel-heading"><div><h2>' + escapeHtml(portal.loginEmail || "家長／學員") + '</h2><p>' + students.length + ' 位學生</p></div></div>' +
+      (students.length ? '<div class="list-stack">' + students.map((student) => '<article class="list-row"><div class="row-main"><strong>' + escapeHtml(student.name) + (student.studentNumber ? '（' + escapeHtml(student.studentNumber) + '）' : '') + '</strong><span>剩餘 ' + (Number(student.remaining) || 0) + ' 堂 · 未付 ' + (Number(student.unpaidLessons) || 0) + ' 堂</span><span>' + escapeHtml((student.enrollments || []).map((item) => item.courseName || "").filter(Boolean).join("、")) + '</span></div></article>').join('') + '</div>' : '<p class="helper-text">暫未有已連結學生。</p>') + '</section>' +
+      '<section class="panel"><div class="panel-heading"><div><h2>已編排課堂</h2></div></div>' +
+      (bookings.length ? '<div class="list-stack">' + bookings.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((booking) => '<article class="list-row"><div class="row-main"><strong>' + escapeHtml(booking.date + ' ' + booking.start + '–' + booking.end) + '</strong><span>' + escapeHtml([booking.courseName, booking.locationName].filter(Boolean).join(' · ')) + '</span><span>' + escapeHtml((booking.studentIds || []).map((id) => students.find((student) => student.id === id)?.name).filter(Boolean).join('、')) + '</span></div></article>').join('') + '</div>' : '<p class="helper-text">暫未有已編排課堂。</p>') + '</section>' +
+      '<section class="panel"><div class="panel-heading"><div><h2>公告</h2></div></div>' +
+      (announcements.length ? '<div class="list-stack">' + announcements.map((item) => '<article class="list-row"><div class="row-main"><strong>' + escapeHtml(item.title || "公告") + '</strong><span>' + escapeHtml(item.content || "") + '</span></div></article>').join('') + '</div>' : '<p class="helper-text">暫未有公告。</p>') + '</section>';
+  }
+
   function tutorAssignmentHtml(item) {
     const recorded = Array.isArray(state.tutorPortal?.attendance) ? state.tutorPortal.attendance : [];
     const students = Array.isArray(item.students) ? item.students : [];
@@ -620,7 +792,7 @@
     elements.moduleView.hidden = false;
     elements.bottomNav.hidden = false;
     renderModule();
-    if (id === "accounts") { refreshTutorLeaveRequests(); refreshTutorAttendance(); }
+    if (id === "accounts") { refreshTutorLeaveRequests(); refreshTutorAttendance(); refreshParentFamilies(); }
     setActiveNav(id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -632,6 +804,15 @@
       state.tutorLeaveRequests = Array.isArray(result.leaveRequests) ? result.leaveRequests : [];
       if (state.currentModule === "accounts") renderModule();
     } catch { /* The administrator can still use local accounts while the tutor service is unavailable. */ }
+  }
+
+  async function refreshParentFamilies() {
+    if (state.role !== "admin") return;
+    try {
+      const result = await window.AdminAuth.getParentPreview();
+      state.parentFamilies = Array.isArray(result.families) ? result.families : [];
+      if (state.currentModule === "accounts") renderModule();
+    } catch (error) { showToast(error.message || "未能核對家長帳戶。"); }
   }
 
   async function refreshTutorAttendance() {
@@ -698,7 +879,7 @@
       rooms: "排程的課堂泳池篩選，預約泳班時的地點選項，以及新增學生資料時學生偏好的泳班地點選項，均會使用此清單。舊有地點已從可選清單移除，現有泳班及預約記錄的地點名稱仍會保留。",
       payments: "記錄收款、自動增加堂數、查看收據與每月合計。",
       manual: "保存學生功課、課堂筆記與相片。",
-      accounts: "管理家長及導師的本機帳戶目錄，不儲存密碼。",
+      accounts: "管理導師資料及家長雲端登入；家長密碼只會喺建立或重設時顯示一次。",
       products: "建立可上架的課程產品、售價及產品圖片。",
       announcements: "發布活動、課程消息及停課通告。",
       settings: "設定品牌、帳戶類別、提醒門檻及資料備份。",
@@ -1591,7 +1772,15 @@
           ' 小時 · ' + (isShared ? '共享薪金待確認' : '預計人工 ' + formatMoney(amount)) + '</span></div><div class="row-actions"><button class="mini-button" type="button" data-action="edit-account" data-id="' + tutor.id +
           '">編輯</button><button class="mini-button danger" type="button" data-action="delete-account" data-id="' + tutor.id + '">刪除</button></div></article>';
       }).join("") + "</div>" : emptyHtml("🧑‍🏫", "未有導師", "按「新增導師」建立第一位導師。")) +
-      (preservedParents ? '<p class="helper-text accounts-preserved-note">已有 ' + preservedParents + ' 個家長帳戶資料獲保留，但不會出現在新增導師表單。</p>' : '') + "</section>";
+      (preservedParents ? '<p class="helper-text accounts-preserved-note">已有 ' + preservedParents + ' 個家長帳戶資料獲保留，但不會出現在新增導師表單。</p>' : '') + "</section>" + renderParentAccounts();
+  }
+
+  function renderParentAccounts() {
+    const families = state.parentFamilies || [];
+    const credential = state.parentCredential;
+    return '<section class="panel"><div class="panel-heading"><div><h2>家長／學員登入帳戶</h2><p>按已確認家庭關聯建立一個專屬登入；密碼只顯示一次，請親自交畀對應家長，唔好放入備份。</p></div><button class="button button-secondary" type="button" data-action="parent-preview">核對家庭</button></div>' +
+      (credential ? '<div class="setting-card" role="status"><strong>新帳戶已建立，請立即保存並安全交付：</strong><p>登入名稱：' + escapeHtml(credential.email) + '</p><p>一次顯示密碼：<code>' + escapeHtml(credential.password) + '</code></p><button class="mini-button" type="button" data-action="parent-hide-credential">我已保存，隱藏密碼</button></div>' : '') +
+      (families.length ? '<div class="list-stack">' + families.map((family) => '<article class="list-row"><div class="row-main"><strong>' + escapeHtml(family.guardian || family.email) + '</strong><span>' + escapeHtml(family.email) + ' · ' + escapeHtml(family.students.map((student) => student.name).join('、')) + '</span><span>' + (family.active ? '帳戶已啟用' : '尚未建立登入') + '</span></div><button class="mini-button" type="button" data-action="' + (family.active ? 'parent-rotate-password' : 'parent-provision') + '" data-id="' + escapeHtml(family.familyId) + '">' + (family.active ? '重設密碼' : '建立登入') + '</button></article>').join('') + '</div>' : '<p class="helper-text">先上載雲端學生資料，再核對家庭。</p>') + '</section>';
   }
 
   function attendanceLessonDetails(item) {
@@ -1763,7 +1952,9 @@
       '>淺色</option><option value="dark" ' + (settings.theme === "dark" ? "selected" : "") + '>深色</option></select></label></div></section>' +
       '<section class="setting-card"><h3>聯絡資料</h3><div class="inline-form">' + fieldInline("聯絡電郵", "contactEmail", "email", settings.contactEmail) +
       fieldInline("聯絡電話", "contactPhone", "tel", settings.contactPhone) + '</div><p class="helper-text">只輸入願意展示在聯絡頁的資料。</p></section>' +
-      '<section class="setting-card"><h3>資料管理</h3><p class="helper-text" style="margin-bottom:12px">資料目前只儲存在此瀏覽器。定期匯出備份可以避免清除瀏覽資料後遺失。</p>' +
+      '<section class="setting-card"><h3>雲端同步</h3><p class="helper-text" role="status">' + escapeHtml(cloudStatus) + '</p>' +
+      '<div class="card-actions"><button class="button button-secondary" type="button" data-action="cloud-upload">以上載此裝置為準</button><button class="button button-secondary" type="button" data-action="cloud-download">下載雲端資料</button></div></section>' +
+      '<section class="setting-card"><h3>資料管理</h3><p class="helper-text" style="margin-bottom:12px">定期匯出備份可以避免資料遺失；首次雲端同步前請保留各裝置備份。</p>' +
       '<div class="card-actions"><button class="button button-secondary" type="button" data-action="export-data">匯出備份</button><button class="button button-secondary" type="button" data-action="import-data">匯入備份</button>' +
       '<button class="button button-danger" type="button" data-action="reset-data">重設全部資料</button></div></section><div class="field-wide"><button class="button button-primary" type="submit">儲存設定</button></div></form>';
   }
@@ -1780,7 +1971,7 @@
 
   function renderHelp() {
     const faqs = [
-      ["學生資料會上載到雲端嗎？", "Version 1 的資料只儲存在目前瀏覽器，不會自動上載。轉換裝置前請在設定匯出備份。"],
+      ["學生資料會上載到雲端嗎？", "管理員於設定完成首次雲端同步後，學生及課堂變更會自動同步；首次使用另一裝置前，請先匯出本機備份再下載雲端資料。"],
       ["如何扣減一堂？", "到時間表或個人資訊，按學生的「完成一堂」。系統會扣減堂數並移到下一個固定上課日。"],
       ["取消課堂會扣堂嗎？", "不會。取消本堂會留下紀錄，再把下一堂移到下一個固定上課日。"],
       ["如何提醒續費？", "當堂數達到設定門檻，付款頁會列出學生。按「提醒」即可產生訊息，檢查後再自行發送。"],
@@ -4173,7 +4364,7 @@
   }
 
   function normalizeWhatsapp(value) {
-    return String(value || "").replace(/\D/g, "");
+    return window.SwimPhone.normalizeExisting(value);
   }
 
   function importTime(value) {
@@ -4237,19 +4428,21 @@
       if (!String(courseName || "").trim()) problems.push("課程名稱不能留空");
       if (!String(classSize || "").trim()) problems.push("課程人數不能留空");
       if (ageGroup && courseName && classSize && !course) problems.push("課程名稱及課程人數不適用於所選年齡組別");
+      const parsedPhone = window.SwimPhone.parse(whatsapp);
       if (!String(whatsapp || "").trim()) problems.push("WhatsApp 聯絡號碼不能留空");
-      else if (/\s/.test(String(whatsapp)) || !/^\+?\d+$/.test(String(whatsapp).trim())) problems.push("WhatsApp 聯絡號碼只可包含數字及開首的 +，不可有空格");
+      else if (parsedPhone.needsCountry) problems.push("WhatsApp 聯絡號碼須加入國際區號，例如香港 +852");
+      else if (!parsedPhone.e164) problems.push(parsedPhone.error || "WhatsApp 聯絡號碼格式無效");
       if (roomName && !room) problems.push("找不到課堂地點「" + roomName + "」");
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) problems.push("Supabase 電郵格式無效");
       if (password) problems.push("Supabase 密碼必須留空；網站不會從 Excel 儲存或上載密碼");
       if (problems.length) { errors.push("第 " + rowNumber + " 行：" + problems.join("；") + "。"); continue; }
       const fee = Number(course.fee) || 0;
       const duration = Number(course.duration) || 60;
-      candidates.push({ rowNumber, phoneKey: normalizeWhatsapp(whatsapp), duplicate: false, student: {
+      candidates.push({ rowNumber, phoneKey: parsedPhone.e164, duplicate: false, student: {
         id: makeId(), name: cleanName, ageGroup, gender: String(gender).trim(), recordDate, enrollmentYear: joinYear,
         enrollmentStatus: statusText === "已付款" ? "paid" : "pending", studentNumber: "",
         birthDate: "", birthMonth: minor && birthMonthText ? String(birthMonth) : "", birthYear: minor && birthYearText ? String(birthYear) : "",
-        guardianName: String(guardianName || "").trim(), whatsapp: String(whatsapp).trim(), email: String(email || "").trim(), homeMtr: String(homeMtr || "").trim(), schoolMtr: "", workMtr: "", photo: "",
+        guardianName: String(guardianName || "").trim(), whatsapp: parsedPhone.display, email: String(email || "").trim(), homeMtr: String(homeMtr || "").trim(), schoolMtr: "", workMtr: "", photo: "",
         enrollments: [{ id: makeId(), courseId: course.reference ? "" : course.id, courseName: course.name, ageGroup, pricingAgeGroup: course.ageGroup, classSize: course.classSize, firstDate: "", duration, originalFee: fee, discount: 0, netFee: fee }],
         courseId: course.reference ? "" : course.id, tutorId: "", weekday: 1, time: "18:00", nextTime: "18:00", prepaid: 0, remaining: 0, nextDate: "",
         roomId: room ? room.value : "", roomName: room ? room.label : "", bookingEnabled: false, bookingPolicy: "", status: "active", history: [], createdAt: new Date().toISOString()
@@ -4728,6 +4921,9 @@
       const payload = JSON.parse(await file.text());
       if (!payload || !Array.isArray(payload.students) || !payload.suite) throw new Error("檔案格式不正確。");
       if (!window.confirm("匯入會取代目前瀏覽器內所有泳堂管家資料，是否繼續？")) return;
+      cloudEnabled = false;
+      cloudMarker = null;
+      localStorage.removeItem(CLOUD_KEY);
       state.students = payload.students;
       state.suite = { ...defaultSuite(), ...payload.suite, settings: { ...defaultSuite().settings, ...(payload.suite.settings || {}) } };
       clearLegacyRooms();
@@ -4743,6 +4939,9 @@
 
   function resetData() {
     if (!window.confirm("這會清除目前瀏覽器內所有學生、課堂、付款及設定，而且不能復原。確定繼續？")) return;
+    cloudEnabled = false;
+    cloudMarker = null;
+    localStorage.removeItem(CLOUD_KEY);
     state.students = [];
     state.suite = defaultSuite();
     commit("所有本機資料已重設");
@@ -4863,6 +5062,28 @@
     if (action === "tutor-refresh" && state.role === "tutor") {
       try { state.tutorPortal = await window.AdminAuth.getTutorPortal(); renderTutorPortal(); }
       catch (error) { showToast(error.message || "未能更新導師資料。"); }
+      return;
+    }
+    if (action === "parent-refresh" && state.role === "parent") {
+      try { state.parentPortal = await window.AdminAuth.getParentPortal(); renderParentPortal(); }
+      catch (error) { showToast(error.message || "未能更新課堂資料。"); }
+      return;
+    }
+    if (action === "parent-preview" && state.role === "admin") return refreshParentFamilies();
+    if (action === "parent-hide-credential" && state.role === "admin") {
+      state.parentCredential = null;
+      return renderModule();
+    }
+    if ((action === "parent-provision" || action === "parent-rotate-password") && state.role === "admin") {
+      const family = state.parentFamilies.find((item) => item.familyId === id);
+      if (!family || family.active !== (action === "parent-rotate-password")) return;
+      const description = action === "parent-provision" ? "建立登入" : "重設密碼，原密碼會即時失效";
+      if (!window.confirm("將為「" + family.guardian + "」及 " + family.students.map((item) => item.name).join("、") + " 嘅 " + family.email + " 帳戶" + description + "。此帳戶可查看呢個家庭嘅課堂資料；新密碼只顯示一次。確定？")) return;
+      button.disabled = true;
+      try {
+        state.parentCredential = action === "parent-provision" ? await window.AdminAuth.provisionParent(id) : await window.AdminAuth.rotateParentPassword(id);
+        await refreshParentFamilies();
+      } catch (error) { button.disabled = false; showToast(error.message || "未能建立家長帳戶。"); }
       return;
     }
     if (action === "sync-tutor-portals" && state.role === "admin") {
@@ -5402,6 +5623,8 @@
     }
     if (action === "delete-announcement") return deleteFrom("announcements", id, "公告");
     if (action === "export-data") return exportData();
+    if (action === "cloud-upload") return manualCloudSync("upload");
+    if (action === "cloud-download") return manualCloudSync("download");
     if (action === "import-data") return elements.importData.click();
     if (action === "reset-data") return resetData();
     if (action === "copy-contact") {
@@ -5568,13 +5791,29 @@
 
   elements.studentImportConfirm.addEventListener("click", () => {
     if (!state.pendingStudentImport || !state.pendingStudentImport.length) return;
+    const incoming = state.pendingStudentImport;
+    const phones = new Set(incoming.map((student) => window.SwimPhone.normalizeExisting(student.whatsapp)).filter(Boolean));
+    const familiesToLink = [];
+    for (const phone of phones) {
+      const members = [...state.students, ...incoming].filter((student) => window.SwimPhone.normalizeExisting(student.whatsapp) === phone);
+      if (members.length < 2) continue;
+      const names = members.map((student) => student.name + (student.studentNumber ? "（" + student.studentNumber + "）" : "")).join("、");
+      if (!window.confirm("聯絡號碼 " + phone + " 亦用於 " + names + "。請確認佢哋係同一位家長／學員嘅資料？") ||
+        !window.confirm("是否同意將 " + names + " 一併關聯到最早學生嘅登入名稱？")) {
+        document.querySelector("#student-import-error").textContent = "請先修改重複聯絡號碼，或確認同一家庭後再匯入。";
+        return;
+      }
+      familiesToLink.push(members);
+    }
     const count = state.pendingStudentImport.length;
     const previousCounters = { ...state.suite.studentNumberCounters };
+    const previousStudents = JSON.parse(JSON.stringify(state.students));
     state.students.push(...state.pendingStudentImport);
+    familiesToLink.forEach(linkFamilyStudents);
     state.suite.studentNumberCounters = { ...state.suite.studentNumberCounters, ...(state.pendingStudentImportCounters || {}) };
     try { saveAll(); }
     catch {
-      state.students.splice(-count, count);
+      state.students = previousStudents;
       state.suite.studentNumberCounters = previousCounters;
       document.querySelector("#student-import-error").textContent = "瀏覽器儲存空間不足；未有匯入任何學員。請先備份現有資料。";
       return;
@@ -6177,6 +6416,10 @@
         const portal = await window.AdminAuth.getTutorPortal();
         if (generation !== loginGeneration) return;
         state.tutorPortal = portal;
+      } else if (role === "parent") {
+        const portal = await window.AdminAuth.getParentPortal();
+        if (generation !== loginGeneration) return;
+        state.parentPortal = portal;
       } else {
         const catalog = await window.AdminAuth.getCatalog();
         if (generation !== loginGeneration) return;
@@ -6193,6 +6436,7 @@
       loginGeneration += 1;
       elements.adminLoginForm.elements.password.value = "";
       renderShell();
+      if (role === "admin") await checkCloudData();
     } catch (error) {
       if (generation === loginGeneration) elements.adminLoginError.textContent = error.message || "登入失敗，請稍後再試。";
     } finally {
@@ -6289,6 +6533,11 @@
     if (!await window.AdminAuth.check() && state.loggedIn && generation === loginGeneration) {
       showLoggedOut(true);
       elements.adminLoginError.textContent = "登入已失效，請重新登入。";
+    } else if (state.loggedIn && state.role === "admin" && generation === loginGeneration) {
+      await checkCloudData();
+    } else if (state.loggedIn && state.role === "parent" && generation === loginGeneration) {
+      try { state.parentPortal = await window.AdminAuth.getParentPortal(); renderParentPortal(); }
+      catch { /* Keep the last authorized view until the connection returns. */ }
     }
   });
 

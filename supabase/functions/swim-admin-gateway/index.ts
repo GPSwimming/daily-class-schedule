@@ -2,6 +2,7 @@
 // the Supabase Auth session and a role-specific RLS-protected record.
 const projectUrl = Deno.env.get("SUPABASE_URL") || "";
 const apiKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || "";
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const recoveryReturnUrl = "https://gpswimming.github.io/daily-class-schedule/";
 const allowedOrigins = new Set([
   "https://gpswimming.github.io",
@@ -34,17 +35,20 @@ function hongKongToday() {
 
 async function roleForToken(token) {
   const commonHeaders = { apikey: apiKey, Authorization: "Bearer " + token };
-  const [user, allowlist, tutor] = await Promise.all([
+  const [user, allowlist, tutor, parent] = await Promise.all([
     fetch(projectUrl + "/auth/v1/user", { headers: commonHeaders }),
     fetch(projectUrl + "/rest/v1/swim_app_admin?select=user_id&limit=1", { headers: commonHeaders }),
-    fetch(projectUrl + "/rest/v1/swim_tutor_portal?select=email,user_id&active=eq.true&limit=1", { headers: commonHeaders })
+    fetch(projectUrl + "/rest/v1/swim_tutor_portal?select=email,user_id&active=eq.true&limit=1", { headers: commonHeaders }),
+    fetch(projectUrl + "/rest/v1/swim_parent_portal?select=user_id&active=eq.true&limit=1", { headers: commonHeaders })
   ]);
   if (!user.ok || !allowlist.ok) return "";
   const profile = await user.json();
   const admins = await allowlist.json();
   const tutors = tutor.ok ? await tutor.json() : [];
+  const parents = parent.ok ? await parent.json() : [];
   if (profile.id && Array.isArray(admins) && admins.some((row) => row.user_id === profile.id)) return "admin";
   if (profile.id && Array.isArray(tutors) && tutors.some((row) => row.user_id === profile.id)) return "tutor";
+  if (profile.id && Array.isArray(parents) && parents.some((row) => row.user_id === profile.id)) return "parent";
   return "";
 }
 
@@ -53,14 +57,14 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(origin) });
   if (request.method !== "POST") return reply(405, { message: "不支援此操作。" }, origin);
   if (!projectUrl || !apiKey) return reply(503, { message: "登入服務尚未完成設定。" }, origin);
-  if (Number(request.headers.get("content-length")) > 1048576) return reply(413, { message: "要求過大。" }, origin);
+  if (Number(request.headers.get("content-length")) > 5242880) return reply(413, { message: "要求過大。" }, origin);
 
   try {
     const raw = await request.text();
-    if (raw.length > 1048576) return reply(413, { message: "要求過大。" }, origin);
+    if (raw.length > 5242880) return reply(413, { message: "要求過大。" }, origin);
     const body = JSON.parse(raw);
     if (!body || typeof body !== "object") return reply(400, { message: "要求格式錯誤。" }, origin);
-    if (body.action !== "sync-tutors" && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
+    if (!["sync-tutors", "data-save"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
 
     if (body.action === "request-recovery") {
       if (typeof body.email !== "string" || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
@@ -98,6 +102,34 @@ Deno.serve(async (request) => {
     const role = token ? await roleForToken(token) : "";
     if (!role) return reply(401, { message: "登入已失效，請重新登入。" }, origin);
     if (body.action === "check") return reply(200, { ok: true, role }, origin);
+    if (role === "parent" && body.action === "parent-portal") {
+      if (!serviceKey) return reply(503, { message: "家長工作台尚未啟用。" }, origin);
+      const parentResponse = await fetch(projectUrl + "/rest/v1/swim_parent_portal?select=family_id,login_email&active=eq.true&limit=1", {
+        headers: { apikey: apiKey, Authorization: "Bearer " + token }
+      });
+      if (!parentResponse.ok) return reply(503, { message: "暫時無法核對家長帳戶。" }, origin);
+      const parent = (await parentResponse.json())[0];
+      if (!parent) return reply(403, { message: "家長帳戶尚未啟用。" }, origin);
+      const dataResponse = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students,suite&limit=1", {
+        headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey }
+      });
+      if (!dataResponse.ok) return reply(503, { message: "暫時無法讀取課堂資料。" }, origin);
+      const data = (await dataResponse.json())[0];
+      const own = (Array.isArray(data?.students) ? data.students : []).filter((student) =>
+        (student.parentFamilyId || student.id) === parent.family_id);
+      const ids = new Set(own.map((student) => student.id));
+      const students = own.map((student) => ({ id: student.id, name: student.name, studentNumber: student.studentNumber,
+        guardianName: student.guardianName, remaining: student.remaining, unpaidLessons: student.unpaidLessons,
+        enrollments: student.enrollments, history: student.history }));
+      const bookings = (Array.isArray(data?.suite?.lessonBookings) ? data.suite.lessonBookings : [])
+        .filter((booking) => Array.isArray(booking.studentIds) && booking.studentIds.some((id) => ids.has(id)))
+        .map((booking) => ({ id: booking.id, date: booking.date, start: booking.start, end: booking.end,
+          courseName: booking.courseName, locationName: booking.locationName || booking.poolName || booking.roomName || "",
+          studentIds: booking.studentIds.filter((id) => ids.has(id)) }));
+      const announcements = (Array.isArray(data?.suite?.announcements) ? data.suite.announcements : [])
+        .filter((item) => item.status === "active").map((item) => ({ title: item.title, content: item.content || item.body || "" }));
+      return reply(200, { loginEmail: parent.login_email, students, bookings, announcements }, origin);
+    }
     if (body.action === "month-pass-asset") {
       if (role !== "admin") return reply(403, { message: "月票只限管理員查閱。" }, origin);
       const assets = new Map([
@@ -201,6 +233,89 @@ Deno.serve(async (request) => {
       return reply(200, { ok: true }, origin);
     }
     if (role !== "admin") return reply(403, { message: "此操作只限管理員。" }, origin);
+    if (["parent-preview", "parent-provision", "parent-rotate-password"].includes(body.action)) {
+      if (!serviceKey) return reply(503, { message: "家長帳戶服務尚未設定。" }, origin);
+      const dataResponse = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students&limit=1", {
+        headers: { apikey: apiKey, Authorization: "Bearer " + token }
+      });
+      if (!dataResponse.ok) return reply(503, { message: "暫時無法核對學生資料。" }, origin);
+      const students = (await dataResponse.json())[0]?.students;
+      if (!Array.isArray(students)) return reply(503, { message: "雲端學生資料尚未上載。" }, origin);
+      const groups = new Map();
+      for (const student of students) {
+        if (!student || !student.id || !/^[KA]\d{6}$/.test(student.studentNumber || "")) continue;
+        const familyId = student.parentFamilyId || student.id;
+        if (!groups.has(familyId)) groups.set(familyId, []);
+        groups.get(familyId).push(student);
+      }
+      const families = [...groups].map(([familyId, members]) => {
+        const anchor = students.find((student) => student.id === familyId) || members[0];
+        return { familyId, email: anchor.studentNumber + "@gpswimming.com",
+          guardian: anchor.guardianName || anchor.name, students: members.map((student) => ({ id: student.id, name: student.name, number: student.studentNumber })) };
+      });
+      const linkedResponse = await fetch(projectUrl + "/rest/v1/swim_parent_portal?select=user_id,family_id,login_email,active", {
+        headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey }
+      });
+      if (!linkedResponse.ok) return reply(503, { message: "家長帳戶資料表尚未啟用。" }, origin);
+      const linked = await linkedResponse.json();
+      if (body.action === "parent-preview") return reply(200, { families: families.map((family) => ({
+        ...family, active: linked.some((row) => row.family_id === family.familyId && row.active)
+      })) }, origin);
+      const family = families.find((item) => item.familyId === body.familyId);
+      if (!family) return reply(400, { message: "找不到合資格的家長資料。" }, origin);
+      if (body.action === "parent-rotate-password") {
+        const account = linked.find((row) => row.family_id === family.familyId && row.active);
+        if (!account) return reply(404, { message: "呢個家庭未有已啟用帳戶。" }, origin);
+        const bytes = crypto.getRandomValues(new Uint8Array(24));
+        const password = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        const changed = await fetch(projectUrl + "/auth/v1/admin/users/" + account.user_id, {
+          method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+          body: JSON.stringify({ password })
+        });
+        if (!changed.ok) return reply(503, { message: "未能重設密碼，請稍後再試。" }, origin);
+        return reply(200, { email: family.email, password, students: family.students }, origin);
+      }
+      if (linked.some((row) => row.family_id === family.familyId || row.login_email === family.email))
+        return reply(409, { message: "呢個家庭已經有登入帳戶；請先核對現有帳戶。" }, origin);
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const password = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+      const created = await fetch(projectUrl + "/auth/v1/admin/users", {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+        body: JSON.stringify({ email: family.email, password, email_confirm: true })
+      });
+      if (!created.ok) return reply(409, { message: "登入名稱已存在或暫時無法建立；請在 Supabase Auth 核對。" }, origin);
+      const user = await created.json();
+      const linkedUser = await fetch(projectUrl + "/rest/v1/swim_parent_portal", {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+        body: JSON.stringify({ user_id: user.id, family_id: family.familyId, login_email: family.email, active: true })
+      });
+      if (!linkedUser.ok) return reply(503, { message: "登入名稱已建立，但未能連結學生；此帳戶目前無權讀取資料，請聯絡管理員核對。" }, origin);
+      return reply(200, { email: family.email, password, students: family.students }, origin);
+    }
+    if (body.action === "data-read" || body.action === "data-save") {
+      const dataUrl = projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students,suite,revision,updated_at";
+      const authHeaders = { apikey: apiKey, Authorization: "Bearer " + token };
+      const current = await fetch(dataUrl, { headers: authHeaders });
+      if (!current.ok) return reply(503, { message: "暫時無法讀取雲端資料。" }, origin);
+      const rows = await current.json();
+      const existing = rows[0];
+      if (!existing) return reply(503, { message: "雲端資料表尚未初始化。" }, origin);
+      if (body.action === "data-read") return reply(200, { data: existing }, origin);
+      if (!Number.isSafeInteger(body.revision) || body.revision < 0 ||
+        !Array.isArray(body.students) || !body.suite || typeof body.suite !== "object" || Array.isArray(body.suite) ||
+        body.students.length > 10000) return reply(400, { message: "同步資料格式錯誤。" }, origin);
+      if (existing.revision !== body.revision) return reply(409, { message: "另一裝置已更新資料；請先核對新版本。", revision: existing.revision }, origin);
+      const suite = { ...body.suite, catalog: existing.suite?.catalog };
+      const saved = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&revision=eq." + body.revision + "&select=revision,updated_at", {
+        method: "PATCH",
+        headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify({ students: body.students, suite, revision: body.revision + 1, updated_at: new Date().toISOString() })
+      });
+      if (!saved.ok) return reply(503, { message: "雲端未能儲存資料，本機資料仍然保留。" }, origin);
+      const updated = await saved.json();
+      if (!updated.length) return reply(409, { message: "另一裝置剛更新資料；本機資料仍然保留。" }, origin);
+      return reply(200, { revision: updated[0].revision, updatedAt: updated[0].updated_at }, origin);
+    }
     if (body.action === "sync-tutors") {
       if (!Array.isArray(body.items) || body.items.length > 200) return reply(400, { message: "導師資料格式錯誤。" }, origin);
       const response = await fetch(projectUrl + "/rest/v1/rpc/swim_sync_tutor_portals", {

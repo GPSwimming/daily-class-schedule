@@ -55,7 +55,7 @@
     const revision = sessionRevision;
     const result = await request("login", { email, password });
     if (revision !== sessionRevision) throw new Error("登入流程已重設，請重新登入。");
-    if (!result.accessToken || !Number.isFinite(result.expiresIn) || result.expiresIn <= 0 || ![undefined, "admin", "tutor"].includes(result.role)) throw new Error("登入服務回應無效，請稍後再試。");
+    if (!result.accessToken || !Number.isFinite(result.expiresIn) || result.expiresIn <= 0 || ![undefined, "admin", "tutor", "parent"].includes(result.role)) throw new Error("登入服務回應無效，請稍後再試。");
     accessToken = result.accessToken;
     role = result.role || "admin";
     const issuedForMs = result.expiresIn * 1000;
@@ -97,6 +97,16 @@
     return request("catalog", {}, accessToken);
   }
 
+  async function readData() {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("data-read", {}, accessToken);
+  }
+
+  async function saveData(revision, students, suite) {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("data-save", { revision, students, suite }, accessToken);
+  }
+
   async function getMonthPassAsset(name) {
     if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
     const response = await fetch(endpoint, {
@@ -117,6 +127,26 @@
   async function getTutorPortal() {
     if (role !== "tutor") throw new Error("請先登入導師帳戶。");
     return request("tutor-portal", {}, accessToken);
+  }
+
+  async function getParentPortal() {
+    if (role !== "parent") throw new Error("請先登入家長帳戶。");
+    return request("parent-portal", {}, accessToken);
+  }
+
+  async function getParentPreview() {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("parent-preview", {}, accessToken);
+  }
+
+  async function provisionParent(familyId) {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("parent-provision", { familyId }, accessToken);
+  }
+
+  async function rotateParentPassword(familyId) {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("parent-rotate-password", { familyId }, accessToken);
   }
 
   async function requestTutorLeave(startDate, endDate, reason) {
@@ -187,8 +217,14 @@
     check,
     signOut,
     getCatalog,
+    readData,
+    saveData,
     getMonthPassAsset,
     getTutorPortal,
+    getParentPortal,
+    getParentPreview,
+    provisionParent,
+    rotateParentPassword,
     requestTutorLeave,
     markTutorAttendance,
     syncTutors,

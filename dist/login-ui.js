@@ -150,6 +150,10 @@
   recoveryForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     recoveryError.textContent = "";
+    if (/^[KA]\d{6}@gpswimming\.com$/i.test(recoveryForm.elements.email.value.trim())) {
+      recoveryError.textContent = "此登入名稱並非可收信電郵；請聯絡管理員重設密碼。";
+      return;
+    }
     const button = document.querySelector("#auth-recovery-send");
     button.disabled = true;
     button.textContent = words[language].sending;

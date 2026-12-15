@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
@@ -9,6 +10,13 @@ let logoutCalls = 0;
 let recoveryCalls = 0;
 let recoveryUrl = "";
 let recoveryLimited = false;
+const parentLinks = [{ user_id: "parent-id", family_id: "family-1", login_email: "K260001@gpswimming.com", active: true }];
+let createdParentPassword = "";
+let cloudData = { revision: 1, updated_at: "2026-12-15T00:00:00Z", students: [
+  { id: "family-1", name: "小明", studentNumber: "K260001", parentFamilyId: "family-1" },
+  { id: "family-2", name: "另一家庭", studentNumber: "K260002", parentFamilyId: "family-2" }
+], suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] },
+  lessonBookings: [{ id: "lesson-1", date: "2026-12-15", start: "10:00", end: "11:00", studentIds: ["family-1", "family-2"], courseName: "進階游泳課程" }] } };
 const fetchMock = async (url, options = {}) => {
   if (url.includes("/auth/v1/recover?")) {
     recoveryCalls += 1;
@@ -19,11 +27,11 @@ const fetchMock = async (url, options = {}) => {
   if (url.includes("grant_type=password")) {
     const { email, password } = JSON.parse(options.body);
     if (password !== "test-password") return new Response("{}", { status: 400 });
-    return Response.json({ access_token: email === "admin@example.com" ? "admin-token" : email === "coach@example.com" ? "coach-token" : "other-token", expires_in: 3600 });
+    return Response.json({ access_token: email === "admin@example.com" ? "admin-token" : email === "coach@example.com" ? "coach-token" : email === "parent@example.com" ? "parent-token" : "other-token", expires_in: 3600 });
   }
   if (url.endsWith("/auth/v1/user")) {
     if (options.method === "PUT") return Response.json({ id: "admin-id" });
-    return Response.json({ id: options.headers.Authorization === "Bearer admin-token" ? "admin-id" : options.headers.Authorization === "Bearer coach-token" ? "coach-id" : "other-id" });
+    return Response.json({ id: options.headers.Authorization === "Bearer admin-token" ? "admin-id" : options.headers.Authorization === "Bearer coach-token" ? "coach-id" : options.headers.Authorization === "Bearer parent-token" ? "parent-id" : "other-id" });
   }
   if (url.includes("swim_app_admin?")) {
     return Response.json(options.headers.Authorization === "Bearer admin-token" ? [{ user_id: "admin-id" }] : []);
@@ -31,20 +39,43 @@ const fetchMock = async (url, options = {}) => {
   if (url.includes("swim_tutor_portal?")) {
     return Response.json(options.headers.Authorization === "Bearer coach-token" ? [{ email: "coach@example.com", user_id: "coach-id", snapshot: { profiles: [{ name: "Alex 感統" }, { name: "Alex 進階" }], summary: { classes: 2, hours: 1 }, assignments: [{ id: "lesson-1", date: "2026-11-12", students: [{ id: "student-1", name: "小明" }] }] } }] : []);
   }
+  if (url.includes("swim_parent_portal?")) {
+    return Response.json(options.headers.Authorization === "Bearer service-only-test-key" ? parentLinks :
+      options.headers.Authorization === "Bearer parent-token" ? parentLinks.filter((row) => row.user_id === "parent-id") : []);
+  }
+  if (url.endsWith("/rest/v1/swim_parent_portal") && options.method === "POST") {
+    parentLinks.push(JSON.parse(options.body));
+    return Response.json({});
+  }
+  if (url.endsWith("/auth/v1/admin/users") && options.method === "POST") {
+    const body = JSON.parse(options.body);
+    createdParentPassword = body.password;
+    assert.equal(body.email_confirm, true, "synthetic login does not require email delivery");
+    return Response.json({ id: "parent-2-id" });
+  }
+  if (url.endsWith("/auth/v1/admin/users/parent-2-id") && options.method === "PUT") {
+    createdParentPassword = JSON.parse(options.body).password;
+    return Response.json({ id: "parent-2-id" });
+  }
   if (url.includes("swim_tutor_leave?")) return Response.json([]);
   if (url.endsWith("/rest/v1/swim_tutor_leave")) return Response.json({});
   if (url.includes("swim_tutor_attendance?")) return Response.json([]);
   if (url.endsWith("/rest/v1/swim_tutor_attendance")) return Response.json([{ id: "att-1", status: JSON.parse(options.body).status }]);
   if (url.endsWith("/rest/v1/rpc/swim_sync_tutor_portals")) return Response.json(1);
   if (url.includes("swim_app_data?")) {
-    return Response.json([{ suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] } } }]);
+    if (options.method === "PATCH") {
+      if (!url.includes("revision=eq." + cloudData.revision)) return Response.json([]);
+      cloudData = { ...cloudData, ...JSON.parse(options.body) };
+      return Response.json([{ revision: cloudData.revision, updated_at: cloudData.updated_at }]);
+    }
+    return Response.json([cloudData]);
   }
   if (url.endsWith("/auth/v1/logout")) { logoutCalls += 1; return Response.json({}); }
   throw new Error("Unexpected URL: " + url);
 };
 vm.runInNewContext(edgeSource, {
-  Deno: { env: { get: (name) => ({ SUPABASE_URL: "https://example.supabase.co", SUPABASE_ANON_KEY: "server-only-test-key" })[name] }, serve: (callback) => { handler = callback; } },
-  fetch: fetchMock, Response, console
+  Deno: { env: { get: (name) => ({ SUPABASE_URL: "https://example.supabase.co", SUPABASE_ANON_KEY: "server-only-test-key", SUPABASE_SERVICE_ROLE_KEY: "service-only-test-key" })[name] }, serve: (callback) => { handler = callback; } },
+  fetch: fetchMock, Response, console, crypto: webcrypto, btoa
 });
 const send = (body, token) => handler(new Request("https://example.supabase.co/functions/v1/swim-admin-gateway", {
   method: "POST",
@@ -73,6 +104,15 @@ assert.equal((await admin.json()).accessToken, "admin-token");
 const coach = await send({ action: "login", email: "coach@example.com", password: "test-password" });
 assert.equal(coach.status, 200, "linked coach can log in");
 assert.equal((await coach.json()).role, "tutor");
+const parentLogin = await send({ action: "login", email: "parent@example.com", password: "test-password" });
+assert.equal((await parentLogin.json()).role, "parent", "linked family account can log in");
+assert.equal((await send({ action: "data-read" }, "parent-token")).status, 403, "parent cannot read the complete cloud dataset");
+const parentPortal = await send({ action: "parent-portal" }, "parent-token");
+assert.equal(parentPortal.status, 200);
+const parentView = await parentPortal.json();
+assert.deepEqual(parentView.students.map((student) => student.id), ["family-1"], "parent sees only own students");
+assert.deepEqual(parentView.bookings[0].studentIds, ["family-1"], "parent booking excludes other family IDs");
+assert.equal((await send({ action: "parent-portal" }, "coach-token")).status, 403, "coach cannot read parent portal");
 assert.equal((await send({ action: "catalog" }, "coach-token")).status, 403, "coach cannot read admin catalog");
 const portal = await send({ action: "tutor-portal" }, "coach-token");
 assert.equal(portal.status, 200, "coach can read only own portal");
@@ -90,6 +130,27 @@ assert.equal((await send({ action: "catalog" })).status, 401, "anonymous visitor
 const catalogResponse = await send({ action: "catalog" }, "admin-token");
 assert.equal(catalogResponse.status, 200, "administrator can read catalog");
 assert.equal((await catalogResponse.json()).courses[0].name, "課程甲");
+assert.equal((await send({ action: "data-read" }, "admin-token")).status, 200, "admin can read complete cloud data");
+const familiesBefore = await (await send({ action: "parent-preview" }, "admin-token")).json();
+assert.equal(familiesBefore.families.length, 2, "confirmed families get separate parent accounts");
+assert.equal(familiesBefore.families[0].active, true);
+assert.equal(familiesBefore.families[1].active, false);
+assert.equal((await send({ action: "parent-preview" }, "parent-token")).status, 403, "parent cannot list other families");
+const provision = await send({ action: "parent-provision", familyId: "family-2" }, "admin-token");
+assert.equal(provision.status, 200, "admin can create one login for a confirmed family");
+const newParent = await provision.json();
+assert.equal(newParent.email, "K260002@gpswimming.com");
+assert.equal(newParent.password, createdParentPassword, "new password is returned once for handoff");
+assert.equal(parentLinks.length, 2, "new Auth account is linked to exactly one family");
+assert.equal((await send({ action: "parent-provision", familyId: "family-2" }, "admin-token")).status, 409, "duplicate family login is blocked");
+const rotated = await (await send({ action: "parent-rotate-password", familyId: "family-2" }, "admin-token")).json();
+assert.equal(rotated.password, createdParentPassword, "password rotation returns the new password once");
+assert.notEqual(rotated.password, newParent.password, "password rotation replaces the prior credential");
+assert.equal((await send({ action: "data-save", revision: 0, students: [], suite: {} }, "admin-token")).status, 409, "stale revision is rejected");
+assert.equal((await send({ action: "data-save", revision: 1, students: cloudData.students, suite: { lessonBookings: [] } }, "admin-token")).status, 200, "admin can save current revision");
+assert.equal(cloudData.revision, 2);
+assert.ok(cloudData.suite.catalog.courses.length, "protected catalog survives a full data save");
+assert.equal((await send({ action: "data-save", revision: 2, students: [], suite: {} }, "parent-token")).status, 403, "parent cannot replace cloud data");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" })).status, 401, "anonymous user cannot change password");
 assert.equal((await send({ action: "reset-password", password: "short" }, "admin-token")).status, 400, "weak replacement password is rejected");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" }, "admin-token")).status, 200, "verified admin recovery session can change password");

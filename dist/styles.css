@@ -2009,6 +2009,7 @@ body[data-module="schedule"], body[data-module="schedule"] .module-view, body[da
   .schedule-zoom { right: max(36px, calc((100vw - 76px - 1080px) / 2 + 8px)); bottom: 20px; }
   body { padding-left: 76px; transition: padding-left 190ms ease; }
   body.nav-expanded { padding-left: 190px; }
+  body[data-module="parent-portal"], body.nav-expanded[data-module="parent-portal"] { padding-left: 0; }
   .app-shell { width: 100%; padding: 0 28px 32px; }
   .topbar { margin-inline: -28px; padding-inline: 28px; }
   .topbar .brand-icon { display: none; }
