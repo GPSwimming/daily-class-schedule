@@ -27,6 +27,16 @@ function reply(status, body, origin) {
   return new Response(JSON.stringify(body), { status, headers: headers(origin) });
 }
 
+async function credentialFailure(response, origin, accountName) {
+  const error = await response.json().catch(() => ({}));
+  const detail = String(error.msg || error.message || error.error_description || "");
+  if (error.code === "weak_password" || /password should contain|password.*(weak|short|at least)/i.test(detail))
+    return reply(400, { message: "密碼未符合 Supabase 規則：須為 8–128 字元，並包含大寫英文字母、小寫英文字母、數字及符號（例如 !、@、#、$）。" }, origin);
+  if (error.code === "email_exists" || /already (registered|exists)|email.*exists/i.test(detail))
+    return reply(409, { message: accountName + "登入電郵已被使用，請核對現有帳戶。" }, origin);
+  return reply(response.status >= 500 ? 503 : 400, { message: accountName + "登入暫時未能設定，請稍後再試。" }, origin);
+}
+
 function hongKongToday() {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Hong_Kong", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
@@ -275,7 +285,7 @@ Deno.serve(async (request) => {
           method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
           body: JSON.stringify({ password })
         });
-        if (!changed.ok) return reply(503, { message: "未能重設密碼，請稍後再試。" }, origin);
+        if (!changed.ok) return credentialFailure(changed, origin, "家長");
         return reply(200, body.action === "student-credential" ? { email: family.email, students: family.students, created: false } : { email: family.email, password, students: family.students }, origin);
       }
       if (linked.some((row) => row.family_id === family.familyId || row.login_email === family.email))
@@ -286,7 +296,7 @@ Deno.serve(async (request) => {
         method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
         body: JSON.stringify({ email: family.email, password, email_confirm: true })
       });
-      if (!created.ok) return reply(409, { message: "登入名稱已存在或暫時無法建立；請在 Supabase Auth 核對。" }, origin);
+      if (!created.ok) return credentialFailure(created, origin, "家長");
       const user = await created.json();
       const linkedUser = await fetch(projectUrl + "/rest/v1/swim_parent_portal", {
         method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
@@ -315,7 +325,7 @@ Deno.serve(async (request) => {
           method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
           body: JSON.stringify({ password: body.password })
         });
-        if (!changed.ok) return reply(503, { message: "未能修改導師密碼。" }, origin);
+        if (!changed.ok) return credentialFailure(changed, origin, "導師");
         return reply(200, { email, created: false }, origin);
       }
       if (old && !old.active && oldEmail !== email) {
@@ -323,14 +333,14 @@ Deno.serve(async (request) => {
           method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
           body: JSON.stringify({ email, email_confirm: true, password: body.password })
         });
-        if (!changed.ok) return reply(409, { message: "導師電郵已被使用或未能修改登入。" }, origin);
+        if (!changed.ok) return credentialFailure(changed, origin, "導師");
         return reply(200, { email, created: false }, origin);
       }
       const created = await fetch(projectUrl + "/auth/v1/admin/users", {
         method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
         body: JSON.stringify({ email, password: body.password, email_confirm: true })
       });
-      if (!created.ok) return reply(409, { message: "導師登入電郵已存在；請核對帳戶。" }, origin);
+      if (!created.ok) return credentialFailure(created, origin, "導師");
       return reply(200, { email, created: true }, origin);
     }
     if (body.action === "data-read" || body.action === "data-save") {

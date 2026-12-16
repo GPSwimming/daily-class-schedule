@@ -311,7 +311,7 @@
           <fieldset class="tutor-course-field"><legend>可負責課程</legend><div id="tutor-course-options" class="tutor-course-options"></div></fieldset>
           <label class="student-floating tutor-floating tutor-hourly-field"><input name="hourlyRate" type="number" min="0" max="99999" step="0.01" inputmode="decimal" placeholder=" " /><i class="tutor-hourly-prefix" aria-hidden="true">$</i><span>教練時薪 (HKD)</span><small class="helper-text">本月人工＝教練時薪 × 本月已完成游泳班時數。</small></label>
           <label class="field"><span>Supabase 登入電郵</span><input name="email" type="email" autocomplete="email" placeholder="name@example.com" /><small class="helper-text">相同電郵可連結多個導師身分；輸入後會要求確認。電話相同亦會另行確認。</small></label>
-          <label class="field"><span>導師登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元" /><small class="helper-text">儲存時建立或修改 Supabase 登入。密碼不會寫入備份；共用電郵嘅導師亦共用登入。</small></label>
+          <label class="field"><span>導師登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元" /><small class="helper-text">須為 8–128 字元，至少有 1 個大寫英文字母、1 個小寫英文字母、1 個數字及 1 個符號（例如 !、@、#、$）。儲存時建立或修改 Supabase 登入；密碼不會寫入備份。共用電郵嘅導師亦共用登入。</small><small class="password-feedback" data-password-feedback hidden aria-live="polite"></small></label>
           <label class="field"><span>再次輸入登入密碼</span><input name="loginPasswordConfirm" type="password" autocomplete="new-password" maxlength="128" placeholder="再次輸入密碼" /></label>
         </div>
         <fieldset class="tutor-availability"><legend>可授課時段（可選）</legend><p>選取導師通常可以授課的時段。</p><div id="tutor-availability-grid"></div></fieldset>

@@ -1374,6 +1374,8 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 }
 
 .helper-text { margin: 9px 0 0; color: var(--muted); font-size: 0.68rem; line-height: 1.55; }
+.password-feedback { display: block; margin: 6px 0 0; color: #b3261e; font-size: 0.72rem; font-weight: 700; line-height: 1.45; }
+.password-feedback[hidden] { display: none; }
 
 .empty-state {
   padding: 34px 18px;

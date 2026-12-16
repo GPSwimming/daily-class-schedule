@@ -2162,7 +2162,7 @@
       '<div class="student-location-stack">' + studentLocationPickerHtml(item.roomId || "", roomOptions) +
       '<div class="student-other-pool-field" id="student-other-pool-field"' + (item.roomId === OTHER_POOL_OPTION ? '' : ' hidden') + '>' + studentFloatingField("otherPoolName", "其他泳池 (請註明)", item.roomId === OTHER_POOL_OPTION ? item.roomName || "" : "", { maxlength: 120 }) + '</div></div>' +
       '<div class="field student-wide student-email-field"><label for="student-email-local">電郵（稍後登入用）</label><div class="student-email-control"><input id="student-email-local" name="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._%+\\-]*" value="' + escapeHtml(editableEmail.toLocaleLowerCase().endsWith("@gpswimming.com") && editableEmail.split("@")[0] !== item.studentNumber ? editableEmail.split("@")[0] : "") + '" aria-label="電郵名稱"><span>@gpswimming.com</span></div>' + (item.parentAccountEmail ? '<small class="helper-text">現時與同一位家長嘅學生共用 ' + escapeHtml(item.parentAccountEmail) + '。</small>' : item.email && !item.email.toLocaleLowerCase().endsWith("@gpswimming.com") ? '<small class="helper-text">現有電郵：' + escapeHtml(item.email) + '。未輸入新名稱前會保留。</small>' : '') + '</div>' +
-      '<label class="field student-wide"><span>家長登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元"><small class="helper-text">儲存時建立或修改同一家庭共用嘅 Supabase 登入；須為已編號學生。密碼不會寫入備份。</small></label>' +
+      '<label class="field student-wide"><span>家長登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元"><small class="helper-text">須為 8–128 字元，至少有 1 個大寫英文字母、1 個小寫英文字母、1 個數字及 1 個符號（例如 !、@、#、$）。儲存時建立或修改同一家庭共用嘅 Supabase 登入；密碼不會寫入備份。</small><small class="password-feedback" data-password-feedback hidden aria-live="polite"></small></label>' +
       '<label class="field student-wide"><span>再次輸入登入密碼</span><input name="loginPasswordConfirm" type="password" autocomplete="new-password" maxlength="128" placeholder="再次輸入密碼"></label>';
   }
 
@@ -2489,6 +2489,7 @@
     elements.formFields.innerHTML = studentFormHtml(item);
     state.studentFormPhoto = item ? item.photo || "" : "";
     const form = elements.dynamicForm;
+    form.elements.loginPassword?.addEventListener("input", () => updateLoginPasswordFeedback(form));
     document.querySelector("#student-record-date-picker").value = studentRecordDateYmd(form.elements.recordDate.value);
     form.dataset.recordDateYmd = studentRecordDateYmd(form.elements.recordDate.value);
     renderStudentYears(form, item && item.enrollmentYear || studentJoiningYears(form.dataset.recordDateYmd)[0]);
@@ -2507,11 +2508,36 @@
     if (student) requestAnimationFrame(() => form.elements.name.focus());
   }
 
+  function loginPasswordIssues(password) {
+    const issues = [];
+    if (password.length < 8) issues.push("至少 8 個字元");
+    if (password.length > 128) issues.push("最多 128 個字元");
+    if (!/[A-Z]/.test(password)) issues.push("1 個大寫英文字母");
+    if (!/[a-z]/.test(password)) issues.push("1 個小寫英文字母");
+    if (!/[0-9]/.test(password)) issues.push("1 個數字");
+    if (!Array.from(password).some((character) => "!@#$%^&*() +-=[]{};'\\:\"|<>?,./`~".includes(character))) issues.push("1 個符號（例如 !、@、#、$）");
+    return issues;
+  }
+
+  function validateLoginPassword(password) {
+    const issues = loginPasswordIssues(password);
+    if (issues.length) throw new Error("登入密碼尚欠：" + issues.join("、") + "。");
+  }
+
+  function updateLoginPasswordFeedback(form) {
+    const feedback = form.querySelector("[data-password-feedback]");
+    const password = form.elements.loginPassword?.value || "";
+    if (!feedback) return;
+    const issues = password ? loginPasswordIssues(password) : [];
+    feedback.hidden = !issues.length;
+    feedback.textContent = issues.length ? "密碼尚欠：" + issues.join("、") + "。" : "";
+  }
+
   async function saveStudentWithCredential(data, form) {
     const password = String(data.loginPassword || "");
     const confirmation = String(data.loginPasswordConfirm || "");
     if (password !== confirmation) throw new Error("兩次輸入嘅密碼不一致。");
-    if (password && (password.length < 8 || password.length > 128)) throw new Error("登入密碼須為 8 至 128 個字元。");
+    if (password) validateLoginPassword(password);
     if (password && state.role !== "admin") throw new Error("只有管理員可以設定登入密碼。");
     if (password && data.enrollmentStatus !== "已付款" && !data.id) throw new Error("先將新學生設為已付款並編配學生編號，先可以建立登入。");
     if (password && !window.confirm("儲存後會即時建立或修改同一家庭共用嘅家長登入密碼。原有密碼會失效；同一家庭嘅其他學生亦會共用新密碼。確定？")) return null;
@@ -5760,6 +5786,10 @@
     document.body.classList.toggle("modal-open", elements.bookingDialog.open || elements.formDialog.open);
   });
 
+  elements.tutorForm.addEventListener("input", (event) => {
+    if (event.target.name === "loginPassword") updateLoginPasswordFeedback(elements.tutorForm);
+  });
+
   elements.tutorForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!elements.tutorForm.reportValidity()) return;
@@ -5772,7 +5802,9 @@
     const password = String(data.get("loginPassword") || "");
     const confirmation = String(data.get("loginPasswordConfirm") || "");
     if (password !== confirmation) { errorNode.textContent = "兩次輸入嘅密碼不一致。"; return; }
-    if (password && (!email || password.length < 8 || password.length > 128)) { errorNode.textContent = "請填寫導師電郵及 8 至 128 字元密碼。"; return; }
+    if (password && !email) { errorNode.textContent = "請填寫導師電郵。"; return; }
+    try { if (password) validateLoginPassword(password); }
+    catch (error) { errorNode.textContent = error.message; return; }
     if (!name || (hourlyRate !== null && (!Number.isFinite(hourlyRate) || hourlyRate < 0))) { errorNode.textContent = "請檢查導師姓名及時薪。"; return; }
     const existing = data.get("id") ? findById(state.suite.accounts, data.get("id")) : null;
     const oldEmail = String(existing?.email || "").trim().toLowerCase();

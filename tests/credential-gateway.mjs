@@ -9,6 +9,7 @@ const studentC = { id: "student-c", studentNumber: "K260020", name: "丙", paren
 const linkedParents = [];
 const tutors = [{ email: "coach@example.com", user_id: null, active: true }];
 const authMutations = [];
+let nextCreateFailure = null;
 let handler;
 
 function json(data, status = 200) { return Response.json(data, { status }); }
@@ -21,6 +22,11 @@ async function fakeFetch(url, options = {}) {
   if (path === "/rest/v1/swim_parent_portal" && method === "GET") return json(url.includes("limit=1") ? [] : linkedParents);
   if (path === "/rest/v1/swim_app_data") return json([{ students: [studentA, studentB, studentC] }]);
   if (path === "/auth/v1/admin/users" && method === "POST") {
+    if (nextCreateFailure) {
+      const failure = nextCreateFailure;
+      nextCreateFailure = null;
+      return json(failure, 422);
+    }
     const body = JSON.parse(options.body);
     authMutations.push({ method, body });
     return json({ id: "auth-" + authMutations.length });
@@ -66,6 +72,15 @@ result = await action({ action: "student-credential", studentId: "unknown", pass
 assert.equal(result.status, 400, "unknown students cannot be provisioned");
 result = await action({ action: "student-credential", studentId: "student-c", password: "test-only-password" }, false);
 assert.equal(result.status, 401, "unauthenticated requests cannot change credentials");
+
+nextCreateFailure = { code: "weak_password", msg: "Password should contain at least one character of each: lowercase, uppercase, digits, symbols" };
+result = await action({ action: "student-credential", studentId: "student-c", password: "test-only-password" });
+assert.equal(result.status, 400, "Supabase password rules are reported as a password problem");
+assert.match(result.body.message, /大寫.*小寫.*數字.*符號/);
+assert.equal(linkedParents.length, 1, "a rejected password does not link a parent account");
+result = await action({ action: "student-credential", studentId: "student-c", password: "GoodTest1!" });
+assert.equal(result.status, 200, "a corrected password can create the family account from the same form");
+assert.equal(linkedParents.length, 2);
 
 result = await action({ action: "tutor-credential", email: "coach@example.com", password: "test-only-password" });
 assert.equal(result.status, 200, "admin can create a linked tutor account");
