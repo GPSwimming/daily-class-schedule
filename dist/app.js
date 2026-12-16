@@ -1317,7 +1317,7 @@
       (state.peopleTab === "students" ? '<button class="people-round-button people-table-toggle' + (state.peopleLayout === "table" ? ' is-active' : '') + '" type="button" data-action="people-layout">▦ <span>' + (state.peopleLayout === "table" ? '卡片' : '表格') + '</span></button>' : '') + '</div>' +
       (state.peopleTab === "students" ? peoplePoolFilterHtml() + (unresolvedPhoneFamilies().length ?
         '<div class="people-family-review"><span>有 ' + unresolvedPhoneFamilies().length + ' 組同號碼學生需要核對家長身分。</span><button class="mini-button" type="button" data-action="review-families">核對家長</button></div>' : '') : '') +
-      '<div id="people-results">' + peopleResultsHtml() + '</div><p class="people-footnote">導師檔案先保存在此瀏覽器。要讓導師登入查看班別，須在 Supabase 建立帳戶並於「帳戶管理」同步導師資料。</p></section>';
+      '<div id="people-results">' + peopleResultsHtml() + '</div><p class="people-footnote">管理員可在新增或編輯導師時設定登入電郵及密碼；儲存後會同步導師資料並建立或更新 Supabase 登入。</p></section>';
   }
 
   function initialPoolKey(student) {
@@ -4316,7 +4316,7 @@
     if (tutorDuplicateConfirmations[kind] === normalized) return true;
     const names = matches.map((account) => account.name).join("、");
     const message = kind === "email"
-      ? "電郵「" + value + "」已用於導師「" + names + "」。確認讓這些獨立導師檔案日後共用同一個 Supabase 登入帳戶？目前只會在本機合併顯示資料，不會建立帳戶。"
+      ? "電郵「" + value + "」已用於導師「" + names + "」。確認讓這些獨立導師檔案共用同一個 Supabase 登入帳戶？如有填寫密碼，儲存後會建立或更新共用登入。"
       : "電話「" + value + "」已用於導師「" + names + "」。請確認號碼正確，並允許多位導師使用同一電話？電話相同不會合併登入帳戶。";
     if (!window.confirm(message)) {
       errorNode.textContent = kind === "email" ? "請修改電郵，或再次確認共用登入電郵。" : "請修改電話，或再次確認共用電話。";
