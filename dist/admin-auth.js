@@ -149,6 +149,16 @@
     return request("parent-rotate-password", { familyId }, accessToken);
   }
 
+  async function setStudentPassword(studentId, password) {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("student-credential", { studentId, password }, accessToken);
+  }
+
+  async function setTutorPassword(email, password, oldEmail = "") {
+    if (role !== "admin") throw new Error("請先登入管理員帳戶。");
+    return request("tutor-credential", { email, password, oldEmail }, accessToken);
+  }
+
   async function requestTutorLeave(startDate, endDate, reason) {
     if (role !== "tutor") throw new Error("請先登入導師帳戶。");
     return request("tutor-leave", { startDate, endDate, reason }, accessToken);
@@ -225,6 +235,8 @@
     getParentPreview,
     provisionParent,
     rotateParentPassword,
+    setStudentPassword,
+    setTutorPassword,
     requestTutorLeave,
     markTutorAttendance,
     syncTutors,

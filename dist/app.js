@@ -364,7 +364,7 @@
     renderShell();
   }
 
-  async function uploadCloudData(revision = cloudRevision) {
+  async function uploadCloudData(revision = cloudRevision, strict = false) {
     if (cloudBusy || !Number.isSafeInteger(revision)) return;
     cloudBusy = true;
     const payload = JSON.parse(JSON.stringify(cloudPayload()));
@@ -377,10 +377,20 @@
       cloudEnabled = false;
       cloudStatus = error.message || "雲端未能同步；本機資料已保留。";
       showToast(cloudStatus);
+      if (strict) throw error;
     } finally {
       cloudBusy = false;
       if (state.currentModule === "settings") renderModule();
     }
+  }
+
+  async function syncBeforeAccountChange() {
+    if (!cloudEnabled || !Number.isSafeInteger(cloudRevision)) throw new Error("先喺設定確認雲端同步正常，再建立登入帳戶。");
+    clearTimeout(cloudSaveTimer);
+    for (let attempt = 0; cloudBusy && attempt < 100; attempt++) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (cloudBusy) throw new Error("雲端資料正在同步，請稍後重試密碼設定。");
+    if (cloudHash() !== cloudMarker?.hash) await uploadCloudData(cloudRevision, true);
+    if (!cloudEnabled || cloudHash() !== cloudMarker?.hash) throw new Error("雲端資料未同步，登入帳戶尚未修改。");
   }
 
   function queueCloudSave() {
@@ -2129,7 +2139,8 @@
       '<div class="student-location-stack">' + studentLocationPickerHtml(item.roomId || "", roomOptions) +
       '<div class="student-other-pool-field" id="student-other-pool-field"' + (item.roomId === OTHER_POOL_OPTION ? '' : ' hidden') + '>' + studentFloatingField("otherPoolName", "其他泳池 (請註明)", item.roomId === OTHER_POOL_OPTION ? item.roomName || "" : "", { maxlength: 120 }) + '</div></div>' +
       '<div class="field student-wide student-email-field"><label for="student-email-local">電郵（稍後登入用）</label><div class="student-email-control"><input id="student-email-local" name="emailLocal" type="text" inputmode="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._%+\\-]*" value="' + escapeHtml(editableEmail.toLocaleLowerCase().endsWith("@gpswimming.com") && editableEmail.split("@")[0] !== item.studentNumber ? editableEmail.split("@")[0] : "") + '" aria-label="電郵名稱"><span>@gpswimming.com</span></div>' + (item.parentAccountEmail ? '<small class="helper-text">現時與同一位家長嘅學生共用 ' + escapeHtml(item.parentAccountEmail) + '。</small>' : item.email && !item.email.toLocaleLowerCase().endsWith("@gpswimming.com") ? '<small class="helper-text">現有電郵：' + escapeHtml(item.email) + '。未輸入新名稱前會保留。</small>' : '') + '</div>' +
-      '<label class="field student-wide"><span>密碼（接駁 Supabase 後設定）</span><input type="password" autocomplete="new-password" placeholder="目前未啟用" disabled><small class="helper-text">現時不會建立登入帳戶或儲存密碼。</small></label>';
+      '<label class="field student-wide"><span>家長登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元"><small class="helper-text">儲存時建立或修改同一家庭共用嘅 Supabase 登入；須為已編號學生。密碼不會寫入備份。</small></label>' +
+      '<label class="field student-wide"><span>再次輸入登入密碼</span><input name="loginPasswordConfirm" type="password" autocomplete="new-password" maxlength="128" placeholder="再次輸入密碼"></label>';
   }
 
   function studentEnrollmentDrafts(form) {
@@ -2441,14 +2452,14 @@
     openForm({ kicker: "個人資訊", title: student ? "修改學生資訊" : "新增學生", submitLabel: student ? "確認修改" : "確認", fields: [], onSubmit: async (data, form) => {
       await resolveStudentPhone(form);
       data.whatsapp = form.elements.whatsapp.value;
-      return saveStudentProfile(data, form);
+      return saveStudentWithCredential(data, form);
     } });
     elements.formDialog.classList.add("student-dialog");
     if (state.bookingStudentReturn) state.formHandler = async (data, form) => {
       if (!studentEnrollmentDrafts(form).length) throw new Error("請先為新學生選擇報讀課程。");
       await resolveStudentPhone(form);
       data.whatsapp = form.elements.whatsapp.value;
-      const saved = saveStudentProfile(data, form);
+      const saved = await saveStudentWithCredential(data, form);
       if (saved) resumeBookingAfterStudent(saved);
     };
     elements.formFields.classList.add("student-form-fields");
@@ -2471,6 +2482,34 @@
       if (form.elements.whatsapp.value.trim()) resolveStudentPhone(form).catch((error) => { elements.formError.textContent = error.message; });
     });
     if (student) requestAnimationFrame(() => form.elements.name.focus());
+  }
+
+  async function saveStudentWithCredential(data, form) {
+    const password = String(data.loginPassword || "");
+    const confirmation = String(data.loginPasswordConfirm || "");
+    if (password !== confirmation) throw new Error("兩次輸入嘅密碼不一致。");
+    if (password && (password.length < 8 || password.length > 128)) throw new Error("登入密碼須為 8 至 128 個字元。");
+    if (password && state.role !== "admin") throw new Error("只有管理員可以設定登入密碼。");
+    if (password && data.enrollmentStatus !== "已付款" && !data.id) throw new Error("先將新學生設為已付款並編配學生編號，先可以建立登入。");
+    if (password && !window.confirm("儲存後會即時建立或修改同一家庭共用嘅家長登入密碼。原有密碼會失效；同一家庭嘅其他學生亦會共用新密碼。確定？")) return null;
+    let saved;
+    try { saved = saveStudentProfile(data, form); }
+    finally {
+      form.elements.loginPassword.value = "";
+      form.elements.loginPasswordConfirm.value = "";
+    }
+    if (password) {
+      try {
+        if (!saved.studentNumber) throw new Error("呢位學生未有學生編號，無法建立家長登入。");
+        await syncBeforeAccountChange();
+        const result = await window.AdminAuth.setStudentPassword(saved.id, password);
+        await refreshParentFamilies();
+        showToast("家長登入密碼已設定：" + result.email);
+      } catch (error) {
+        window.alert("學生資料已儲存，但家長登入密碼未能設定：" + (error.message || "請稍後重試。") + "\n請重新打開學生資料再試一次。");
+      }
+    }
+    return saved;
   }
 
   function saveStudentProfile(data, form) {
@@ -5697,7 +5736,7 @@
     document.body.classList.toggle("modal-open", elements.bookingDialog.open || elements.formDialog.open);
   });
 
-  elements.tutorForm.addEventListener("submit", (event) => {
+  elements.tutorForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!elements.tutorForm.reportValidity()) return;
     const data = new FormData(elements.tutorForm);
@@ -5706,20 +5745,37 @@
     const phone = String(data.get("phone") || "").trim();
     const hourlyRate = data.get("hourlyRate") === "" ? null : Number(data.get("hourlyRate"));
     const errorNode = document.querySelector("#tutor-form-error");
+    const password = String(data.get("loginPassword") || "");
+    const confirmation = String(data.get("loginPasswordConfirm") || "");
+    if (password !== confirmation) { errorNode.textContent = "兩次輸入嘅密碼不一致。"; return; }
+    if (password && (!email || password.length < 8 || password.length > 128)) { errorNode.textContent = "請填寫導師電郵及 8 至 128 字元密碼。"; return; }
     if (!name || (hourlyRate !== null && (!Number.isFinite(hourlyRate) || hourlyRate < 0))) { errorNode.textContent = "請檢查導師姓名及時薪。"; return; }
     const existing = data.get("id") ? findById(state.suite.accounts, data.get("id")) : null;
     if (!confirmTutorDuplicate("email", email, existing) || !confirmTutorDuplicate("phone", phone, existing)) return;
+    if (password && !window.confirm("儲存後會即時建立或修改「" + email + "」嘅導師登入密碼；原有密碼會失效。共用呢個電郵嘅導師亦會用新密碼。確定？")) return;
+    const oldEmail = String(existing?.email || "").trim().toLowerCase();
     const payload = { id: existing ? existing.id : makeId(), role: "tutor", name, phone, email,
       hourlyRate, courseIds: data.getAll("courseIds"), availability: data.getAll("availability"), permissions: data.getAll("permission"),
       status: existing ? existing.status : "active" };
     if (existing) Object.assign(existing, payload);
     else state.suite.accounts.push(payload);
     saveAll();
+    if (elements.tutorForm.elements.loginPassword) elements.tutorForm.elements.loginPassword.value = "";
+    if (elements.tutorForm.elements.loginPasswordConfirm) elements.tutorForm.elements.loginPasswordConfirm.value = "";
     elements.tutorDialog.close();
     document.body.classList.toggle("modal-open", elements.bookingDialog.open || elements.formDialog.open);
     renderModule();
     if (elements.bookingDialog.open) renderBookingChoices();
-    showToast(existing ? "導師資料已更新；請同步導師工作台" : "導師已新增；請同步導師工作台");
+    if (password) {
+      try {
+        await syncBeforeAccountChange();
+        await window.AdminAuth.syncTutors(buildTutorSnapshots());
+        const result = await window.AdminAuth.setTutorPassword(email, password, oldEmail);
+        showToast("導師登入密碼已設定：" + result.email);
+      } catch (error) {
+        window.alert("導師資料已儲存，但登入密碼未能設定：" + (error.message || "請稍後重試。") + "\n請重新打開導師資料再試一次。");
+      }
+    } else showToast(existing ? "導師資料已更新；請同步導師工作台" : "導師已新增；請同步導師工作台");
   });
 
   document.addEventListener("input", (event) => {

@@ -127,7 +127,8 @@ assert.match(studentFormHtml(null), /student-location-field[\s\S]*?電郵（稍�
 assert.match(studentFormHtml(null), /學生姓名\(必填\)/, "the name field uses the requested label");
 assert.match(studentFormHtml({ ageGroup: "18 - 29" }), /id="student-guardian-field" hidden/, "adult learners do not see the parent field");
 assert.match(studentFormHtml({ ageGroup: "6 - 11" }), /id="student-guardian-field"><label[\s\S]*?家長姓名/, "child learners see the parent field");
-assert.match(studentFormHtml(null), /密碼（接駁 Supabase 後設定）[\s\S]*?type="password"[^>]*disabled/, "student password cannot be entered before Supabase is connected");
+assert.match(studentFormHtml(null), /name="loginPassword" type="password"/, "student form accepts a parent login password");
+assert.match(studentFormHtml(null), /name="loginPasswordConfirm" type="password"/, "student password needs confirmation");
 assert.doesNotMatch(studentFormHtml(null), /name="password"/, "student password is not submitted or stored");
 assert.doesNotMatch(studentFormHtml(null), /data-action="student-record-date-calendar"/, "today date no longer relies on a scripted click of a hidden picker");
 const enrollmentHtml = studentEnrollmentHtml({ firstDate: "2026-11-02", discount: 0 }, 0, "6 - 11");

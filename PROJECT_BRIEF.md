@@ -30,7 +30,7 @@
 - 學生資料儲存 key：`swim-class-balance.v1`，修改時應保持相容。
 - 其他模組儲存 key：`swim-class-suite.v2`。
 - 學生新欄位追加在 `swim-class-balance.v1`；已用編號的最高序號儲存在 `swim-class-suite.v2.studentNumberCounters`，刪除學生後不重用。
-- 學生選填電郵保存在學生資料；學生密碼欄未啟用，不儲存密碼。家長／成年學員由管理員核對家庭並建立 Supabase Auth 登入，專區只可查閱自己家庭資料；課堂異動仍由管理員處理。
+- 學生選填電郵保存在學生資料；管理員可在新增／修改學生及導師表單設定或修改 Supabase Auth 密碼，表單及本機資料不儲存密碼。家長／成年學員由管理員核對家庭並建立 Supabase Auth 登入，專區只可查閱自己家庭資料；課堂異動仍由管理員處理。
 - 手機版及電腦版的學生匯入共用 `dist/student-import.js`、範本版本 `STUDENT_IMPORT_V2_16_COLUMNS` 及同一份本機資料；舊九欄範本會被拒絕，不會按錯欄位靜默匯入。
 - 資料備份格式版本：`2`。
 - 相片會轉成 Data URL 儲存在瀏覽器，每張限制 1 MB。

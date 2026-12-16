@@ -311,7 +311,8 @@
           <fieldset class="tutor-course-field"><legend>可負責課程</legend><div id="tutor-course-options" class="tutor-course-options"></div></fieldset>
           <label class="student-floating tutor-floating tutor-hourly-field"><input name="hourlyRate" type="number" min="0" max="99999" step="0.01" inputmode="decimal" placeholder=" " /><i class="tutor-hourly-prefix" aria-hidden="true">$</i><span>教練時薪 (HKD)</span><small class="helper-text">本月人工＝教練時薪 × 本月已完成游泳班時數。</small></label>
           <label class="field"><span>Supabase 登入電郵</span><input name="email" type="email" autocomplete="email" placeholder="name@example.com" /><small class="helper-text">相同電郵可連結多個導師身分；輸入後會要求確認。電話相同亦會另行確認。</small></label>
-          <label class="field"><span>密碼（在 Supabase 設定）</span><input type="password" autocomplete="new-password" placeholder="不在此設定" disabled /><small class="helper-text">此表單不建立登入帳戶，也不會儲存密碼。</small></label>
+          <label class="field"><span>導師登入密碼（留空＝不更改）</span><input name="loginPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="至少 8 個字元" /><small class="helper-text">儲存時建立或修改 Supabase 登入。密碼不會寫入備份；共用電郵嘅導師亦共用登入。</small></label>
+          <label class="field"><span>再次輸入登入密碼</span><input name="loginPasswordConfirm" type="password" autocomplete="new-password" maxlength="128" placeholder="再次輸入密碼" /></label>
         </div>
         <fieldset class="tutor-availability"><legend>可授課時段（可選）</legend><p>選取導師通常可以授課的時段。</p><div id="tutor-availability-grid"></div></fieldset>
         <fieldset class="tutor-permissions"><legend>日後導師權限</legend><p>導師工作台現可查看獲編配班別的學生姓名、點名、去重工時及請假申請。以下勾選暫存本機作日後擴展，不會授予其他資料存取權。</p><label><input type="checkbox" name="permission" value="read_assigned_students" /> 閱讀獲指派學員資料</label><label><input type="checkbox" name="permission" value="read_assigned_lessons" /> 閱讀獲指派課堂</label><label><input type="checkbox" name="permission" value="edit_assigned_lessons" /> 修改獲指派課堂紀錄</label><label><input type="checkbox" name="permission" value="edit_own_notes" /> 修改自己的教學筆記</label></fieldset>
@@ -433,8 +434,8 @@
     <script src="./student-import.js" defer></script>
     <script src="./course-import.js" defer></script>
     <script src="./location-import.js?v=pool-layout-1" defer></script>
-    <script src="./admin-auth.js?v=cloud-family-1" defer></script>
+    <script src="./admin-auth.js?v=cloud-credentials-1" defer></script>
     <script src="./login-ui.js?v=cloud-family-1" defer></script>
-    <script src="./app.js?v=cloud-family-1" defer></script>
+    <script src="./app.js?v=cloud-credentials-1" defer></script>
   </body>
 </html>

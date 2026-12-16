@@ -233,7 +233,7 @@ Deno.serve(async (request) => {
       return reply(200, { ok: true }, origin);
     }
     if (role !== "admin") return reply(403, { message: "此操作只限管理員。" }, origin);
-    if (["parent-preview", "parent-provision", "parent-rotate-password"].includes(body.action)) {
+    if (["parent-preview", "parent-provision", "parent-rotate-password", "student-credential"].includes(body.action)) {
       if (!serviceKey) return reply(503, { message: "家長帳戶服務尚未設定。" }, origin);
       const dataResponse = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students&limit=1", {
         headers: { apikey: apiKey, Authorization: "Bearer " + token }
@@ -261,24 +261,27 @@ Deno.serve(async (request) => {
       if (body.action === "parent-preview") return reply(200, { families: families.map((family) => ({
         ...family, active: linked.some((row) => row.family_id === family.familyId && row.active)
       })) }, origin);
-      const family = families.find((item) => item.familyId === body.familyId);
+      const requestedStudent = body.action === "student-credential" ? students.find((item) => item.id === body.studentId) : null;
+      const family = families.find((item) => item.familyId === (requestedStudent ? requestedStudent.parentFamilyId || requestedStudent.id : body.familyId));
       if (!family) return reply(400, { message: "找不到合資格的家長資料。" }, origin);
-      if (body.action === "parent-rotate-password") {
+      if (body.action === "student-credential" && (!requestedStudent || typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128))
+        return reply(400, { message: "請為已編號學生設定 8 至 128 字元密碼。" }, origin);
+      if (body.action === "parent-rotate-password" || (body.action === "student-credential" && linked.some((row) => row.family_id === family.familyId && row.active))) {
         const account = linked.find((row) => row.family_id === family.familyId && row.active);
         if (!account) return reply(404, { message: "呢個家庭未有已啟用帳戶。" }, origin);
         const bytes = crypto.getRandomValues(new Uint8Array(24));
-        const password = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+        const password = body.action === "student-credential" ? body.password : btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
         const changed = await fetch(projectUrl + "/auth/v1/admin/users/" + account.user_id, {
           method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
           body: JSON.stringify({ password })
         });
         if (!changed.ok) return reply(503, { message: "未能重設密碼，請稍後再試。" }, origin);
-        return reply(200, { email: family.email, password, students: family.students }, origin);
+        return reply(200, body.action === "student-credential" ? { email: family.email, students: family.students, created: false } : { email: family.email, password, students: family.students }, origin);
       }
       if (linked.some((row) => row.family_id === family.familyId || row.login_email === family.email))
         return reply(409, { message: "呢個家庭已經有登入帳戶；請先核對現有帳戶。" }, origin);
       const bytes = crypto.getRandomValues(new Uint8Array(24));
-      const password = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+      const password = body.action === "student-credential" ? body.password : btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
       const created = await fetch(projectUrl + "/auth/v1/admin/users", {
         method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
         body: JSON.stringify({ email: family.email, password, email_confirm: true })
@@ -290,7 +293,45 @@ Deno.serve(async (request) => {
         body: JSON.stringify({ user_id: user.id, family_id: family.familyId, login_email: family.email, active: true })
       });
       if (!linkedUser.ok) return reply(503, { message: "登入名稱已建立，但未能連結學生；此帳戶目前無權讀取資料，請聯絡管理員核對。" }, origin);
-      return reply(200, { email: family.email, password, students: family.students }, origin);
+      return reply(200, body.action === "student-credential" ? { email: family.email, students: family.students, created: true } : { email: family.email, password, students: family.students }, origin);
+    }
+    if (body.action === "tutor-credential") {
+      if (!serviceKey) return reply(503, { message: "導師帳戶服務尚未設定。" }, origin);
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const oldEmail = typeof body.oldEmail === "string" ? body.oldEmail.trim().toLowerCase() : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128)
+        return reply(400, { message: "請輸入有效導師電郵及 8 至 128 字元密碼。" }, origin);
+      const response = await fetch(projectUrl + "/rest/v1/swim_tutor_portal?select=email,user_id,active", {
+        headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey }
+      });
+      if (!response.ok) return reply(503, { message: "無法核對導師資料。" }, origin);
+      const rows = await response.json();
+      const target = rows.find((row) => row.email === email && row.active);
+      if (!target) return reply(400, { message: "請先儲存並同步導師資料，再設定密碼。" }, origin);
+      const old = rows.find((row) => row.email === oldEmail && row.user_id);
+      if (target.user_id) {
+        const changed = await fetch(projectUrl + "/auth/v1/admin/users/" + target.user_id, {
+          method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+          body: JSON.stringify({ password: body.password })
+        });
+        if (!changed.ok) return reply(503, { message: "未能修改導師密碼。" }, origin);
+        return reply(200, { email, created: false }, origin);
+      }
+      if (old && !old.active && oldEmail !== email) {
+        const changed = await fetch(projectUrl + "/auth/v1/admin/users/" + old.user_id, {
+          method: "PUT", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+          body: JSON.stringify({ email, email_confirm: true, password: body.password })
+        });
+        if (!changed.ok) return reply(409, { message: "導師電郵已被使用或未能修改登入。" }, origin);
+        return reply(200, { email, created: false }, origin);
+      }
+      const created = await fetch(projectUrl + "/auth/v1/admin/users", {
+        method: "POST", headers: { "Content-Type": "application/json", apikey: serviceKey, Authorization: "Bearer " + serviceKey },
+        body: JSON.stringify({ email, password: body.password, email_confirm: true })
+      });
+      if (!created.ok) return reply(409, { message: "導師登入電郵已存在；請核對帳戶。" }, origin);
+      return reply(200, { email, created: true }, origin);
     }
     if (body.action === "data-read" || body.action === "data-save") {
       const dataUrl = projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students,suite,revision,updated_at";
