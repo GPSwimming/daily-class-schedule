@@ -1975,7 +1975,7 @@
 
   function renderSettings() {
     const settings = state.suite.settings;
-    return '<form id="settings-form" class="setting-grid"><div class="settings-close-row"><button class="icon-button" type="button" data-action="go-home" aria-label="關閉設定並返回主頁">×</button></div><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
+    return '<form id="settings-form" class="setting-grid"><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
       fieldInline("品牌名稱", "brandName", "text", settings.brandName, true) + fieldInline("教練稱呼", "coachName", "text", settings.coachName, true) +
       '<label class="field field-wide"><span>帳戶類別</span><select name="accountType">' +
       ["個人教練", "游泳學校", "會所／泳會"].map((value) => '<option ' + (value === settings.accountType ? "selected" : "") + '>' + value + "</option>").join("") +
