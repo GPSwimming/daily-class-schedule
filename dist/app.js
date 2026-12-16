@@ -4,6 +4,7 @@
   const LEGACY_KEY = "swim-class-balance.v1";
   const SUITE_KEY = "swim-class-suite.v2";
   const CLOUD_KEY = "swim-class-cloud.v1";
+  const hadLocalDataAtStartup = Boolean(localStorage.getItem(LEGACY_KEY) || localStorage.getItem(SUITE_KEY));
   const OTHER_POOL_OPTION = "other-pool";
   const LOW_DEFAULT = 2;
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
@@ -393,6 +394,22 @@
     if (!cloudEnabled || cloudHash() !== cloudMarker?.hash) throw new Error("雲端資料未同步，登入帳戶尚未修改。");
   }
 
+  async function checkStudentCredentialTarget(student) {
+    if (cloudEnabled) {
+      await syncBeforeAccountChange();
+      return true;
+    }
+    const { data } = await window.AdminAuth.readData();
+    const cloudStudent = Array.isArray(data?.students) ? data.students.find((item) => item.id === student.id) : null;
+    if (!cloudStudent || cloudStudent.studentNumber !== student.studentNumber) {
+      throw new Error("雲端尚未有相同編號嘅學生；請先核對並同步資料，避免建立錯誤帳戶。");
+    }
+    if ((cloudStudent.parentFamilyId || cloudStudent.id) !== (student.parentFamilyId || student.id)) {
+      throw new Error("雲端家庭關聯與此裝置不同；請先核對資料，暫時唔會修改登入密碼。");
+    }
+    return false;
+  }
+
   function queueCloudSave() {
     clearTimeout(cloudSaveTimer);
     cloudSaveTimer = setTimeout(() => uploadCloudData(), 800);
@@ -405,7 +422,11 @@
       const localHash = cloudHash();
       cloudRevision = data.revision;
       if (!cloudMarker) {
-        cloudStatus = "雲端現有 " + cloudCounts(data) + "；請喺下方選擇首次上載或下載。";
+        const { catalog, ...remoteSuite } = data.suite || {};
+        if (!hadLocalDataAtStartup) applyCloudData(data);
+        else if (JSON.stringify(cloudPayload()) === JSON.stringify({ students: data.students, suite: remoteSuite }))
+          setCloudMarker(data.revision, localHash);
+        else cloudStatus = "雲端現有 " + cloudCounts(data) + "；請喺下方核對及選擇首次上載或下載。";
       } else if (localHash === cloudMarker.hash && data.revision >= cloudMarker.revision) {
         if (data.revision > cloudMarker.revision) applyCloudData(data);
         else { cloudEnabled = true; cloudStatus = "已同步雲端版本 " + data.revision + "。"; }
@@ -615,6 +636,7 @@
 
   function renderShell() {
     const settings = state.suite.settings;
+    document.querySelector(".month-pass-link").hidden = !state.loggedIn || state.role !== "admin";
     document.documentElement.dataset.theme = settings.theme === "dark" ? "dark" : "light";
     elements.themeToggle.textContent = settings.theme === "dark" ? "☀" : "☾";
     elements.brandName.textContent = settings.brandName || "泳堂管家";
@@ -670,6 +692,7 @@
   function showLoggedOut(resetLogin = false) {
     state.loggedIn = false;
     state.role = "";
+    document.querySelector(".month-pass-link").hidden = true;
     state.tutorPortal = null;
     state.parentPortal = null;
     state.parentCredential = null;
@@ -2501,10 +2524,11 @@
     if (password) {
       try {
         if (!saved.studentNumber) throw new Error("呢位學生未有學生編號，無法建立家長登入。");
-        await syncBeforeAccountChange();
+        const fullySynced = await checkStudentCredentialTarget(saved);
         const result = await window.AdminAuth.setStudentPassword(saved.id, password);
         await refreshParentFamilies();
-        showToast("家長登入密碼已設定：" + result.email);
+        if (fullySynced) showToast("家長登入密碼已設定：" + result.email);
+        else window.alert("家長登入密碼已設定：" + result.email + "。此裝置嘅其他資料尚未完成雲端同步；請喺設定先匯出備份，再核對雲端版本。");
       } catch (error) {
         window.alert("學生資料已儲存，但家長登入密碼未能設定：" + (error.message || "請稍後重試。") + "\n請重新打開學生資料再試一次。");
       }

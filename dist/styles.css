@@ -156,6 +156,7 @@ summary:focus-visible {
   text-decoration: none;
 }
 .month-pass-link:hover { background: var(--blue-soft); }
+.month-pass-link[hidden] { display: none; }
 .month-pass-link { cursor: pointer; font: inherit; }
 .month-pass-link img { display: block; width: 26px; height: 26px; flex: 0 0 26px; }
 .month-pass-label { display: none; font-size: .85rem; font-weight: 750; white-space: nowrap; }
