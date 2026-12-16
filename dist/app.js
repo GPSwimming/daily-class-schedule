@@ -5751,9 +5751,10 @@
     if (password && (!email || password.length < 8 || password.length > 128)) { errorNode.textContent = "請填寫導師電郵及 8 至 128 字元密碼。"; return; }
     if (!name || (hourlyRate !== null && (!Number.isFinite(hourlyRate) || hourlyRate < 0))) { errorNode.textContent = "請檢查導師姓名及時薪。"; return; }
     const existing = data.get("id") ? findById(state.suite.accounts, data.get("id")) : null;
+    const oldEmail = String(existing?.email || "").trim().toLowerCase();
+    if (oldEmail && email !== oldEmail && !password) { errorNode.textContent = "更改導師登入電郵時，請同時設定新密碼，避免舊帳戶繼續使用。"; return; }
     if (!confirmTutorDuplicate("email", email, existing) || !confirmTutorDuplicate("phone", phone, existing)) return;
     if (password && !window.confirm("儲存後會即時建立或修改「" + email + "」嘅導師登入密碼；原有密碼會失效。共用呢個電郵嘅導師亦會用新密碼。確定？")) return;
-    const oldEmail = String(existing?.email || "").trim().toLowerCase();
     const payload = { id: existing ? existing.id : makeId(), role: "tutor", name, phone, email,
       hourlyRate, courseIds: data.getAll("courseIds"), availability: data.getAll("availability"), permissions: data.getAll("permission"),
       status: existing ? existing.status : "active" };
