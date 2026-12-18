@@ -47,7 +47,7 @@ const context = { document, FormData: class {
   getAll(name) { return formValues.filter(([key]) => key === name).map(([, value]) => value); }
 }, localStorage: { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) },
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, window: { scrollTo() {}, confirm(message) { confirmationMessage = message; return confirmCancellation; }, AdminAuth: { signIn: async () => {}, signOut: async () => {}, check: async () => true, getCatalog: async () => catalog, setOnExpired() {} } }, crypto: { randomUUID },
-  setTimeout: (callback, delay) => { if (delay === 120) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, console };
+  setTimeout: (callback, delay) => { if (delay === 120 || delay === 400) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, console };
 context.window.matchMedia = () => ({ matches: coarsePointer });
 for (let index = 0; index < files.length; index += 1) {
   const source = index === 2 ? files[index].replace(/\n\}\)\(\);\s*$/, "\n  globalThis.bookingFlowState = state;\n})();") : files[index];
@@ -67,7 +67,7 @@ const blankMondayCell = { dataset: { date: "2026-11-02" }, getBoundingClientRect
 await handlers.get("click")({ clientY: 196, target: { closest: (selector) => selector === ".timeline-day-column" ? blankMondayCell : null } });
 assert.equal(node("#quick-lesson-dialog").open, true, "clicking anywhere in a blank calendar cell opens quick add");
 assert.equal(node("#quick-lesson-date").value, "02-Nov-2026", "clicked column supplies the date");
-assert.equal(node("#quick-lesson-start").value, "09:00", "clicked row supplies the start time");
+assert.equal(node("#quick-lesson-start").value, "09:00", "clicked whole-hour row supplies the start time at 50 percent");
 assert.equal(node("#quick-lesson-end").value, "10:00", "clicked row defaults to a one-hour lesson");
 for (const target of ["quick-lesson-start", "quick-lesson-end", "booking-start-2026-11-02", "form-time-time"]) {
   const input = node("#" + target);
@@ -934,4 +934,34 @@ await click({ action: "edit-booking", id: mixedTypeBooking.id });
 assert.match(node("#lesson-detail-content").innerHTML, /晉諾[\s\S]*lesson-type-badge[^>]*>補堂<\/span>[\s\S]*承允[\s\S]*lesson-type-badge[^>]*>正常課堂<\/span>/, "a merged class derives each student's makeup badge from its own booking record");
 await click({ action: "lesson-detail-save" });
 assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === mixedTypeBooking.id).attendance[feeStudents[1].id].lessonType, "normal", "saving a mixed class does not relabel a normal student as makeup");
-console.log("Booking flow tests passed: course matching, pool filtering, new and edited class merging, attendance history, overlap slots and cancellation.");
+await click({ module: "schedule" });
+const dragBooking = { ...mixedTypeBooking, id: "test-touch-drag", date: "2027-02-15", start: "19:45", end: "20:45", attendance: {}, studentSlots: {} };
+context.bookingFlowState.suite.lessonBookings.push(dragBooking);
+const dropGrid = { dataset: { openHour: "7", totalHours: "15" } };
+const dropColumn = { dataset: { date: "2027-02-17" }, getBoundingClientRect: () => ({ top: 100, height: 600 }), closest: () => dropGrid, append() {} };
+const dragCard = { isConnected: true, classList: classList(), dataset: { action: "edit-booking", id: dragBooking.id },
+  getBoundingClientRect: () => ({ top: 610, height: 40 }), closest: () => dropGrid, querySelector: () => null };
+document.elementFromPoint = () => ({ closest: () => dropColumn });
+document.createElement = () => ({ style: {}, remove() {} });
+node("#module-content").ontouchstart({ target: { closest: (selector) => selector === ".timeline-event" ? dragCard : null },
+  touches: [{ identifier: 2, clientX: 72, clientY: 615 }] });
+scheduledTimers.pop()();
+const touchDestination = { identifier: 2, clientX: 180, clientY: 195 };
+let scrollPrevented = false;
+node("#module-content").ontouchmove({ changedTouches: [touchDestination], touches: [touchDestination], preventDefault() { scrollPrevented = true; } });
+assert.equal(scrollPrevented, true);
+handlers.get("touchend")({ changedTouches: [touchDestination] });
+const moved = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === dragBooking.id);
+assert.equal(moved.date, "2027-02-17");
+assert.equal(moved.start, "09:15");
+assert.equal(moved.end, "10:15");
+assert.deepEqual(moved.studentIds, dragBooking.studentIds);
+assert.equal(moved.roomId, dragBooking.roomId);
+node("#module-content").onpointerdown({ target: { closest: () => dragCard }, pointerType: "mouse", isPrimary: true, button: 0, pointerId: 9, clientX: 72, clientY: 615 });
+scheduledTimers.pop()();
+dropColumn.dataset.date = "2027-02-18";
+handlers.get("pointermove")({ pointerId: 9, clientX: 220, clientY: 205 });
+handlers.get("pointerup")({ pointerId: 9, clientX: 220, clientY: 205 });
+const mouseMoved = JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === dragBooking.id);
+assert.deepEqual([mouseMoved.date, mouseMoved.start, mouseMoved.end], ["2027-02-18", "09:30", "10:30"]);
+console.log("Booking flow tests passed, including touch and mouse drag and drop at 50 percent zoom.");

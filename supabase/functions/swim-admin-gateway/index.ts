@@ -74,7 +74,7 @@ Deno.serve(async (request) => {
     if (raw.length > 5242880) return reply(413, { message: "要求過大。" }, origin);
     const body = JSON.parse(raw);
     if (!body || typeof body !== "object") return reply(400, { message: "要求格式錯誤。" }, origin);
-    if (!["sync-tutors", "data-save"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
+    if (!["sync-tutors", "data-save", "brand-asset"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
 
     if (body.action === "request-recovery") {
       if (typeof body.email !== "string" || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
@@ -112,6 +112,46 @@ Deno.serve(async (request) => {
     const role = token ? await roleForToken(token) : "";
     if (!role) return reply(401, { message: "登入已失效，請重新登入。" }, origin);
     if (body.action === "check") return reply(200, { ok: true, role }, origin);
+    if (body.action === "brand-asset") {
+      if (role !== "admin") return reply(403, { message: "只有管理員可管理公司圖片。" }, origin);
+      if (!serviceKey) return reply(503, { message: "圖片儲存尚未啟用。" }, origin);
+      const bucket = "swim-brand-private";
+      const id = String(body.id || "");
+      const validId = /^[a-f0-9-]{36}\.(jpg|png|webp|heic|heif)$/.test(id);
+      const base = projectUrl + "/storage/v1/object/" + bucket + "/";
+      const authHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey };
+      if (body.operation === "upload") {
+        const mime = String(body.mime || "");
+        const suffix = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" })[mime];
+        const group = String(body.group || "");
+        if (!suffix || !["companyLogos", "stamps", "centerLogos"].includes(group) || typeof body.image !== "string" || body.image.length > 1400000)
+          return reply(400, { message: "圖片格式或大小無效；每張最多 1MB。" }, origin);
+        let bytes;
+        try { bytes = Uint8Array.from(atob(body.image), (char) => char.charCodeAt(0)); }
+        catch { return reply(400, { message: "圖片資料無效。" }, origin); }
+        if (bytes.length > 1024 * 1024) return reply(413, { message: "圖片不可超過 1MB。" }, origin);
+        const newId = crypto.randomUUID() + "." + suffix;
+        const saved = await fetch(base + newId, { method: "POST", headers: { ...authHeaders, "Content-Type": mime, "x-upsert": "false" }, body: bytes });
+        if (!saved.ok) return reply(503, { message: "無法上載圖片；請確認私有圖片庫已啟用。" }, origin);
+        return reply(200, { id: newId }, origin);
+      }
+      if (!validId) return reply(400, { message: "圖片識別碼無效。" }, origin);
+      if (body.operation === "read") {
+        const response = await fetch(base + id, { headers: authHeaders });
+        if (!response.ok) return reply(404, { message: "找不到圖片。" }, origin);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const mime = response.headers.get("content-type") || "image/jpeg";
+        let binary = "";
+        for (let index = 0; index < bytes.length; index += 16384) binary += String.fromCharCode(...bytes.subarray(index, index + 16384));
+        return reply(200, { mime, image: btoa(binary) }, origin);
+      }
+      if (body.operation === "delete") {
+        const response = await fetch(projectUrl + "/storage/v1/object/" + bucket, { method: "DELETE", headers: { ...authHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: [id] }) });
+        if (!response.ok) return reply(503, { message: "無法刪除圖片。" }, origin);
+        return reply(200, { ok: true }, origin);
+      }
+      return reply(400, { message: "圖片操作無效。" }, origin);
+    }
     if (role === "parent" && body.action === "parent-portal") {
       if (!serviceKey) return reply(503, { message: "家長工作台尚未啟用。" }, origin);
       const parentResponse = await fetch(projectUrl + "/rest/v1/swim_parent_portal?select=family_id,login_email&active=eq.true&limit=1", {

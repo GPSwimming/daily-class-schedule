@@ -223,6 +223,7 @@
   }
 
   window.AdminAuth = {
+    brandAsset(operation, payload) { return request("brand-asset", { operation, ...payload }, accessToken); },
     signIn,
     check,
     signOut,

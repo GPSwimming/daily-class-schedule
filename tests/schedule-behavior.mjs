@@ -75,19 +75,21 @@ assert.doesNotMatch(content(), /待補資料的舊課程/, "course page no longe
 await click({ module: "schedule" });
 assert.match(content(), /timeline-body/, "week timeline renders");
 assert.match(content(), /50%/, "zoom starts at 50%");
+assert.doesNotMatch(content(), /07:30/, "50 percent displays only whole hours");
 
 await click({ action: "schedule-zoom", delta: "10" });
 assert.match(content(), /60%/, "desktop zoom button changes the grid by ten percent");
-assert.doesNotMatch(content(), /07:30/, "50–70 percent uses one-hour slots");
+assert.doesNotMatch(content(), /07:30/, "60 percent displays only whole hours");
 for (let index = 0; index < 2; index++) await click({ action: "schedule-zoom", delta: "10" });
-assert.match(content(), /07:30/, "71–120 percent uses half-hour slots");
+assert.match(content(), /07:30/, "80 percent displays half hours");
+assert.doesNotMatch(content(), /07:15/, "80 percent hides quarter hours");
 for (let index = 0; index < 5; index++) await click({ action: "schedule-zoom", delta: "10" });
 assert.match(content(), /07:15/, "121–200 percent uses quarter-hour slots");
 for (let index = 0; index < 7; index++) await click({ action: "schedule-zoom", delta: "10" });
 assert.match(content(), /200%/, "zoom reaches 200 percent");
 assert.match(content(), /aria-label="放大時間格" disabled/, "zoom cannot pass 200 percent");
 for (let index = 0; index < 12; index++) await click({ action: "schedule-zoom", delta: "-10" });
-assert.match(content(), /80%/, "zoom returns to half-hour scale");
+assert.match(content(), /80%/, "zoom returns to 80 percent");
 let ctrlWheelPrevented = false;
 nodeHandlers.get("#module-content:wheel")({ ctrlKey: true, deltaY: -100, target: { closest: (selector) => selector === ".timeline-card" ? {} : null }, preventDefault() { ctrlWheelPrevented = true; } });
 assert.equal(ctrlWheelPrevented, true, "Control and wheel handles zoom inside the week grid");

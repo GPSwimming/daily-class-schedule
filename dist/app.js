@@ -322,6 +322,12 @@
     if (cloudEnabled && !suppressCloudSave) queueCloudSave();
   }
 
+  window.SwimCompanyProfile = {
+    get() { return state.suite.settings.companyProfile || {}; },
+    save(profile) { state.suite.settings.companyProfile = profile; saveAll(); },
+    openPayment() { openPaymentForm(); }
+  };
+
   function cloudPayload() {
     const { catalog, ...suite } = state.suite;
     return { students: state.students, suite };
@@ -664,6 +670,7 @@
     if (state.currentModule === "month-pass") elements.moduleContent.innerHTML = "";
     state.currentModule = null;
     document.body.dataset.module = "";
+    document.querySelector("#payment-top-actions").hidden = true;
     setMonthPassChrome();
     elements.peopleTopActions.hidden = true;
     elements.peopleMoreButton.hidden = true;
@@ -872,6 +879,7 @@
     elements.moduleTitle.textContent = meta.title;
     elements.moduleDescription.textContent = moduleDescription(meta.id);
     document.body.dataset.module = meta.id;
+    document.querySelector("#payment-top-actions").hidden = meta.id !== "payments" || state.role !== "admin";
     setMonthPassChrome();
     elements.peopleTopActions.hidden = meta.id !== "people";
     elements.peopleMoreButton.hidden = meta.id !== "people";
@@ -925,7 +933,6 @@
   function moduleActionHtml(id) {
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
-      payments: ["add-payment", "＋ 記錄收款"],
       manual: ["add-manual", "＋ 新增紀錄"],
       accounts: ["add-tutor", "＋ 新增導師"],
       products: ["add-product", "＋ 新增產品"],
@@ -1097,6 +1104,61 @@
 
   function timelineHourHeight(zoom) { return Math.round((40 + (zoom - 50) * 0.72) * 10) / 10; }
   function timelineSlotMinutes(zoom) { return zoom <= 70 ? 60 : zoom <= 120 ? 30 : 15; }
+
+  function moveTimelineLesson(action, id, date, start) {
+    const booking = action === "edit-booking" && findById(state.suite.lessonBookings, id);
+    const student = action === "reschedule" && findById(state.students, id);
+    if (!booking && !student) return;
+    const originalStart = booking?.start || student.nextTime || student.time;
+    const delta = timeMinutes(start) - timeMinutes(originalStart);
+    if (!delta && date === (booking?.date || student.nextDate)) return;
+    if (Object.values(booking?.attendance || {}).some((record) => record.status && record.status !== "pending" || record.makeupBookingId)) {
+      return showToast("已點名或已安排補堂的課堂，請在課堂詳情改期。");
+    }
+    const duration = booking ? timeMinutes(booking.end) - timeMinutes(originalStart) : Number(courseForStudent(student)?.duration) || 60;
+    const endMinute = timeMinutes(start) + duration;
+    if (endMinute > 1440) return showToast("課堂不可跨日。");
+    const end = minutesText(endMinute);
+    const problem = slotError(date, start, end);
+    if (problem) return showToast(problem);
+    const students = booking?.studentIds || [student.id];
+    const tutors = booking?.tutorIds || [student.tutorId].filter(Boolean);
+    const overlaps = (itemStart, itemEnd) => timeMinutes(start) < itemEnd && itemStart < endMinute;
+    const conflicts = state.suite.lessonBookings.filter((item) => item !== booking && item.date === date && overlaps(timeMinutes(item.start), timeMinutes(item.end)));
+    const legacyConflict = state.students.some((item) => {
+      if (item === student || item.bookingManaged || item.nextDate !== date) return false;
+      const first = timeMinutes(item.nextTime || item.time);
+      return overlaps(first, first + (Number(courseForStudent(item)?.duration) || 60)) &&
+        (students.includes(item.id) || tutors.includes(item.tutorId));
+    });
+    if (legacyConflict || conflicts.some((item) => item.studentIds.some((key) => students.includes(key)) || item.tutorIds.some((key) => tutors.includes(key)))) {
+      return showToast("學生或導師在該時段已有課堂。");
+    }
+    for (let minute = timeMinutes(start); booking && minute < endMinute; minute += 1) {
+      if (conflicts.filter((item) => timeMinutes(item.start) <= minute && minute < timeMinutes(item.end)).length >= 5) {
+        return showToast("同一時間最多可有五個課堂。");
+      }
+    }
+    const target = booking || student;
+    const previous = { ...target };
+    const affected = booking ? students.map((key) => findById(state.students, key)).filter(Boolean) : [];
+    const snapshots = affected.map((item) => ({ ...item }));
+    if (booking) {
+      Object.assign(booking, { date, start, end });
+      if (previous.studentSlots) booking.studentSlots = Object.fromEntries(Object.entries(previous.studentSlots).map(([key, slot]) => [key, {
+        ...slot, start: minutesText(timeMinutes(slot.start) + delta), end: minutesText(timeMinutes(slot.end) + delta)
+      }]));
+      students.forEach(syncBookingStudent);
+    } else Object.assign(student, { nextDate: date, nextTime: start });
+    try { saveAll(); }
+    catch {
+      Object.assign(target, previous);
+      affected.forEach((item, index) => Object.assign(item, snapshots[index]));
+      return showToast("未能儲存改期。");
+    }
+    renderModule();
+    showToast("課堂已改期至 " + date + " " + start + "–" + end);
+  }
 
   function monthGridHtml(selected) {
     return '<div class="month-calendar" aria-label="月曆，可左右滑動切換月份"><div class="month-swipe-track">' +
@@ -4944,10 +5006,21 @@
 
   function showReceipt(payment) {
     const student = findById(state.students, payment.studentId);
-    elements.receiptContent.innerHTML = "<h3>" + escapeHtml(state.suite.settings.brandName) + "</h3><p>收據 " + escapeHtml(payment.receiptNo) + "</p>" +
+    const company = state.suite.settings.companyProfile || {};
+    const companyName = company.legalChinese || company.legalEnglish || company.centerChinese || company.centerEnglish || state.suite.settings.brandName;
+    elements.receiptContent.innerHTML = '<div id="receipt-company-logo"></div><h3>' + escapeHtml(companyName) + "</h3><p>收據 " + escapeHtml(payment.receiptNo) + "</p>" +
       receiptLine("收款日期", payment.date) + receiptLine("學生", student ? student.name : payment.studentName) + receiptLine("套票堂數", payment.lessons + " 堂") +
-      receiptLine("付款方式", payment.method) + receiptLine("備註", payment.note || "—") + '<div class="receipt-line total"><span>合計</span><strong>' + formatMoney(payment.amount) + "</strong></div>";
+      receiptLine("付款方式", payment.method) + receiptLine("備註", payment.note || "—") + '<div class="receipt-line total"><span>合計</span><strong>' + formatMoney(payment.amount) + "</strong></div>" +
+      (company.receiptTerms ? '<p class="receipt-terms">' + escapeHtml(company.receiptTerms) + '</p>' : '') + '<div id="receipt-company-stamp"></div>';
     elements.receiptDialog.showModal();
+    for (const [group, target] of [["companyLogos", "receipt-company-logo"], ["stamps", "receipt-company-stamp"]]) {
+      const item = (company.assets?.[group] || []).find((asset) => asset.id === company.defaults?.[group]);
+      if (!item) continue;
+      window.AdminAuth.brandAsset("read", { id: item.id }).then((result) => {
+        const holder = document.getElementById(target);
+        if (holder) holder.innerHTML = '<img class="receipt-brand-image" alt="' + escapeHtml(item.name) + '" src="data:' + escapeHtml(result.mime) + ';base64,' + result.image + '">';
+      }).catch(() => {});
+    }
     document.body.classList.add("modal-open");
   }
 
@@ -5046,6 +5119,7 @@
 
   document.addEventListener("click", async (event) => {
     if (!state.loggedIn) return;
+    if (Date.now() < suppressLessonDragClickUntil && event.target.closest(".timeline-card")) return;
     const button = event.target.closest("button");
     if (!button) {
       const historyRow = event.target.closest(".student-history-row[data-booking-id]");
@@ -6415,6 +6489,104 @@
   };
   elements.moduleContent.addEventListener("touchend", finishSchedulePinch, { passive: true });
   elements.moduleContent.addEventListener("touchcancel", finishSchedulePinch, { passive: true });
+
+  let lessonDrag;
+  let suppressLessonDragClickUntil = 0;
+  function beginLessonDrag(card, event) {
+    if (!card || lessonDrag) return;
+    const drag = { card, pointer: event.pointerId, x: event.clientX, y: event.clientY, offset: event.clientY - card.getBoundingClientRect().top };
+    lessonDrag = drag;
+    drag.timer = setTimeout(() => {
+      if (!card.isConnected) return;
+      drag.active = true;
+      card.classList.add("is-dragging");
+    }, 400);
+  }
+
+  elements.moduleContent.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch" || !event.isPrimary || event.button !== 0) return;
+    beginLessonDrag(event.target.closest(".timeline-event"), event);
+  });
+
+  function lessonTouchPoint(touch) {
+    return { pointerId: "touch-" + touch.identifier, clientX: touch.clientX, clientY: touch.clientY };
+  }
+
+  elements.moduleContent.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || event.touches[0].identifier == null) return;
+    beginLessonDrag(event.target.closest(".timeline-event"), lessonTouchPoint(event.touches[0]));
+  }, { passive: true });
+
+  elements.moduleContent.addEventListener("touchmove", (event) => {
+    if (!lessonDrag) return;
+    const touch = Array.from(event.changedTouches).find((item) => lessonTouchPoint(item).pointerId === lessonDrag?.pointer);
+    if (!touch) return;
+    const point = lessonTouchPoint(touch);
+    if (event.touches.length !== 1) return finishLessonDrag(point, true);
+    if (lessonDrag.active) {
+      event.preventDefault();
+      updateLessonDrop(lessonDrag, point);
+    } else if (Math.hypot(point.clientX - lessonDrag.x, point.clientY - lessonDrag.y) > 12) {
+      finishLessonDrag(point, true);
+    }
+  }, { passive: false });
+  for (const type of ["touchend", "touchcancel"]) {
+    document.addEventListener(type, (event) => {
+      for (const touch of event.changedTouches) {
+        const point = lessonTouchPoint(touch);
+        if (point.pointerId === lessonDrag?.pointer && lessonDrag.active && event.cancelable) event.preventDefault();
+        finishLessonDrag(point, type === "touchcancel");
+      }
+    }, { passive: false });
+  }
+
+  function updateLessonDrop(drag, event) {
+    drag.marker?.remove();
+    drag.drop = null;
+    const column = document.elementFromPoint(event.clientX, event.clientY)?.closest(".timeline-day-column");
+    const grid = drag.card.closest(".timeline-card");
+    if (!column || !grid || column.closest(".timeline-card") !== grid) return;
+    const rect = column.getBoundingClientRect();
+    const minutes = Number(grid.dataset.totalHours) * 60;
+    const offset = Math.max(0, Math.round((event.clientY - rect.top - drag.offset) / rect.height * minutes / 15) * 15);
+    if (offset >= minutes) return;
+    const start = minutesText(Number(grid.dataset.openHour) * 60 + offset);
+    drag.drop = { date: column.dataset.date, start };
+    drag.marker = document.createElement("span");
+    drag.marker.className = "timeline-drop-marker";
+    drag.marker.style.top = offset / minutes * 100 + "%";
+    drag.marker.style.height = Math.min(drag.card.getBoundingClientRect().height, rect.height * (1 - offset / minutes)) + "px";
+    drag.marker.textContent = start + " · " + (drag.card.querySelector("strong")?.textContent || "課堂");
+    column.append(drag.marker);
+  }
+
+  function finishLessonDrag(event, cancelled) {
+    const drag = lessonDrag;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    lessonDrag = null;
+    clearTimeout(drag.timer);
+    if (!drag.active) return;
+    if (!cancelled) updateLessonDrop(drag, event);
+    drag.marker?.remove();
+    drag.card.classList.remove("is-dragging");
+    suppressLessonDragClickUntil = Date.now() + 350;
+    if (!cancelled && drag.drop && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5) {
+      moveTimelineLesson(drag.card.dataset.action, drag.card.dataset.id, drag.drop.date, drag.drop.start);
+    }
+  }
+
+  document.addEventListener("pointermove", (event) => {
+    const drag = lessonDrag;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    if (drag.active) updateLessonDrop(drag, event);
+    else if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 8) finishLessonDrag(event, true);
+  });
+  document.addEventListener("pointerup", (event) => finishLessonDrag(event, false));
+  document.addEventListener("pointercancel", (event) => finishLessonDrag(event, true));
+  document.addEventListener("lostpointercapture", (event) => finishLessonDrag(event, true));
+  elements.moduleContent.addEventListener("contextmenu", (event) => {
+    if (event.target.closest(".timeline-event")) event.preventDefault();
+  });
 
   document.addEventListener("touchstart", (event) => {
     // iOS can begin native page zoom before touchmove; cancel the second touch at the start.
