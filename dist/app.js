@@ -684,7 +684,7 @@
     elements.bottomNav.hidden = false;
     elements.pageLabel.textContent = "主頁";
     setActiveNav(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }
 
   function syncLoginViewport() {
@@ -834,7 +834,7 @@
     renderModule();
     if (id === "accounts") { refreshTutorLeaveRequests(); refreshTutorAttendance(); refreshParentFamilies(); }
     setActiveNav(id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }
 
   async function refreshTutorLeaveRequests() {
@@ -1519,7 +1519,7 @@
   function studentActionsHtml(student) {
     const id = escapeHtml(student.id);
     if (student.enrollmentStatus === "pending") return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">修改學生資訊</button><button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
-    return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">編輯資料</button>' +
+    return '<div class="people-student-actions">' +
       '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="lesson">上堂提醒</button>' +
       '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="payment">續費提醒</button>' +
       '<button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
@@ -2203,7 +2203,7 @@
     if (item.roomId && item.roomId !== OTHER_POOL_OPTION && !roomOptions.some((option) => option.value === item.roomId)) roomOptions.push({ value: item.roomId, label: item.roomName || "舊有地點" });
     return '<input type="hidden" name="id" value="' + escapeHtml(item.id || "") + '">' +
       '<div class="student-photo-row"><span class="student-photo-preview" id="student-photo-preview">' + (item.photo ? '<img src="' + escapeHtml(item.photo) + '" alt="學生相片預覽">' : '<span aria-hidden="true">👤</span>') + '</span><label class="student-photo-upload"><input id="student-photo-file" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif">▣ 上載相片</label><small>PNG、JPG、WebP 或 GIF，最多 1MB</small></div>' +
-      studentFloatingField("name", "家長姓名/學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
+      studentFloatingField("name", "學生姓名(必填)", item.name || "", { required: true, requiredMarker: false, wide: true, maxlength: 60 }) +
       '<fieldset class="student-choice-group student-segmented student-age-group student-wide"><legend>年齡組別 <b>*</b></legend>' + studentChoices("ageGroup", ageOptions, age, !legacy, (value) => Boolean(item.studentNumber) && isMinorAge(value) !== isMinorAge(age)) + '</fieldset>' +
       '<div class="student-birth-fields student-wide" id="student-birth-fields"' + (isMinorAge(age) ? '' : ' hidden') + '>' +
       studentBirthSelectField("birthMonth", "出生月份", birthMonth, Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: (index + 1) + " 月" }))) +
@@ -6647,12 +6647,17 @@
     if (file) importData(file);
   });
 
-  document.querySelectorAll(".modal").forEach((dialog) => dialog.addEventListener("click", (event) => {
-    if (event.target === dialog && !dialog.classList.contains("student-dialog")) {
-      dialog.close();
-      document.body.classList.toggle("modal-open", elements.formDialog.open || elements.bookingDialog.open || elements.tutorDialog.open);
-    }
-  }));
+  document.querySelectorAll(".modal").forEach((dialog) => {
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog && !dialog.classList.contains("student-dialog")) {
+        dialog.close();
+        document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
+      }
+    });
+    dialog.addEventListener("close", () => {
+      document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
+    });
+  });
   elements.studentBookingPromptDialog.addEventListener("close", () => {
     document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
   });
