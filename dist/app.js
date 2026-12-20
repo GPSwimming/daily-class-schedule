@@ -684,7 +684,28 @@
     elements.bottomNav.hidden = false;
     elements.pageLabel.textContent = "主頁";
     setActiveNav(null);
-    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    syncAppViewport();
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }
+
+  // Keep mobile content width aligned with the fixed bottom navigation. Never
+  // fit the shell to a pinched/zoomed visual viewport or an individual form.
+  function syncAppViewport() {
+    const root = document.documentElement;
+    if (!root.style || !window.matchMedia) return;
+    if (!state.loggedIn || state.currentModule === "month-pass" || !window.matchMedia("(max-width: 759px)").matches) {
+      root.style.removeProperty("--app-mobile-viewport-width");
+      return;
+    }
+    const viewport = window.visualViewport;
+    if (viewport && Math.abs((viewport.scale || 1) - 1) > 0.02) return;
+    const width = viewport?.width || window.innerWidth || root.clientWidth;
+    if (Number.isFinite(width) && width > 0) {
+      const value = Math.floor(width) + "px";
+      if (root.style.getPropertyValue("--app-mobile-viewport-width") !== value)
+        root.style.setProperty("--app-mobile-viewport-width", value);
+    }
+    if (window.scrollX > 1) window.scrollTo({ top: window.scrollY, left: 0, behavior: "instant" });
   }
 
   function syncLoginViewport() {
@@ -834,7 +855,7 @@
     renderModule();
     if (id === "accounts") { refreshTutorLeaveRequests(); refreshTutorAttendance(); refreshParentFamilies(); }
     setActiveNav(id);
-    window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }
 
   async function refreshTutorLeaveRequests() {
@@ -910,6 +931,7 @@
       "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=month-pass-safe-6" allow="web-share"></iframe>'
     };
     elements.moduleContent.innerHTML = renderers[meta.id]();
+    syncAppViewport();
   }
 
   function moduleDescription(id) {
@@ -1526,7 +1548,7 @@
   }
 
   function studentOverviewFooterHtml(student) {
-    return '<div class="student-overview-footer">' + studentStatusHtml(student) + '<div class="student-overview-buttons"><button type="button" class="button button-secondary" data-action="student-history" data-id="' + escapeHtml(student.id) + '">歷史課堂資訊</button><button type="button" class="button button-primary" data-action="student-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button></div></div>';
+    return '<div class="student-overview-footer">' + studentStatusHtml(student) + '<div class="student-overview-buttons mobile-equal-actions"><button type="button" class="button button-secondary" data-action="student-history" data-id="' + escapeHtml(student.id) + '">歷史課堂資訊</button><button type="button" class="button button-primary" data-action="student-invoice" data-id="' + escapeHtml(student.id) + '">安排付款</button></div></div>';
   }
 
   function studentBalanceSummaryHtml(student) {
@@ -6469,6 +6491,7 @@
   }, { passive: true });
   elements.moduleContent.addEventListener("touchmove", (event) => {
     if (!schedulePinch || event.touches.length !== 2) return;
+    if (state.currentModule !== "schedule" || !schedulePinch.card.isConnected) { schedulePinch = null; return; }
     event.preventDefault();
     if (!touchesInsideCard(event.touches, schedulePinch.card)) return;
     const zoom = Math.max(50, Math.min(200, schedulePinch.zoom + Math.round((touchDistance(event.touches) - schedulePinch.distance) / 4)));
@@ -6483,7 +6506,9 @@
   }, { passive: false });
   const finishSchedulePinch = (event) => {
     if (!schedulePinch || event.touches.length >= 2) return;
+    const connected = state.currentModule === "schedule" && schedulePinch.card.isConnected;
     schedulePinch = null;
+    if (!connected) return;
     suppressTimelineClickUntil = Date.now() + 350;
     renderModule();
   };
@@ -6656,6 +6681,7 @@
     });
     dialog.addEventListener("close", () => {
       document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
+      syncAppViewport();
     });
   });
   elements.studentBookingPromptDialog.addEventListener("close", () => {
@@ -6689,6 +6715,12 @@
   }
   window.addEventListener?.("resize", syncLoginViewport);
   window.visualViewport?.addEventListener("resize", syncLoginViewport);
+  window.addEventListener?.("resize", syncAppViewport);
+  window.addEventListener?.("pageshow", syncAppViewport);
+  window.visualViewport?.addEventListener("resize", syncAppViewport);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncAppViewport();
+  });
 
   elements.adminLoginForm.addEventListener("submit", async (event) => {
     event.preventDefault();

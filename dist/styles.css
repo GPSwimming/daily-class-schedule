@@ -2159,12 +2159,36 @@ body[data-module="schedule"], body[data-module="schedule"] .module-view, body[da
   .workflow-button:hover { background: var(--paper); }
 }
 
-/* On mobile, use the containing block rather than Safari's cached vw metric.
-   Clip horizontal overflow at the root, not at a sticky-header ancestor. */
+/* Keep the scroll document and fixed navigation on the same mobile viewport.
+   A root sized by a stale containing block can leave the whole app shell narrow
+   after iOS dialog/keyboard/swipe transitions. Use the last unzoomed viewport
+   measurement, and isolate the offscreen calendar pages. Do not alter month pass. */
 @media (max-width: 759px) {
-  html:not(.auth-logged-out):not(:has(body[data-module="month-pass"])) { overflow-x: hidden; overflow-x: clip; }
+  html:not(.auth-logged-out):not(:has(body[data-module="month-pass"])) {
+    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
+    overscroll-behavior-x: none;
+  }
+  body:not(.auth-logged-out):not([data-module="month-pass"]) {
+    width: var(--app-mobile-viewport-width, 100%);
+    min-width: 0;
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: 0;
+    overscroll-behavior-x: none;
+  }
   body:not(.auth-logged-out):not([data-module="month-pass"]) .app-shell { width: 100%; max-width: 100%; min-width: 0; }
+  body:not(.auth-logged-out):not([data-module="month-pass"]) .app-shell > main,
+  body:not(.auth-logged-out):not([data-module="month-pass"]) .module-view,
+  body:not(.auth-logged-out):not([data-module="month-pass"]) .module-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
   body[data-module="schedule"] .module-content { grid-template-columns: minmax(0, 1fr); }
+  body[data-module="schedule"] .week-swipe-view,
+  body[data-module="schedule"] .month-calendar { contain: layout inline-size paint; }
 }
 @media (max-width: 620px) {
   .app-shell { padding-inline: 12px; }
@@ -2411,24 +2435,89 @@ body[data-module="announcements"] .module-content { display: block; }
   .student-overview-buttons .button { flex: 1; min-width: 0; padding-inline: 8px; }
 }
 
-/* Student card button refinements (2026-12-20): scoped to the two reviewed rows.
-   Keep the existing global button sizes and all unrelated pages unchanged. */
+/* Student cards — desktop proportions from the approved reference.
+   Keep these rules local to student overview/actions; mobile uses payment-style controls. */
 .student-overview-buttons .button {
-  min-height: 32px;
+  min-height: 44px;
   min-width: 124px;
-  padding: 5px 12px;
-  border-radius: 5px;
-  font-size: 17px;
-  font-weight: 400;
-  line-height: 1.25;
-  position: relative;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: .85rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
-.people-student-actions {
+.people-student-actions .mini-button {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: .68rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  /* Mobile: two unobstructed main actions share the full card content width. */
+  .mobile-equal-actions:has(> .button:first-child + .button:last-child) {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    margin-inline: 0;
+    justify-content: stretch;
+    gap: 10px;
+    padding-block: 3px;
+  }
+  .mobile-equal-actions:has(> .button:first-child + .button:last-child) > .button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 38px;
+    padding: 7px 9px;
+    border-radius: 11px;
+    font-size: .85rem;
+    font-weight: 750;
+    line-height: 1.25;
+    position: relative;
+  }
+  .mobile-equal-actions:has(> .button:first-child + .button:last-child) > .button::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
+  .people-mobile-card .people-card-more { margin-top: 8px; }
+  /* Expanded course actions: halve only the visible gaps above and below the row. */
+  .people-mobile-card:has(.people-card-more[open] .people-student-actions [data-action="prepare-message"]) {
+    padding-bottom: 7px;
+  }
+  .people-mobile-card .people-card-more .people-student-actions {
+    margin-top: 0;
+    padding-block: 5.25px 1.5px;
+    gap: 10px;
+  }
+  .people-mobile-card .people-card-more .people-student-actions .mini-button {
+    min-width: 38px;
+    min-height: 23px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    font-size: 8px;
+    font-weight: 750;
+    line-height: 1.25;
+    position: relative;
+  }
+  .people-mobile-card .people-card-more .people-student-actions .mini-button[data-action="prepare-message"] {
+    min-width: 59px;
+  }
+  .people-mobile-card .people-card-more .people-student-actions .mini-button::after {
+    content: "";
+    position: absolute;
+    /* Keep the enlarged hit area within the reduced gaps; do not cover summary or card border. */
+    inset: -5.25px -3px -8.5px;
+  }
+}
+/* Pending-enrollment cards are outside the reviewed course-operation row. */
+.people-student-actions:not(:has([data-action="prepare-message"])) {
   column-gap: 12px;
   row-gap: 24px;
   padding-block: 12px;
 }
-.people-student-actions .mini-button {
+.people-student-actions:not(:has([data-action="prepare-message"])) .mini-button {
   min-height: 20px;
   min-width: 0;
   padding: 2px 6px;
@@ -2438,18 +2527,46 @@ body[data-module="announcements"] .module-content { display: block; }
   line-height: 1.25;
   position: relative;
 }
-/* Expand the hit boxes without enlarging the visible buttons. The larger row gap
-   and vertical padding keep neighboring touch targets from overlapping. */
 @media (pointer: coarse), (max-width: 600px) {
-  .student-overview-buttons .button::after {
-    content: "";
-    position: absolute;
-    inset: -6px 0;
-  }
-  .people-student-actions .mini-button::after {
+  .people-student-actions:not(:has([data-action="prepare-message"])) .mini-button::after {
     content: "";
     position: absolute;
     inset: -12px 0;
+  }
+}
+/* Shared compact square profile controls. The visible box follows the title line, not the generic touch target. */
+.student-profile-header-actions .student-profile-action {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  position: relative;
+  cursor: pointer;
+}
+.student-profile-header-actions .student-profile-action svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.student-profile-header-actions [data-action="edit-student-profile"] {
+  color: #fff;
+  background: #08786b;
+  border-color: #075e55;
+}
+.student-profile-header-actions [data-action="edit-student-profile"]:hover {
+  background: #075f55;
+}
+.student-profile-header-actions .student-profile-action:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+@media (pointer: coarse), (max-width: 650px) {
+  .student-profile-header-actions .student-profile-action::after {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
   }
 }
 .phone-country-list { display: grid; gap: 5px; max-height: min(45vh, 360px); overflow-y: auto; margin: 12px 0; }

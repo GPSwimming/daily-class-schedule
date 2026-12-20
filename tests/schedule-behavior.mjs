@@ -53,6 +53,17 @@ node("#admin-login-form").elements = { email: { value: "admin@example.com" }, pa
 await nodeHandlers.get("#admin-login-form:submit")({ preventDefault() {} });
 assert.deepEqual(JSON.parse(saved.get("swim-class-suite.v2")).rooms, [], "old room list is removed from browser storage");
 assert.equal(JSON.parse(saved.get("swim-class-balance.v1"))[0].roomName, "主池 A 線", "student keeps the recorded location name");
+// Regression: preserve the unzoomed viewport width across module transitions,
+ // and never adopt the much smaller width while the user is pinch-zoomed.
+const viewportStyles = new Map([["--app-mobile-viewport-width", "332px"]]);
+document.documentElement.style = {
+  getPropertyValue: (key) => viewportStyles.get(key) || "",
+  setProperty: (key, value) => viewportStyles.set(key, value),
+  removeProperty: (key) => viewportStyles.delete(key)
+};
+context.window.matchMedia = (query) => ({ matches: query === "(max-width: 759px)" });
+context.window.visualViewport = { width: 390, scale: 1 };
+context.window.innerWidth = 390;
 const cleanedSuite = JSON.parse(saved.get("swim-class-suite.v2"));
 const cleanedStudent = JSON.parse(saved.get("swim-class-balance.v1"))[0];
 assert.deepEqual(cleanedSuite.courses.map((course) => course.id), ["complete-course"], "only incomplete legacy courses are removed");
@@ -73,6 +84,14 @@ await click({ module: "courses" });
 assert.doesNotMatch(content(), /待補資料的舊課程/, "course page no longer displays the legacy section");
 
 await click({ module: "schedule" });
+assert.equal(viewportStyles.get("--app-mobile-viewport-width"), "390px", "module navigation restores stale mobile shell width");
+context.window.visualViewport = { width: 325, scale: 1.2 };
+await click({ module: "people" });
+assert.equal(viewportStyles.get("--app-mobile-viewport-width"), "390px", "pinch zoom does not narrow the application shell");
+context.window.visualViewport = { width: 390, scale: 1 };
+await click({ module: "schedule" });
+assert.equal(viewportStyles.get("--app-mobile-viewport-width"), "390px", "schedule returns with full mobile width");
+
 assert.match(content(), /timeline-body/, "week timeline renders");
 assert.match(content(), /50%/, "zoom starts at 50%");
 assert.doesNotMatch(content(), /07:30/, "50 percent displays only whole hours");
@@ -154,7 +173,7 @@ prevented = false;
 handlers.get("touchmove")({ touches: [{}, {}], preventDefault() { prevented = true; } });
 assert.equal(prevented, true, "two-finger movement cannot resize the page itself");
 const pinchBody = { style: {} }, pinchLabel = { textContent: "" };
-const pinchCard = { dataset: { totalHours: "12" }, style: { setProperty() {} }, getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 200 }), querySelector: (selector) => selector === ".timeline-body" ? pinchBody : pinchLabel };
+const pinchCard = { isConnected: true, dataset: { totalHours: "12" }, style: { setProperty() {} }, getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 200 }), querySelector: (selector) => selector === ".timeline-body" ? pinchBody : pinchLabel };
 const touches = [{ clientX: 20, clientY: 50 }, { clientX: 120, clientY: 50 }];
 const movedTouches = [{ clientX: 20, clientY: 50 }, { clientX: 160, clientY: 50 }];
 let gridPrevented = false;

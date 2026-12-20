@@ -7,7 +7,7 @@
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <link rel="icon" type="image/png" href="./genius-pro-logo.png" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=button-sizes-profile-viewport-3" />
+    <link rel="stylesheet" href="./styles.css?v=student-buttons-viewport-7" />
   </head>
   <body>
     <div class="app-shell">
@@ -177,7 +177,7 @@
     </dialog>
 
     <dialog id="student-profile-dialog" class="modal student-profile-dialog" aria-labelledby="student-profile-title">
-      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><div class="student-profile-header-actions"><button class="mini-button student-profile-action" data-size="s" type="button" data-action="edit-student-profile">編輯資料</button><button class="mini-button student-profile-action" data-size="s" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div></div>
+      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><div class="student-profile-header-actions"><button class="mini-button student-profile-action" data-size="s" type="button" data-action="edit-student-profile" aria-label="編輯資料" title="編輯資料"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 20h8M16 4l4 4M4 20l4.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12L4 20Z"/></svg></button><button class="mini-button student-profile-action" data-size="s" type="button" data-close="student-profile-dialog" aria-label="關閉" title="關閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div></div>
       <div id="student-profile-content" class="student-profile-content"></div>
     </dialog>
 
@@ -247,7 +247,7 @@
       <div class="modal-header"><h2 id="lesson-detail-title">課堂詳情</h2><div class="lesson-detail-header-actions"><button class="icon-button" type="button" data-action="lesson-detail-edit" aria-label="編輯課堂">✎</button><button class="icon-button" type="button" data-close="lesson-detail-dialog" aria-label="關閉">×</button></div></div>
       <div id="lesson-detail-content"></div>
       <p id="lesson-detail-error" class="form-error" role="alert"></p>
-      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="lesson-detail-dialog">取消</button><button class="button button-primary" type="button" data-action="lesson-detail-save">儲存</button></div>
+      <div class="modal-actions mobile-equal-actions"><button class="button button-secondary" type="button" data-close="lesson-detail-dialog">取消</button><button class="button button-primary" type="button" data-action="lesson-detail-save">儲存</button></div>
     </dialog>
 
     <dialog id="lesson-discount-dialog" class="modal lesson-discount-dialog" aria-labelledby="lesson-discount-title">
@@ -292,7 +292,7 @@
       <div class="modal-header"><h2 id="lesson-time-title">開始</h2><button class="icon-button" type="button" data-action="cancel-lesson-time" aria-label="關閉">×</button></div>
       <div class="lesson-time-wheel"><div class="lesson-time-column" data-unit="hour" aria-label="小時"><span>小時</span><div id="lesson-time-hours" class="lesson-time-values"></div></div><b aria-hidden="true">:</b><div class="lesson-time-column" data-unit="minute" aria-label="分鐘"><span>分鐘</span><div id="lesson-time-minutes" class="lesson-time-values"></div></div></div>
       <p id="lesson-time-error" class="form-error" role="alert"></p>
-      <div class="modal-actions"><button class="button button-secondary" type="button" data-action="cancel-lesson-time">取消</button><button class="button button-primary" type="button" data-action="confirm-lesson-time">確認</button></div>
+      <div class="modal-actions mobile-equal-actions"><button class="button button-secondary" type="button" data-action="cancel-lesson-time">取消</button><button class="button button-primary" type="button" data-action="confirm-lesson-time">確認</button></div>
     </dialog>
 
     <dialog id="tutor-dialog" class="modal tutor-dialog">
@@ -311,7 +311,7 @@
         <fieldset class="tutor-availability"><legend>可授課時段（可選）</legend><p>選取導師通常可以授課的時段。</p><div id="tutor-availability-grid"></div></fieldset>
         <fieldset class="tutor-permissions"><legend>日後導師權限</legend><p>導師工作台現可查看獲編配班別的學生姓名、點名、去重工時及請假申請。以下勾選暫存本機作日後擴展，不會授予其他資料存取權。</p><label><input type="checkbox" name="permission" value="read_assigned_students" /> 閱讀獲指派學員資料</label><label><input type="checkbox" name="permission" value="read_assigned_lessons" /> 閱讀獲指派課堂</label><label><input type="checkbox" name="permission" value="edit_assigned_lessons" /> 修改獲指派課堂紀錄</label><label><input type="checkbox" name="permission" value="edit_own_notes" /> 修改自己的教學筆記</label></fieldset>
         <p id="tutor-form-error" class="form-error" role="alert"></p>
-        <div class="modal-actions"><button class="button button-secondary" type="button" data-close="tutor-dialog">取消</button><button class="button button-primary" type="submit">儲存導師</button></div>
+        <div class="modal-actions mobile-equal-actions"><button class="button button-secondary" type="button" data-close="tutor-dialog">取消</button><button class="button button-primary" type="submit">儲存導師</button></div>
       </form>
     </dialog>
 
@@ -432,7 +432,7 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=cloud-credentials-1" defer></script>
     <script src="./login-ui.js?v=cloud-family-1" defer></script>
-    <script src="./app.js?v=profile-viewport-1" defer></script>
+    <script src="./app.js?v=student-buttons-viewport-7" defer></script>
     <script src="./company-settings.js?v=2" defer></script>
   </body>
 </html>
