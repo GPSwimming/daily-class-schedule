@@ -516,16 +516,36 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 
 .module-content { display: grid; gap: 14px; }
 
+:is(.button, .mini-button) {
+  --button-font-size: 10px;
+  --button-padding-block: 3px;
+  --button-padding-inline: 9px;
+  --button-height: 30px;
+  min-height: max(var(--button-target, 0px), var(--button-height));
+  padding: var(--button-padding-block) var(--button-padding-inline);
+  border-radius: 7px;
+  font-size: var(--button-font-size);
+  font-weight: 500;
+}
+
+/* Context sets a default size. Explicit sizes take precedence. */
+:is(.button, .mini-button):where([data-size="xxs"]) { --button-font-size: 8px; --button-padding-inline: 6px; --button-height: 22px; }
+:is(.button, .mini-button):where([data-size="xs"], .mini-button:not([data-size])) { --button-font-size: 9px; --button-padding-inline: 8px; --button-height: 26px; }
+:is(.button, .mini-button):where([data-size="s"]) { --button-height: 28px; }
+:is(.button, .mini-button):where([data-size="m"]) { --button-height: 32px; }
+:is(.button, .mini-button):where([data-size="l"], .button-primary:not([data-size]), .modal-actions .button:not([data-size])) { --button-font-size: 13px; --button-padding-block: 7px; --button-padding-inline: 13px; --button-height: 40px; }
+:is(.button, .mini-button):where([data-size="xl"]) { --button-font-size: 15px; --button-padding-block: 9px; --button-padding-inline: 16px; --button-height: 46px; }
+
+@media (pointer: coarse), (max-width: 600px) {
+  :is(.button, .mini-button) { --button-target: 44px; min-width: 44px; }
+}
+
 .button {
-  min-height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 12px;
-  font-weight: 800;
   transition: transform 150ms ease, background 150ms ease;
 }
 
@@ -728,14 +748,9 @@ body[data-module="month-pass"] .month-pass-frame { height: calc(100dvh - env(saf
 .row-actions { display: flex; flex: 0 0 auto; gap: 5px; }
 
 .mini-button {
-  min-height: 34px;
-  padding: 0 10px;
   color: var(--teal);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 9px;
-  font-size: 0.68rem;
-  font-weight: 800;
 }
 
 .mini-button.danger { color: var(--coral); }
@@ -1773,7 +1788,7 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .people-status.is-pending { color: #684d80; background: #eee4f6; }
 .pending-student-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .pending-student-card .people-facts { margin-top: 15px; }
-.people-student-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 17px; }.people-student-actions .mini-button { min-height: 34px; }.people-mobile-cards { display: none; }.people-card-more { margin-top: 10px; }.people-card-more summary { color: #347fae; font-size: .77rem; font-weight: 700; }
+.people-student-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 17px; }.people-student-actions .mini-button:not([data-size]) { --button-height: 34px; }.people-mobile-cards { display: none; }.people-card-more { margin-top: 10px; }.people-card-more summary { color: #347fae; font-size: .77rem; font-weight: 700; }
 .people-table-wrap { max-width: 100%; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }.people-table { width: 100%; border-collapse: collapse; font-size: .78rem; white-space: nowrap; }.people-table th, .people-table td { padding: 13px 12px; border-bottom: 1px solid var(--line); text-align: left; }.people-table th { color: var(--muted); background: var(--canvas); }
 .people-tutor-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }.people-footnote { margin: 30px 0 0; color: var(--muted); font-size: .72rem; }
 .tutor-payroll { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .74rem; }.tutor-payroll span { color: var(--muted); }.tutor-payroll strong { color: var(--teal-dark); }
@@ -2163,7 +2178,7 @@ body[data-module="schedule"], body[data-module="schedule"] .module-view, body[da
   .location-manage-item { align-items: flex-start; flex-direction: column; }
   .schedule-lesson-card { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; padding: 10px; }
   .schedule-lesson-card .row-actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .schedule-lesson-card .row-actions .mini-button { min-width: 0; padding-inline: 4px; }
+  .schedule-lesson-card .row-actions .mini-button { padding-inline: 4px; }
   .schedule-agenda { padding: 11px; }
 }
 
