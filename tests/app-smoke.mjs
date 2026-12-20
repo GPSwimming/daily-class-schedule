@@ -54,6 +54,16 @@ for (const id of [
 }
 
 assert.match(html, /viewport-fit=cover/, "mobile viewport is configured");
+assert.equal((html.match(/id="student-profile-dialog"/g) || []).length, 1, "student profile has exactly one dialog ID");
+assert.equal((html.match(/id="student-profile-content"/g) || []).length, 1, "student profile has exactly one content target");
+const profileDialog = html.match(/<dialog id="student-profile-dialog"[\s\S]*?<\/dialog>/)[0];
+assert.match(profileDialog, /class="student-profile-header-actions"[\s\S]*data-action="edit-student-profile">編輯資料<\/button>[\s\S]*data-close="student-profile-dialog"[^>]*>×<\/button>/, "edit and close are real buttons in the profile heading");
+assert.doesNotMatch(profileDialog, /class="modal-actions"/, "profile has no redundant bottom close button");
+assert.match(css, /\.student-profile-action \{[^}]*padding: 3px 10px;[^}]*border-radius: 7px;[^}]*font-size: 10px;/, "profile header has the requested compact rectangular buttons");
+assert.match(css, /\.app-shell \{ width: 100%; max-width: 100%; min-width: 0; \}/, "mobile shell width follows its containing block, not vw");
+assert.match(css, /\.week-swipe-view, \.month-calendar \{[^}]*contain: inline-size;[^}]*overflow: clip;/, "adjacent swipe pages are contained within the schedule");
+assert.match(css, /\.schedule-view \{[^}]*grid-template-columns: minmax\(0, 1fr\);/, "schedule grid tracks can shrink within the viewport");
+assert.match(js, /window\.scrollTo\(\{ top: 0, left: 0, behavior: "smooth" \}\)/, "navigation restores horizontal scroll origin");
 assert.match(html, /class="month-pass-link"[^>]*data-module="month-pass"/, "month pass opens inside the existing app");
 assert.doesNotMatch(html, /pool-motion-preview-nov2026/, "month pass no longer points to the separate Site");
 assert.match(js, /src="\.\/month-pass\/\?v=month-pass-safe-\d+"/, "month pass loads the refreshed page from the same GitHub Pages origin");

@@ -7,7 +7,7 @@
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <link rel="icon" type="image/png" href="./genius-pro-logo.png" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=button-sizes-2" />
+    <link rel="stylesheet" href="./styles.css?v=button-sizes-profile-viewport-3" />
   </head>
   <body>
     <div class="app-shell">
@@ -177,9 +177,8 @@
     </dialog>
 
     <dialog id="student-profile-dialog" class="modal student-profile-dialog" aria-labelledby="student-profile-title">
-      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><button class="icon-button" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div>
+      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><div class="student-profile-header-actions"><button class="mini-button student-profile-action" data-size="s" type="button" data-action="edit-student-profile">編輯資料</button><button class="mini-button student-profile-action" data-size="s" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div></div>
       <div id="student-profile-content" class="student-profile-content"></div>
-      <div class="modal-actions"><button class="button button-secondary" type="button" data-close="student-profile-dialog">關閉</button></div>
     </dialog>
 
     <dialog id="student-booking-prompt-dialog" class="modal modal-small student-booking-prompt" aria-labelledby="student-booking-prompt-title">
@@ -193,12 +192,6 @@
         <button class="button button-secondary" type="button" data-action="student-booking-no">否</button>
         <button class="button button-primary" type="button" data-action="student-booking-yes">是</button>
       </div>
-    </dialog>
-
-    <dialog id="student-profile-dialog" class="modal student-profile-dialog" aria-labelledby="student-profile-title">
-      <div class="modal-header"><h2 id="student-profile-title">學生資料</h2><button class="icon-button" type="button" data-close="student-profile-dialog" aria-label="關閉">×</button></div>
-      <div id="student-profile-content" class="student-profile-content"></div>
-      <div class="modal-actions"><button class="button button-primary" type="button" data-action="edit-student-profile">編輯學生資料</button><button class="button button-secondary" type="button" data-close="student-profile-dialog">關閉</button></div>
     </dialog>
 
     <dialog id="schedule-hours-dialog" class="modal modal-small schedule-hours-dialog">
@@ -439,7 +432,7 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=cloud-credentials-1" defer></script>
     <script src="./login-ui.js?v=cloud-family-1" defer></script>
-    <script src="./app.js?v=timeline-drag-3" defer></script>
+    <script src="./app.js?v=profile-viewport-1" defer></script>
     <script src="./company-settings.js?v=2" defer></script>
   </body>
 </html>
