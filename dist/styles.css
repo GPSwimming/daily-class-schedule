@@ -2404,6 +2404,13 @@ body[data-module="announcements"] .module-content { display: block; }
 .student-overview-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .student-overview-footer .people-status { margin: 0; }
 
+.student-overview-buttons { display: flex; gap: 10px; margin-left: auto; }
+.student-overview-buttons .button { min-height: 44px; min-width: 124px; padding: 10px 14px; font-size: .85rem; }
+@media (max-width: 600px) {
+  .student-overview-buttons { width: 100%; margin-left: 0; }
+  .student-overview-buttons .button { flex: 1; min-width: 0; padding-inline: 8px; }
+}
+
 /* Student card button refinements (2026-12-20): scoped to the two reviewed rows.
    Keep the existing global button sizes and all unrelated pages unchanged. */
 .student-overview-buttons .button {
@@ -2445,13 +2452,6 @@ body[data-module="announcements"] .module-content { display: block; }
     inset: -12px 0;
   }
 }
-.student-overview-buttons { display: flex; gap: 10px; margin-left: auto; }
-.student-overview-buttons .button { min-height: 44px; min-width: 124px; padding: 10px 14px; font-size: .85rem; }
-@media (max-width: 600px) {
-  .student-overview-buttons { width: 100%; margin-left: 0; }
-  .student-overview-buttons .button { flex: 1; min-width: 0; padding-inline: 8px; }
-}
-
 .phone-country-list { display: grid; gap: 5px; max-height: min(45vh, 360px); overflow-y: auto; margin: 12px 0; }
 .phone-country-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fff); color: inherit; padding: 8px 12px; text-align: left; cursor: pointer; }
 .phone-country-list button:hover, .phone-country-list button:focus-visible { border-color: #087d91; background: #e5f5f8; }
