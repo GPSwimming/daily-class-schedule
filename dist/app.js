@@ -1464,10 +1464,30 @@
     if (!students.length) return emptyHtml("👤", "沒有符合條件的學生", "可以調整搜尋或篩選條件。");
     if (state.peopleFilter === "pending") return '<div class="pending-student-list">' + students.map(pendingStudentHtml).join("") + '</div>';
     if (state.peopleLayout === "table") return studentTableHtml(students);
-    const selected = students.find((student) => student.id === state.selectedStudentId) || students[0];
-    return '<div class="people-directory"><div class="people-name-list" aria-label="學生名單">' + students.map((student) =>
-      '<button type="button" class="people-name-item' + (student.id === selected.id ? ' is-selected' : '') + '" data-action="people-select-student" data-id="' + escapeHtml(student.id) + '">' + studentAvatarHtml(student) + '<span><strong>' + escapeHtml(studentCardName(student)) + '</strong><small>' + escapeHtml((latestEnrolledCourseForStudent(student) || {}).name || (student.enrollmentStatus === "pending" ? "待確認，未付款" : "未指定課程")) + '</small></span></button>').join('') + '</div><div class="people-selected-detail">' + studentDetailHtml(selected) + '</div></div>' +
+    const families = new Map();
+    for (const student of students) {
+      const key = isMinorAge(student.ageGroup) ? student.parentFamilyId || student.id : student.id;
+      if (!families.has(key)) families.set(key, []);
+      families.get(key).push(student);
+    }
+    const compareNames = new Intl.Collator("en-HK", { sensitivity: "base" }).compare;
+    const groups = [...families.values()]
+      .map((members) => members.sort((a, b) => studentBirthOrder(a) - studentBirthOrder(b) || compareNames(a.name, b.name)))
+      .sort(([a], [b]) => compareNames(studentCardName(a), studentCardName(b)));
+    const selected = groups.find((members) => members.some((student) => student.id === state.selectedStudentId)) || groups[0];
+    return '<div class="people-directory"><div class="people-name-list" aria-label="學生名單">' + groups.map((members) => {
+      const student = members[0];
+      const subtitle = isMinorAge(student.ageGroup) ? members.map((member) => member.name).join(" · ") :
+        (latestEnrolledCourseForStudent(student) || {}).name || (student.enrollmentStatus === "pending" ? "待確認，未付款" : "未指定課程");
+      return '<button type="button" class="people-name-item' + (members === selected ? ' is-selected' : '') + '" data-action="people-select-student" data-id="' + escapeHtml(student.id) + '">' + studentAvatarHtml(student) + '<span><strong>' + escapeHtml(studentCardName(student)) + '</strong><small>' + escapeHtml(subtitle) + '</small></span></button>';
+    }).join('') + '</div><div class="people-selected-detail">' + selected.map(studentDetailHtml).join('') + '</div></div>' +
       '<div class="people-mobile-cards">' + students.map(studentMobileCardHtml).join('') + '</div>';
+  }
+
+  function studentBirthOrder(student) {
+    const year = Number(student.birthYear || (student.birthDate || "").slice(0, 4));
+    const month = Number(student.birthMonth || (student.birthDate || "").slice(5, 7));
+    return year >= 1900 ? year * 12 + month : Infinity;
   }
 
   function studentAvatarHtml(student) {
@@ -1519,7 +1539,7 @@
   function studentActionsHtml(student) {
     const id = escapeHtml(student.id);
     if (student.enrollmentStatus === "pending") return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">修改學生資訊</button><button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
-    return '<div class="people-student-actions"><button class="mini-button" type="button" data-action="edit-student" data-id="' + id + '">編輯資料</button>' +
+    return '<div class="people-student-actions">' +
       '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="lesson">上堂提醒</button>' +
       '<button class="mini-button" type="button" data-action="prepare-message" data-id="' + id + '" data-type="payment">續費提醒</button>' +
       '<button class="mini-button danger" type="button" data-action="delete-student" data-id="' + id + '">刪除</button></div>';
@@ -1536,13 +1556,14 @@
   }
 
   function studentDetailHtml(student) {
-    const course = latestEnrolledCourseForStudent(student);
-    const nextDate = nextScheduledDate(student);
     const latestLesson = latestScheduledLesson(student);
-    const tutor = findById(state.suite.accounts, student.tutorId);
-    return '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(studentCardName(student)) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + studentCardSummaryHtml(student) + '<small>' + escapeHtml(latestLesson ? '最新課堂: ' + latestLesson.date + ' · ' + latestLesson.time : '未編排課堂') + '</small>' + studentBalanceSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + '</article>' +
-      '<article class="people-detail-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料"><h3>基本資料</h3><dl class="people-facts"><div><dt>學生狀態</dt><dd>' + escapeHtml(student.enrollmentStatus === "pending" ? "待確認，未付款" : student.enrollmentStatus === "paid" ? "已付款" : "舊資料") + '</dd></div><div><dt>學生編號</dt><dd>' + escapeHtml(student.studentNumber || "未編配") + '</dd></div><div><dt>年齡組別</dt><dd>' + escapeHtml(student.ageGroup || "未設定") + '</dd></div><div><dt>WhatsApp</dt><dd>' + escapeHtml(student.whatsapp || "未設定") + '</dd></div><div><dt>課堂地點</dt><dd>' + escapeHtml(locationNameForId(student.roomId, student.roomName) || "未設定") + '</dd></div><div><dt>課程</dt><dd>' + escapeHtml(course ? course.name : "未指定") + '</dd></div><div><dt>負責導師</dt><dd>' + escapeHtml(tutor ? tutor.name : "未指定") + '</dd></div>' + (student.enrollmentStatus === "pending" ? '' : '<div><dt>下一堂</dt><dd>' + escapeHtml(nextDate ? nextDate + " " + (student.nextTime || student.time) : "未編排") + '</dd></div><div><dt>剩餘堂數</dt><dd>' + student.remaining + ' 堂</dd></div>') + '</dl>' + studentActionsHtml(student) + '</article>';
-
+    const age = studentCardAge(student);
+    const gender = studentGenderCode(student);
+    const pool = locationNameForId(student.initialRoomId || student.roomId, student.initialRoomName || student.roomName);
+    const summary = '<div class="people-card-summary" aria-label="學生資料">' +
+      [age === "未設定" ? "" : age, gender, student.studentNumber, pool].filter(Boolean)
+        .map((value) => '<span>' + escapeHtml(value) + '</span>').join('') + '</div>';
+    return '<article class="people-detail-card student-directory-card student-profile-trigger" data-student-id="' + escapeHtml(student.id) + '" tabindex="0" aria-label="查看' + escapeHtml(student.name) + '的學生資料">' + studentQuickAddButton(student) + '<div class="people-person-head">' + studentAvatarHtml(student) + '<div><div class="people-name-row"><h2>' + escapeHtml(student.name) + '</h2>' + studentRenewalBadgeHtml(student) + '</div>' + summary + '<small>' + escapeHtml(latestLesson ? '最新課堂: ' + latestLesson.date + ' · ' + latestLesson.time : '未編排課堂') + '</small>' + studentBalanceSummaryHtml(student) + '</div></div>' + studentOverviewFooterHtml(student) + studentActionsHtml(student) + '</article>';
   }
 
   function studentMobileCardHtml(student) {
@@ -1573,6 +1594,10 @@
     return month >= 1 && month <= 12 && year >= 1900 && elapsed >= 0 ? Math.floor(elapsed / 12) + " 歲 " + elapsed % 12 + " 個月" : "";
   }
 
+  function studentGenderCode(student) {
+    return ({ "男": "M", "女": "F", "M": "M", "F": "F" })[student.gender];
+  }
+
   function openStudentProfile(student) {
     if (!student) return;
     const birthMonth = student.birthMonth || (student.birthDate || "").slice(5, 7);
@@ -1581,11 +1606,11 @@
     const course = courseForStudent(student);
     const enrollments = student.enrollments?.length ? student.enrollments : course ? [{ courseName: course.name, classSize: course.classSize, netFee: course.fee }] : [];
     const minor = isMinorAge(student.ageGroup);
-    const gender = ({ "男": "M", "女": "F", "M": "M", "F": "F" })[student.gender];
+    const gender = studentGenderCode(student);
     const studentName = student.name + (gender ? " (" + gender + ")" : "");
     const birthDate = [birthYear ? birthYear + " 年" : "", birthMonth ? Number(birthMonth) + " 月" : ""].filter(Boolean).join(" ");
     elements.studentProfileDialog.dataset.studentId = student.id;
-    elements.studentProfileContent.innerHTML = '<div class="student-profile-head">' + studentAvatarHtml(student) + '<strong>' + escapeHtml(studentCardName(student)) + '</strong></div>' +
+    elements.studentProfileContent.innerHTML =
       studentProfileSection("基本資料", [["學生姓名", studentName], ["學生編號", student.studentNumber], ["出生日期", birthDate], ["學校地點", student.schoolMtr]]) +
       (enrollments.length ? enrollments.map((row, index) => studentProfileSection("報讀課程 " + (index + 1), [["課程名稱", row.courseName], ["課程人數", row.classSize], ["首堂日期", row.firstDate ? formatStudentRecordDate(row.firstDate) : ""], ["每堂費用", row.netFee == null ? "" : formatMoney(row.netFee, 2)]])).join("") : studentProfileSection("報讀課程", [["課程", "未有報讀課程"]])) +
       studentProfileSection("聯絡與登入資料", [[minor ? "家長姓名" : "聯絡人", minor ? student.guardianName : student.name], ["聯絡號碼（WhatsApp）", student.whatsapp], ["居住地點", student.homeMtr], ["初選泳池", initialRoom], ...(!minor ? [["工作地點", student.workMtr]] : []), ["電郵（稍後登入用）", student.email],

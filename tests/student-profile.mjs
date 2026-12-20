@@ -251,11 +251,25 @@ await listeners.get("click")({ target: { closest: () => ({ dataset: { action: "s
 const childPreview = { name: "小朋友", guardianName: "家長", ageGroup: "6 - 11", birthMonth: String(new Date().getMonth() + 1), birthYear: String(new Date().getFullYear() - 5), roomName: "荔枝角公園游泳池", enrollments: [{ courseName: "舊課程", firstDate: "2026-01-01" }, { courseName: "最新課程", firstDate: "2026-08-01" }] };
 assert.equal(studentCardName(childPreview), "家長", "child card shows the parent name above the summary");
 const profileStudent = { ...childPreview, id: "profile-preview", studentNumber: "K260010", gender: "女", guardianName: "陳太", whatsapp: "91234567", homeMtr: "堅尼地城", schoolMtr: "堅尼地城", email: "K260010@gpswimming.com", enrollments: [{ courseName: "感統改良課程", classSize: "1:3", firstDate: "2026-07-27", netFee: 220 }, { courseName: "進階游泳課程", classSize: "1:3–4", firstDate: "2026-08-31", netFee: 190 }] };
+{
+  const previous = { ...state };
+  const older = { ...profileStudent, id: "older", parentFamilyId: "older", name: "家姐", guardianName: "Stephen", birthYear: 2020 };
+  const younger = { ...older, id: "younger", name: "細佬", birthYear: 2022 };
+  const unrelated = { ...older, id: "unrelated", parentFamilyId: "", name: "另一位學生" };
+  Object.assign(state, { students: [{ ...pinky }, younger, unrelated, older], peopleSearch: "", peopleTab: "students",
+    peoplePool: "", peopleFilter: "all", peopleLayout: "cards", selectedStudentId: "younger" });
+  const [desktop, mobile] = renderPeople().split('<div class="people-mobile-cards">');
+  assert.match(desktop, /Pinky[\s\S]*Stephen<\/strong><small>另一位學生<\/small>[\s\S]*Stephen<\/strong><small>家姐 · 細佬<\/small>/);
+  assert.match(desktop, /people-selected-detail[\s\S]*<h2>家姐<\/h2>[\s\S]*<span>F<\/span><span>K260010<\/span>[\s\S]*<h2>細佬<\/h2>/);
+  assert.doesNotMatch(desktop, /基本資料|<h2>另一位學生<\/h2>/);
+  assert.match(mobile, /<h2>Stephen<\/h2>/);
+  Object.assign(state, previous);
+}
 node("#student-profile-dialog").showModal = function () { this.open = true; };
 node("#student-profile-dialog").close = function () { this.open = false; };
 openStudentProfile(profileStudent);
 let profileHtml = node("#student-profile-content").innerHTML;
-assert.match(profileHtml, /<strong>陳太<\/strong>/, "minor profile heading uses the parent");
+assert.doesNotMatch(profileHtml, /student-profile-head|people-avatar/, "profile starts with its information sections");
 assert.match(profileHtml, /學生姓名<\/th><td>小朋友 \(F\)/, "female marker follows the student name");
 assert.ok(profileHtml.includes('出生日期</th><td>' + childPreview.birthYear + ' 年 ' + Number(childPreview.birthMonth) + ' 月</td></tr><tr><th scope="row">學校地點'), "birth year and month share one row followed by school");
 assert.match(profileHtml, /居住地點<\/th><td>堅尼地城<\/td><\/tr><tr><th scope="row">初選泳池/, "initial pool follows the home location");
