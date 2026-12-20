@@ -2415,13 +2415,37 @@ body[data-module="announcements"] .module-content { display: block; }
   line-height: 1.25;
 }
 .people-mobile-card:has(.people-card-more[open]) { padding-bottom: 9px; }
+.people-card-more {
+  --people-action-font-size: .77rem;
+  --people-action-font-weight: 700;
+}
+.people-card-more summary {
+  font-size: var(--people-action-font-size);
+  font-weight: var(--people-action-font-weight);
+}
 .people-card-more .people-student-actions { margin-top: 9px; }
 .people-card-more .people-student-actions .mini-button {
-  --button-font-size: 16px;
-  --button-height: 47px;
-  --button-padding-inline: 5px;
-  min-width: 76px;
+  --button-font-size: var(--people-action-font-size);
+  --button-height: 2.5em;
+  --button-target: 0px;
+  --button-padding-block: .25em;
+  --button-padding-inline: .75em;
+  position: relative;
+  min-width: 0;
+  border-radius: .5em;
+  font-family: inherit;
+  font-weight: var(--people-action-font-weight);
+  line-height: 1.25;
   white-space: nowrap;
+}
+.people-card-more .people-student-actions .mini-button::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(calc(100% + 2px), 44px);
+  height: max(calc(100% + 2px), 44px);
+  transform: translate(-50%, -50%);
 }
 @media (max-width: 600px) {
   .student-overview-buttons { width: 100%; margin-left: 0; }
