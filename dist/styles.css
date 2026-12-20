@@ -2403,6 +2403,48 @@ body[data-module="announcements"] .module-content { display: block; }
 
 .student-overview-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
 .student-overview-footer .people-status { margin: 0; }
+
+/* Student card button refinements (2026-12-20): scoped to the two reviewed rows.
+   Keep the existing global button sizes and all unrelated pages unchanged. */
+.student-overview-buttons .button {
+  min-height: 32px;
+  min-width: 124px;
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.25;
+  position: relative;
+}
+.people-student-actions {
+  column-gap: 12px;
+  row-gap: 24px;
+  padding-block: 12px;
+}
+.people-student-actions .mini-button {
+  min-height: 20px;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 400;
+  line-height: 1.25;
+  position: relative;
+}
+/* Expand the hit boxes without enlarging the visible buttons. The larger row gap
+   and vertical padding keep neighboring touch targets from overlapping. */
+@media (pointer: coarse), (max-width: 600px) {
+  .student-overview-buttons .button::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+  .people-student-actions .mini-button::after {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
+  }
+}
 .student-overview-buttons { display: flex; gap: 10px; margin-left: auto; }
 .student-overview-buttons .button { min-height: 44px; min-width: 124px; padding: 10px 14px; font-size: .85rem; }
 @media (max-width: 600px) {
