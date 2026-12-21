@@ -4,7 +4,7 @@
   const LEGACY_KEY = "swim-class-balance.v1";
   const SUITE_KEY = "swim-class-suite.v2";
   const CLOUD_KEY = "swim-class-cloud.v1";
-  const hadLocalDataAtStartup = Boolean(localStorage.getItem(LEGACY_KEY) || localStorage.getItem(SUITE_KEY));
+  let hadLocalDataAtStartup = Boolean(localStorage.getItem(LEGACY_KEY) || localStorage.getItem(SUITE_KEY));
   const OTHER_POOL_OPTION = "other-pool";
   const LOW_DEFAULT = 2;
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
@@ -105,6 +105,22 @@
   let cloudBusy = false;
   let cloudSaveTimer;
   let suppressCloudSave = false;
+  let cloudBase = null;
+  let cloudProtocol = 0;
+  let cloudDeferred = false;
+  let settingsDraft = false;
+  let versionBusy = false;
+  let versionReloading = false;
+  let pendingAppVersion = "";
+  let versionStatus = "";
+  const APP_VERSION = document.querySelector('meta[name="swim-app-version"]')?.content || "local";
+  const AUTO_KEY = "swim-class-sync-preferences.v1";
+  const syncPreferences = (() => {
+    try { return { upload: true, download: true, update: true, ...JSON.parse(localStorage.getItem(AUTO_KEY) || "{}") }; }
+    catch { return { upload: true, download: true, update: true }; }
+  })();
+  const cloudCollections = new Set(["courses", "rooms", "poolLocations", "lessonBookings", "payments", "manualItems", "accounts", "products", "announcements", "invoices", "officialReceipts"]);
+  const cloudFields = new Set(["settings", "hiddenReferenceCourses", "bookingOptions", "studentNumberCounters"]);
   let cloudMarker = (() => {
     try { return JSON.parse(localStorage.getItem(CLOUD_KEY)) || null; }
     catch { return null; }
@@ -238,6 +254,7 @@
       const saved = JSON.parse(localStorage.getItem(SUITE_KEY));
       if (!saved || typeof saved !== "object") return fallback;
       return {
+        ...saved,
         settings: { ...fallback.settings, ...(saved.settings || {}) },
         courses: Array.isArray(saved.courses) ? saved.courses : fallback.courses,
         hiddenReferenceCourses: Array.isArray(saved.hiddenReferenceCourses) ? saved.hiddenReferenceCourses : [],
@@ -267,6 +284,7 @@
       const saved = JSON.parse(localStorage.getItem(LEGACY_KEY));
       if (!Array.isArray(saved)) return [];
       return saved.filter((item) => item && typeof item.name === "string").map((item) => ({
+        ...item,
         id: String(item.id || makeId()),
         name: item.name.trim().slice(0, 60),
         weekday: normalizeWeekday(item.weekday),
@@ -307,7 +325,7 @@
         workMtr: String(item.workMtr || ""),
         photo: typeof item.photo === "string" && /^data:image\/(png|jpeg|webp|gif);base64,/.test(item.photo) ? item.photo : "",
         enrollments: Array.isArray(item.enrollments) ? item.enrollments.slice(0, 4) : [],
-        history: Array.isArray(item.history) ? item.history.slice(0, 100) : [],
+        history: Array.isArray(item.history) ? item.history : [],
         createdAt: item.createdAt || new Date().toISOString()
       }));
     } catch {
@@ -319,7 +337,10 @@
     localStorage.setItem(LEGACY_KEY, JSON.stringify(state.students));
     localStorage.setItem(SUITE_KEY, JSON.stringify(state.suite));
     if (state.loggedIn && state.role === "admin") state.tutorSyncStatus = "本機資料已變更，請重新同步導師工作台。";
-    if (cloudEnabled && !suppressCloudSave) queueCloudSave();
+    if (state.loggedIn && state.role === "admin" && !suppressCloudSave) {
+      hadLocalDataAtStartup = true;
+      if (syncPreferences.upload) queueCloudSave();
+    }
   }
 
   window.SwimCompanyProfile = {
@@ -333,61 +354,147 @@
     return { students: state.students, suite };
   }
 
-  function cloudHash() {
-    const value = JSON.stringify(cloudPayload());
+  function canonicalCloud(value) {
+    if (Array.isArray(value)) return value.map(canonicalCloud);
+    if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalCloud(value[key])]));
+    return value;
+  }
+  function cloudEqual(a, b) {
+    return JSON.stringify(canonicalCloud(a)) === JSON.stringify(canonicalCloud(b));
+  }
+  function cloudHash(legacy = false) {
+    const value = JSON.stringify(legacy ? cloudPayload() : canonicalCloud(cloudPayload()));
     let hash = 2166136261;
     for (let i = 0; i < value.length; i += 1) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
     return value.length + ":" + (hash >>> 0).toString(16);
   }
-
-  function setCloudMarker(revision, hash) {
+  function cloudLocalClean() {
+    return Boolean(cloudMarker && cloudHash(!cloudMarker.canonical) === cloudMarker.hash);
+  }
+  function normalizeCloud(data) {
+    if (!data || !Number.isSafeInteger(data.revision) || !Array.isArray(data.students) || !data.suite || typeof data.suite !== "object" || Array.isArray(data.suite)) throw new Error("雲端資料格式不正確。");
+    const { catalog, ...suite } = data.suite;
+    return { students: data.students, suite: { ...defaultSuite(), ...suite, settings: { ...defaultSuite().settings, ...(suite.settings || {}) } } };
+  }
+  function cloudClone(value) { return JSON.parse(JSON.stringify(value)); }
+  function collectionDelta(before, after) {
+    const map = new Map((before || []).map(row => [row.id, row]));
+    const ids = after.map(row => row.id);
+    const idSet = new Set(ids);
+    return { remove: [...map.keys()].filter(id => !idSet.has(id)),
+      upsert: after.filter(row => !map.has(row.id) || !cloudEqual(row, map.get(row.id))),
+      order: ids };
+  }
+  function cloudDelta(base, payload) {
+    const changes = {};
+    if (!cloudEqual(base.students, payload.students)) changes.students = collectionDelta(base.students, payload.students);
+    for (const key of new Set([...Object.keys(base.suite), ...Object.keys(payload.suite)])) {
+      if (cloudEqual(base.suite[key], payload.suite[key])) continue;
+      if (cloudCollections.has(key)) {
+        (changes.collections ||= {})[key] = collectionDelta(base.suite[key] || [], payload.suite[key] || []);
+      } else if (cloudFields.has(key)) {
+        (changes.fields ||= {})[key] = payload.suite[key];
+      } else {
+        // Future modules must explicitly register sync fields, not erase unknown data.
+        throw new Error("有未註冊雲端同步欄位：" + key + "；資料保留於本機。");
+      }
+    }
+    return changes;
+  }
+  function updateCloudStatus() {
+    const box = document.querySelector("#cloud-sync-status");
+    if (state.currentModule === "settings" && box) box.innerHTML = cloudStatusHtml();
+  }
+  function setCloudStatus(message) {
+    const changed = cloudStatus !== message;
+    cloudStatus = message;
+    updateCloudStatus();
+    return changed;
+  }
+  function setCloudMarker(revision, hash, base, updatedAt) {
     cloudRevision = revision;
-    cloudMarker = { revision, hash };
+    cloudBase = cloudClone(base);
+    cloudMarker = { revision, hash, canonical: true, syncedAt: new Date().toISOString(), cloudUpdatedAt: updatedAt || null };
     localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudMarker));
     cloudEnabled = true;
-    cloudStatus = "已同步雲端版本 " + revision + "。";
+    cloudDeferred = false;
+    setCloudStatus("已同步雲端版本 " + revision + "。");
   }
-
   function cloudCounts(data) {
     return (data.students?.length || 0) + " 位學生、" + (data.suite?.lessonBookings?.length || 0) + " 堂課";
   }
-
+  function hasOpenDraft() {
+    return settingsDraft || Boolean(document.querySelectorAll("dialog[open]").length) ||
+      Boolean(document.activeElement?.matches?.("input:not([type=button]):not([type=submit]), textarea, select, [contenteditable=true]"));
+  }
   function applyCloudData(data) {
-    if (!Array.isArray(data.students) || !data.suite || typeof data.suite !== "object") throw new Error("雲端資料格式不正確。");
-    const { catalog, ...suite } = data.suite;
+    const normalized = normalizeCloud(data);
     const previousStudents = state.students;
     const previousSuite = state.suite;
     suppressCloudSave = true;
     try {
-      state.students = data.students;
-      state.suite = { ...defaultSuite(), ...suite, settings: { ...defaultSuite().settings, ...(suite.settings || {}) } };
+      state.students = cloudClone(normalized.students);
+      state.suite = cloudClone(normalized.suite);
       saveAll();
-      setCloudMarker(data.revision, cloudHash());
+      setCloudMarker(data.revision, cloudHash(), normalized, data.updated_at);
     } catch (error) {
       state.students = previousStudents;
       state.suite = previousSuite;
+      try { saveAll(); } catch {}
       throw error;
     } finally { suppressCloudSave = false; }
+    settingsDraft = false;
     renderShell();
   }
+  function activeCloudSession(generation) {
+    return state.loggedIn && state.role === "admin" && generation === loginGeneration;
+  }
+  function handleCloudError(error) {
+    cloudEnabled = false;
+    if (error.status === 401 || error.status === 403) {
+      setCloudStatus("登入已失效，待同步資料仍保留；請重新登入。");
+      showLoggedOut(true);
+      elements.adminLoginError.textContent = "登入已失效，請重新登入。";
+    } else {
+      const message = error.status === 409 ? "另一裝置已更新；本機資料保留，請先核對。" :
+        (error.message || "雲端連線失敗") + "；本機資料保留，系統會重新檢查。";
+      if (setCloudStatus(message)) showToast(message);
+    }
+  }
 
-  async function uploadCloudData(revision = cloudRevision, strict = false) {
-    if (cloudBusy || !Number.isSafeInteger(revision)) return;
-    cloudBusy = true;
-    const payload = JSON.parse(JSON.stringify(cloudPayload()));
+  async function uploadCloudData(revision = cloudRevision, strict = false, verifiedRecoveryBase = null) {
+    if (!state.loggedIn || state.role !== "admin" || cloudBusy || !cloudEnabled ||
+        (!verifiedRecoveryBase && (!cloudBase || revision !== cloudMarker?.revision)) || cloudProtocol !== 2 || !Number.isSafeInteger(revision)) {
+      if (strict) throw new Error("雲端未完成核對，暫不能上載。");
+      return false;
+    }
+    if (!verifiedRecoveryBase && cloudLocalClean()) return true;
+    const generation = loginGeneration;
+    const payload = cloudClone(cloudPayload());
     const snapshotHash = cloudHash();
+    cloudBusy = true;
+    let successful = false;
     try {
-      const result = await window.AdminAuth.saveData(revision, payload.students, payload.suite);
-      setCloudMarker(result.revision, snapshotHash);
-      if (cloudHash() !== snapshotHash) queueCloudSave();
+      const changes = cloudDelta(verifiedRecoveryBase || cloudBase, payload);
+      if (!Object.keys(changes).length) {
+        setCloudMarker(revision, snapshotHash, payload, cloudMarker?.cloudUpdatedAt);
+      } else {
+        setCloudStatus("正在上載變更…");
+        const result = await window.AdminAuth.patchData(revision, changes);
+        if (!activeCloudSession(generation)) return false;
+        setCloudMarker(result.revision, snapshotHash, payload, result.updatedAt);
+      }
+      successful = true;
+      return true;
     } catch (error) {
-      cloudEnabled = false;
-      cloudStatus = error.message || "雲端未能同步；本機資料已保留。";
-      showToast(cloudStatus);
+      if (activeCloudSession(generation)) handleCloudError(error);
       if (strict) throw error;
+      return false;
     } finally {
       cloudBusy = false;
-      if (state.currentModule === "settings") renderModule();
+      // A save during the request is based on the accepted snapshot, not the old full dataset.
+      if (successful && activeCloudSession(generation) && !cloudLocalClean() && syncPreferences.upload) queueCloudSave();
+      updateCloudStatus();
     }
   }
 
@@ -396,8 +503,8 @@
     clearTimeout(cloudSaveTimer);
     for (let attempt = 0; cloudBusy && attempt < 100; attempt++) await new Promise((resolve) => setTimeout(resolve, 100));
     if (cloudBusy) throw new Error("雲端資料正在同步，請稍後重試密碼設定。");
-    if (cloudHash() !== cloudMarker?.hash) await uploadCloudData(cloudRevision, true);
-    if (!cloudEnabled || cloudHash() !== cloudMarker?.hash) throw new Error("雲端資料未同步，登入帳戶尚未修改。");
+    if (!cloudLocalClean()) await uploadCloudData(cloudRevision, true);
+    if (!cloudEnabled || !cloudLocalClean()) throw new Error("雲端資料未同步，登入帳戶尚未修改。");
   }
 
   async function checkStudentCredentialTarget(student) {
@@ -418,65 +525,199 @@
 
   function queueCloudSave() {
     clearTimeout(cloudSaveTimer);
-    cloudSaveTimer = setTimeout(() => uploadCloudData(), 800);
+    cloudSaveTimer = setTimeout(() => {
+      if (!state.loggedIn || state.role !== "admin" || !syncPreferences.upload) return;
+      if (cloudEnabled) uploadCloudData();
+      else checkCloudData();
+    }, 800);
   }
 
-  async function checkCloudData() {
-    if (state.role !== "admin" || !window.AdminAuth?.readData) return;
+  async function checkCloudData(force = false) {
+    if (!state.loggedIn || state.role !== "admin" || !window.AdminAuth?.readData || cloudBusy) return;
+    if (!force && !syncPreferences.download && !syncPreferences.upload) return;
+    const generation = loginGeneration;
+    const startHash = cloudHash();
+    let uploadAfter = false;
+    cloudBusy = true;
     try {
-      const { data } = await window.AdminAuth.readData();
-      const localHash = cloudHash();
-      cloudRevision = data.revision;
-      if (!cloudMarker) {
-        const { catalog, ...remoteSuite } = data.suite || {};
-        if (!hadLocalDataAtStartup) applyCloudData(data);
-        else if (JSON.stringify(cloudPayload()) === JSON.stringify({ students: data.students, suite: remoteSuite }))
-          setCloudMarker(data.revision, localHash);
-        else cloudStatus = "雲端現有 " + cloudCounts(data) + "；請喺下方核對及選擇首次上載或下載。";
-      } else if (localHash === cloudMarker.hash && data.revision >= cloudMarker.revision) {
-        if (data.revision > cloudMarker.revision) applyCloudData(data);
-        else { cloudEnabled = true; cloudStatus = "已同步雲端版本 " + data.revision + "。"; }
-      } else if (data.revision === cloudMarker.revision) {
-        cloudEnabled = true;
-        cloudStatus = "正在上載本機新變更。";
-        queueCloudSave();
-      } else {
-        cloudEnabled = false;
-        cloudStatus = "雲端及本機都有不同變更，請先匯出備份，再人手核對。";
-      }
-    } catch (error) {
-      cloudEnabled = false;
-      cloudStatus = (error.message || "無法讀取雲端資料") + "；本機資料仍然保留。";
-    }
-    if (state.currentModule === "settings") renderModule();
-  }
-
-  async function manualCloudSync(direction) {
-    if (state.role !== "admin") return;
-    if (cloudBusy) { showToast("正在同步資料，請稍後再試。"); return; }
-    try {
-      const { data } = await window.AdminAuth.readData();
-      cloudRevision = data.revision;
-      if (direction === "download") {
-        if (!window.confirm("雲端有 " + cloudCounts(data) + "；目前裝置有 " + cloudCounts(cloudPayload()) + "。下載會取代呢部裝置嘅本機資料。請先匯出備份。確定下載？")) return;
-        applyCloudData(data);
-      } else {
-        if (cloudMarker && data.revision > cloudMarker.revision) {
-          cloudEnabled = false;
-          cloudStatus = "雲端已有更新版本；請先匯出本機備份並核對，避免覆蓋其他裝置嘅變更。";
-          showToast(cloudStatus);
-          if (state.currentModule === "settings") renderModule();
+      // Probe just metadata when possible; full dataset is downloaded only upon a revision change,
+      // an initial connection or a pending conflict. Requires the upgraded gateway.
+      let status;
+      if (cloudBase && cloudProtocol === 2 && window.AdminAuth.readDataStatus) {
+        status = await window.AdminAuth.readDataStatus();
+        if (!activeCloudSession(generation)) return;
+        if (status.revision === cloudMarker?.revision && !cloudDeferred) {
+          cloudRevision = status.revision;
+          cloudEnabled = true;
+          if (cloudLocalClean()) setCloudStatus("已同步雲端版本 " + cloudRevision + "。");
+          else if (syncPreferences.upload || force) uploadAfter = true;
+          else setCloudStatus("本機有未上載變更；自動上載已暫停。");
           return;
         }
-        if (!window.confirm("目前裝置有 " + cloudCounts(cloudPayload()) + "；雲端有 " + cloudCounts(data) + "。上載會以目前裝置資料取代雲端學生與課堂，其他裝置稍後會收到新版本。確定上載？")) return;
-        await uploadCloudData(data.revision);
+      }
+      const result = await window.AdminAuth.readData();
+      if (!activeCloudSession(generation)) return;
+      const { data } = result;
+      const remote = normalizeCloud(data);
+      cloudProtocol = result.syncProtocol || 0;
+      cloudRevision = data.revision;
+      if (cloudProtocol !== 2) {
+        cloudEnabled = false;
+        setCloudStatus("雲端同步服務尚未升級；本機資料保留，暫不自動上載。");
+        return;
+      }
+      if (cloudMarker && data.revision < cloudMarker.revision) {
+        cloudEnabled = false;
+        setCloudStatus("雲端版本比本機舊；已停止同步，請核對備份。");
+        return;
+      }
+      // The server may already have committed an upload whose response was lost.
+      if (cloudEqual(cloudPayload(), remote)) {
+        setCloudMarker(data.revision, cloudHash(), remote, data.updated_at);
+      } else if ((!cloudMarker && !hadLocalDataAtStartup && !localStorage.getItem(CLOUD_KEY) && startHash === cloudHash() && !cloudBase) ||
+                 (cloudLocalClean() && cloudMarker && data.revision > cloudMarker.revision)) {
+        if ((!syncPreferences.download && !force) || hasOpenDraft()) {
+          cloudEnabled = false;
+          cloudDeferred = true;
+          setCloudStatus("雲端有新版本；待完成編輯或啟用下載後更新。");
+        } else applyCloudData(data);
+      } else if (cloudMarker && data.revision === cloudMarker.revision) {
+        cloudBase = cloudClone(remote);
+        cloudEnabled = true;
+        cloudDeferred = false;
+        if (cloudLocalClean()) setCloudStatus("已同步雲端版本 " + data.revision + "。");
+        else if (syncPreferences.upload || force) uploadAfter = true;
+        else setCloudStatus("本機有未上載變更；自動上載已暫停。");
+      } else {
+        cloudEnabled = false;
+        cloudDeferred = false;
+        setCloudStatus(cloudMarker ? "雲端及本機都有不同變更；已停止覆蓋，請先匯出備份再核對。" :
+          "雲端現有 " + cloudCounts(data) + "；請先核對首次同步。");
+      }
+    } catch (error) {
+      if (activeCloudSession(generation)) handleCloudError(error);
+    } finally {
+      cloudBusy = false;
+      if (uploadAfter && activeCloudSession(generation)) await uploadCloudData();
+      updateCloudStatus();
+    }
+  }
+
+  // Bounded local recovery snapshot: both sides before a manual replacement.
+  // IndexedDB keeps this out of Git and avoids a second full localStorage copy.
+  function saveRecoverySnapshot(remote) {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error("無法建立安全備份；請先匯出備份並核對。"));
+      const request = window.indexedDB.open("swim-cloud-recovery", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("snapshots");
+      request.onerror = () => reject(new Error("未能建立本機復原備份。"));
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("snapshots", "readwrite");
+        tx.objectStore("snapshots").put({ savedAt: new Date().toISOString(), local: cloudClone(cloudPayload()), remote: cloudClone(remote) }, "latest");
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = tx.onerror = () => { db.close(); reject(new Error("未能安全備份；取消覆蓋。")); };
+      };
+    });
+  }
+  async function exportRecoverySnapshot() {
+    if (!window.indexedDB) return showToast("此裝置不支援復原備份。");
+    const request = window.indexedDB.open("swim-cloud-recovery", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("snapshots");
+    request.onerror = () => showToast("未能讀取復原備份。");
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("snapshots", "readonly");
+      const get = tx.objectStore("snapshots").get("latest");
+      get.onsuccess = () => {
+        db.close();
+        if (!get.result) return showToast("尚無手動同步復原備份。");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(get.result, null, 2)], { type: "application/json" }));
+        link.download = "swim-sync-recovery-" + todayYmd() + ".json";
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      };
+      get.onerror = () => { db.close(); showToast("未能讀取復原備份。"); };
+    };
+  }
+  async function manualCloudSync(direction) {
+    if (state.role !== "admin" || cloudBusy) return;
+    if (hasOpenDraft()) return showToast("請先儲存或關閉編輯視窗，再同步。");
+    const generation = loginGeneration;
+    const startHash = cloudHash();
+    cloudBusy = true;
+    try {
+      const result = await window.AdminAuth.readData();
+      if (!activeCloudSession(generation)) return;
+      const { data } = result;
+      const remote = normalizeCloud(data);
+      const divergent = direction === "upload" && (!cloudMarker || data.revision !== cloudMarker.revision);
+      if (divergent) {
+        // This is never a background last-writer-wins operation. The administrator
+        // must explicitly identify the audited cloud revision, after merging backups.
+        if (!window.prompt || window.prompt("兩端沒有共同版本！只可在已逐筆核對/合併兩端備份後執行。此操作可能移除雲端獨有學生或課堂；財務紀錄仍受伺服器保護。若確認，輸入：復原 " + data.revision) !== "復原 " + data.revision) {
+          setCloudStatus("未確認復原版本；取消上載，資料保留。");
+          return;
+        }
+      }
+      if (result.syncProtocol !== 2) return showToast("請先升級雲端同步服務。");
+      const message = direction === "download" ? "下載會取代本機資料。" : "將目前裝置已確認的變更上載雲端。";
+      if (!window.confirm(message + " 雲端：" + cloudCounts(data) + "、本機：" + cloudCounts(cloudPayload()) + "。系統會先保留雙方復原備份。確定繼續？")) return;
+      await saveRecoverySnapshot(data);
+      if (!activeCloudSession(generation) || startHash !== cloudHash() || hasOpenDraft()) return showToast("資料剛有改變；取消同步，請重試。");
+      cloudProtocol = 2;
+      if (direction === "download") applyCloudData(data);
+      else {
+        cloudBase = cloudClone(remote);
+        cloudRevision = data.revision;
+        cloudEnabled = true;
+        cloudBusy = false;
+        await uploadCloudData(data.revision, true, divergent ? remote : null);
       }
       showToast(cloudStatus);
     } catch (error) {
-      cloudStatus = error.message || "雲端連線失敗；本機資料已保留。";
-      showToast(cloudStatus);
-    }
-    if (state.currentModule === "settings") renderModule();
+      if (activeCloudSession(generation)) handleCloudError(error);
+    } finally { cloudBusy = false; updateCloudStatus(); }
+  }
+
+  async function checkAppVersion() {
+    if (versionBusy || versionReloading || APP_VERSION === "local" || !state.loggedIn || !syncPreferences.update) return;
+    if (typeof fetch !== "function" || !window.location?.href) return;
+    versionBusy = true;
+    const generation = loginGeneration;
+    try {
+      const manifestUrl = new URL("./version.json", window.location.href);
+      manifestUrl.searchParams.set("check", String(Date.now()));
+      const response = await fetch(manifestUrl, { cache: "no-store" });
+      if (!response.ok) return;
+      const manifest = await response.json();
+      if (generation !== loginGeneration || !state.loggedIn || !/^[0-9a-f]{40}$/.test(manifest.version)) return;
+      if (manifest.version === APP_VERSION) { pendingAppVersion = ""; versionStatus = ""; return; }
+      pendingAppVersion = manifest.version;
+      if (hasOpenDraft() || cloudBusy || (state.role === "admin" && !cloudLocalClean())) {
+        versionStatus = "有新程式版本，完成編輯及同步後自動更新。";
+        return;
+      }
+      const target = new URL(window.location.href);
+      if (target.searchParams.get("__app_version") === pendingAppVersion) {
+        versionStatus = "新版本仍在發佈或快取中；本次不重複重新整理。";
+        return;
+      }
+      // Only reload after the actual entry has caught up with the manifest.
+      target.searchParams.set("__app_version", pendingAppVersion);
+      const html = await fetch(target, { cache: "no-store" });
+      if (!html.ok || !(await html.text()).includes('name="swim-app-version" content="' + pendingAppVersion + '"')) return;
+      if (!state.loggedIn || generation !== loginGeneration || hasOpenDraft() || cloudBusy ||
+          (state.role === "admin" && !cloudLocalClean())) return;
+      if (!window.AdminAuth.prepareUpdate?.(pendingAppVersion, state.currentModule)) {
+        versionStatus = "新程式已發佈；此裝置無法安全保留登入，請稍後重新登入更新。";
+        return;
+      }
+      versionReloading = true;
+      window.location.replace(target.href);
+    } catch { /* Offline/partial deployment: never reload blindly. */ }
+    finally { versionBusy = false; updateCloudStatus(); }
   }
 
   function clearLegacyRooms() {
@@ -668,6 +909,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (state.currentModule === "month-pass") elements.moduleContent.innerHTML = "";
+    settingsDraft = false;
     state.currentModule = null;
     document.body.dataset.module = "";
     document.querySelector("#payment-top-actions").hidden = true;
@@ -697,6 +939,11 @@
   }
 
   function showLoggedOut(resetLogin = false) {
+    clearTimeout(cloudSaveTimer);
+    cloudEnabled = false;
+    cloudBase = null;
+    cloudProtocol = 0;
+    settingsDraft = false;
     state.loggedIn = false;
     state.role = "";
     document.querySelector(".month-pass-link").hidden = true;
@@ -826,6 +1073,7 @@
     document.body.classList.remove("auth-logged-out");
     if (!moduleMeta[id]) return;
     if (id !== "courses") state.courseMenuOpen = false;
+    if (state.currentModule !== id) settingsDraft = false;
     state.currentModule = id;
     elements.homeView.hidden = true;
     elements.loggedOutView.hidden = true;
@@ -907,7 +1155,7 @@
       settings: renderSettings,
       contact: renderContact,
       help: renderHelp,
-      "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=month-pass-safe-6" allow="web-share"></iframe>'
+      "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=' + APP_VERSION + '" allow="web-share"></iframe>'
     };
     elements.moduleContent.innerHTML = renderers[meta.id]();
   }
@@ -2060,6 +2308,25 @@
       '<button type="button" class="announcement-delete" data-action="delete-announcement" data-id="' + escapeHtml(notice.id) + '">▤　刪除</button></div></article>';
   }
 
+  function cloudStatusHtml() {
+    const rows = [
+      ["雲端資料版本", Number.isSafeInteger(cloudRevision) ? String(cloudRevision) : "待核對"],
+      ["目前程式版本", APP_VERSION === "local" ? "本機預覽" : APP_VERSION.slice(0, 12)],
+      ["最後成功同步", cloudMarker?.syncedAt ? new Date(cloudMarker.syncedAt).toLocaleString("zh-HK", { timeZone: "Asia/Hong_Kong" }) : "待核對"]
+    ];
+    return '<p class="helper-text" role="status">' + escapeHtml(cloudStatus) + '</p><dl class="cloud-sync-details">' +
+      rows.map(([label,value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd></div>').join("") +
+      '</dl>' + (versionStatus ? '<p class="helper-text">' + escapeHtml(versionStatus) + '</p>' : '');
+  }
+  function cloudSettingHtml() {
+    return '<section class="setting-card"><h3>雲端同步</h3><div id="cloud-sync-status">' + cloudStatusHtml() + '</div>' +
+      [["upload","資料修改後自動上載"],["download","其他裝置更新後自動下載"],["update","程式版本自動更新"]].map(([key,label]) =>
+        '<label class="cloud-sync-option"><input type="checkbox" data-cloud-preference="' + key + '"' + (syncPreferences[key] ? ' checked' : '') + '><span>' + label + '</span></label>').join("") +
+      '<p class="helper-text">未儲存資料保護：永久啟用</p><div class="card-actions"><button class="button button-primary" type="button" data-action="cloud-check">手動檢查及同步</button></div>' +
+      '<details class="cloud-sync-advanced"><summary>進階設定及資料復原</summary><p class="helper-text">有衝突時不會覆蓋其他裝置；操作前保留雙方復原備份。</p><div class="card-actions">' +
+      '<button class="button button-secondary" type="button" data-action="cloud-upload">以上載此裝置為準</button><button class="button button-secondary" type="button" data-action="cloud-download">下載雲端資料</button><button class="button button-secondary" type="button" data-action="cloud-recovery-export">匯出同步復原備份</button></div></details></section>';
+  }
+
   function renderSettings() {
     const settings = state.suite.settings;
     return '<form id="settings-form" class="setting-grid"><section class="setting-card"><h3>品牌及帳戶</h3><div class="inline-form">' +
@@ -2072,8 +2339,7 @@
       '>淺色</option><option value="dark" ' + (settings.theme === "dark" ? "selected" : "") + '>深色</option></select></label></div></section>' +
       '<section class="setting-card"><h3>聯絡資料</h3><div class="inline-form">' + fieldInline("聯絡電郵", "contactEmail", "email", settings.contactEmail) +
       fieldInline("聯絡電話", "contactPhone", "tel", settings.contactPhone) + '</div><p class="helper-text">只輸入願意展示在聯絡頁的資料。</p></section>' +
-      '<section class="setting-card"><h3>雲端同步</h3><p class="helper-text" role="status">' + escapeHtml(cloudStatus) + '</p>' +
-      '<div class="card-actions"><button class="button button-secondary" type="button" data-action="cloud-upload">以上載此裝置為準</button><button class="button button-secondary" type="button" data-action="cloud-download">下載雲端資料</button></div></section>' +
+      cloudSettingHtml() +
       '<section class="setting-card"><h3>資料管理</h3><p class="helper-text" style="margin-bottom:12px">定期匯出備份可以避免資料遺失；首次雲端同步前請保留各裝置備份。</p>' +
       '<div class="card-actions"><button class="button button-secondary" type="button" data-action="export-data">匯出備份</button><button class="button button-secondary" type="button" data-action="import-data">匯入備份</button>' +
       '<button class="button button-danger" type="button" data-action="reset-data">重設全部資料</button></div></section><div class="field-wide"><button class="button button-primary" type="submit">儲存設定</button></div></form>';
@@ -5033,6 +5299,12 @@
     const student = findById(state.students, payment.studentId);
     const company = state.suite.settings.companyProfile || {};
     const companyName = company.legalChinese || company.legalEnglish || company.centerChinese || company.centerEnglish || state.suite.settings.brandName;
+    const paymentConfirmed = cloudBase?.suite?.payments?.some(row => row.id === payment.id && cloudEqual(row, payment));
+    if (state.loggedIn && state.role === "admin" && !paymentConfirmed) {
+      showToast("此收款尚未獲雲端確認；請先同步，避免發出重複收據。");
+      checkCloudData(true);
+      return;
+    }
     elements.receiptContent.innerHTML = '<div id="receipt-company-logo"></div><h3>' + escapeHtml(companyName) + "</h3><p>收據 " + escapeHtml(payment.receiptNo) + "</p>" +
       receiptLine("收款日期", payment.date) + receiptLine("學生", student ? student.name : payment.studentName) + receiptLine("套票堂數", payment.lessons + " 堂") +
       receiptLine("付款方式", payment.method) + receiptLine("備註", payment.note || "—") + '<div class="receipt-line total"><span>合計</span><strong>' + formatMoney(payment.amount) + "</strong></div>" +
@@ -5104,12 +5376,16 @@
   }
 
   async function importData(file) {
+    if (cloudBusy) return showToast("正在同步，請稍後匯入。");
     try {
       const payload = JSON.parse(await file.text());
       if (!payload || !Array.isArray(payload.students) || !payload.suite) throw new Error("檔案格式不正確。");
       if (!window.confirm("匯入會取代目前瀏覽器內所有泳堂管家資料，是否繼續？")) return;
       cloudEnabled = false;
+      hadLocalDataAtStartup = true;
       cloudMarker = null;
+      cloudBase = null;
+      clearTimeout(cloudSaveTimer);
       localStorage.removeItem(CLOUD_KEY);
       state.students = payload.students;
       state.suite = { ...defaultSuite(), ...payload.suite, settings: { ...defaultSuite().settings, ...(payload.suite.settings || {}) } };
@@ -5125,9 +5401,13 @@
   }
 
   function resetData() {
+    if (cloudBusy) return showToast("正在同步，請稍後重設。");
     if (!window.confirm("這會清除目前瀏覽器內所有學生、課堂、付款及設定，而且不能復原。確定繼續？")) return;
     cloudEnabled = false;
+    hadLocalDataAtStartup = true;
     cloudMarker = null;
+    cloudBase = null;
+    clearTimeout(cloudSaveTimer);
     localStorage.removeItem(CLOUD_KEY);
     state.students = [];
     state.suite = defaultSuite();
@@ -5811,6 +6091,8 @@
     }
     if (action === "delete-announcement") return deleteFrom("announcements", id, "公告");
     if (action === "export-data") return exportData();
+    if (action === "cloud-check") { await checkCloudData(true); await checkAppVersion(); return; }
+    if (action === "cloud-recovery-export") return exportRecoverySnapshot();
     if (action === "cloud-upload") return manualCloudSync("upload");
     if (action === "cloud-download") return manualCloudSync("download");
     if (action === "import-data") return elements.importData.click();
@@ -6072,12 +6354,22 @@
       contactEmail: String(data.contactEmail || "").trim(),
       contactPhone: String(data.contactPhone || "").trim()
     });
+    settingsDraft = false;
     saveAll();
     renderShell();
     showToast("設定已儲存");
   });
 
   document.addEventListener("input", (event) => {
+    const preference = event.target.dataset?.cloudPreference;
+    if (preference && Object.prototype.hasOwnProperty.call(syncPreferences, preference)) {
+      syncPreferences[preference] = Boolean(event.target.checked);
+      localStorage.setItem(AUTO_KEY, JSON.stringify(syncPreferences));
+      checkCloudData();
+      checkAppVersion();
+      return;
+    }
+    if (event.target.closest?.("#settings-form")) settingsDraft = true;
     if (syncStudentDatePicker(event.target)) return;
     if (state.lessonDetail && document.querySelector("#lesson-detail-dialog")?.open) {
       const advanceId = event.target.dataset.lessonAdvanceAmount || event.target.dataset.lessonAdvanceDescription;
@@ -6715,18 +7007,7 @@
   window.addEventListener?.("resize", syncLoginViewport);
   window.visualViewport?.addEventListener("resize", syncLoginViewport);
 
-  elements.adminLoginForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const generation = loginGeneration;
-    loginAttemptActive = true;
-    const email = elements.adminLoginForm.elements.email.value.trim();
-    const password = elements.adminLoginForm.elements.password.value;
-    elements.adminLoginError.textContent = "";
-    window.LoginUI?.setLoginBusy(true);
-    try {
-      if (!window.AdminAuth) throw new Error("登入服務尚未載入，請重新整理頁面。");
-      const role = await window.AdminAuth.signIn(email, password) || "admin";
-      if (generation !== loginGeneration) return;
+  async function completeCloudLogin(role, generation, restoredModule = null) {
       if (role === "tutor") {
         const portal = await window.AdminAuth.getTutorPortal();
         if (generation !== loginGeneration) return;
@@ -6751,7 +7032,26 @@
       loginGeneration += 1;
       elements.adminLoginForm.elements.password.value = "";
       renderShell();
-      if (role === "admin") await checkCloudData();
+      if (role === "admin") {
+        if (restoredModule && moduleMeta[restoredModule]) openModule(restoredModule);
+        await checkCloudData();
+      }
+      await checkAppVersion();
+  }
+
+  elements.adminLoginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const generation = loginGeneration;
+    loginAttemptActive = true;
+    const email = elements.adminLoginForm.elements.email.value.trim();
+    const password = elements.adminLoginForm.elements.password.value;
+    elements.adminLoginError.textContent = "";
+    window.LoginUI?.setLoginBusy(true);
+    try {
+      if (!window.AdminAuth) throw new Error("登入服務尚未載入，請重新整理頁面。");
+      const role = await window.AdminAuth.signIn(email, password) || "admin";
+      if (generation !== loginGeneration) return;
+      await completeCloudLogin(role, generation);
     } catch (error) {
       if (generation === loginGeneration) elements.adminLoginError.textContent = error.message || "登入失敗，請稍後再試。";
     } finally {
@@ -6826,7 +7126,7 @@
   });
 
   function logOutAfterMobileExit() {
-    if (!window.matchMedia?.("(max-width: 767px)").matches || (!state.loggedIn && !loginAttemptActive) || templateDownloadPending) return;
+    if (versionReloading || !window.matchMedia?.("(max-width: 767px)").matches || (!state.loggedIn && !loginAttemptActive) || templateDownloadPending) return;
     state.loggedIn = false;
     showLoggedOut(true);
     elements.adminLoginError.textContent = "離開 App 後請重新登入。";
@@ -6844,6 +7144,7 @@
       templateDownloadPending = false;
     }
     if (!state.loggedIn) return;
+    await checkAppVersion();
     const generation = loginGeneration;
     if (!await window.AdminAuth.check() && state.loggedIn && generation === loginGeneration) {
       showLoggedOut(true);
@@ -6855,6 +7156,20 @@
       catch { /* Keep the last authorized view until the connection returns. */ }
     }
   });
+
+  if (typeof window.addEventListener === "function") {
+    const refresh = () => { if (state.loggedIn) { checkCloudData(); checkAppVersion(); } };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", () => {
+      if (state.loggedIn && state.role === "admin") setCloudStatus("已離線；本機變更保留，恢復網絡後自動同步。");
+    });
+    // Poll metadata only in the foreground. Online/focus events recover suspended mobile tabs.
+    if (typeof window.setInterval === "function") {
+      window.setInterval(() => { if (document.visibilityState !== "hidden") checkCloudData(); }, 10000);
+      window.setInterval(() => { if (document.visibilityState !== "hidden") checkAppVersion(); }, 60000);
+    }
+  }
 
   if (typeof window.addEventListener === "function") window.addEventListener("message", (event) => {
     const frame = elements.moduleContent.querySelector(".month-pass-frame");
@@ -6875,4 +7190,11 @@
   });
 
   renderShell();
+  if (!recovery?.active && !recovery?.error && window.AdminAuth?.resumeUpdate) {
+    const generation = loginGeneration;
+    window.AdminAuth.resumeUpdate().then(async saved => {
+      if (!saved || generation !== loginGeneration || loginAttemptActive) return;
+      await completeCloudLogin(saved.role, generation, saved.module);
+    }).catch(() => { /* A failed handoff returns to the login screen. */ });
+  }
 })();

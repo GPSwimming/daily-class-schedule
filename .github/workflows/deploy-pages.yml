@@ -25,6 +25,14 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check and test
+        run: npm run check && npm test
+      - name: Stamp deployed app version
+        run: node scripts/stamp-deployment.mjs "$GITHUB_SHA"
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload static site

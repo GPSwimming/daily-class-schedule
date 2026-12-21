@@ -12,6 +12,55 @@
   let onExpired = () => {};
   let recoveryToken = "";
   let recoveryError = "";
+  // A single, short-lived same-tab handoff exists only during an app-initiated update.
+  // Never persist passwords, refresh tokens or a normal login session.
+  const UPDATE_HANDOFF = "swim-class-update-handoff.v1";
+
+  function removeUpdateHandoff() {
+    try { window.sessionStorage?.removeItem(UPDATE_HANDOFF); } catch {}
+  }
+
+  function armExpiry() {
+    clearTimeout(expiryTimer);
+    const revision = sessionRevision;
+    expiryTimer = setTimeout(() => {
+      if (revision !== sessionRevision) return;
+      clearSession();
+      onExpired();
+    }, Math.max(0, expiresAt - Date.now() - 5000));
+  }
+
+  function prepareUpdate(version, module) {
+    if (!accessToken || expiresAt <= Date.now() + 5000 || !window.sessionStorage) return false;
+    try {
+      window.sessionStorage.setItem(UPDATE_HANDOFF, JSON.stringify({
+        accessToken, role, expiresAt, version, module, deadline: Math.min(Date.now() + 30000, expiresAt - 5000)
+      }));
+      return true;
+    } catch { return false; }
+  }
+
+  async function resumeUpdate() {
+    let saved;
+    try {
+      saved = JSON.parse(window.sessionStorage?.getItem(UPDATE_HANDOFF) || "null");
+      removeUpdateHandoff(); // Consume immediately, even if validation fails.
+    } catch { removeUpdateHandoff(); return null; }
+    if (!saved || recoveryToken || recoveryError || new URLSearchParams(window.location?.search || "").get("__app_version") !== saved.version || typeof saved.accessToken !== "string" ||
+        !["admin", "parent", "tutor"].includes(saved.role) ||
+        !Number.isFinite(saved.deadline) || !Number.isFinite(saved.expiresAt) ||
+        saved.deadline <= Date.now() || saved.expiresAt <= Date.now() + 5000) return null;
+    const revision = sessionRevision;
+    try {
+      const result = await request("check", {}, saved.accessToken);
+      if (revision !== sessionRevision || result.role !== saved.role || Date.now() >= saved.expiresAt - 5000) return null;
+      accessToken = saved.accessToken;
+      role = saved.role;
+      expiresAt = saved.expiresAt;
+      armExpiry();
+      return { role, module: saved.module, version: saved.version };
+    } catch { return null; }
+  }
 
   if (window.location?.hash || window.location?.search) {
     const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -26,6 +75,7 @@
   }
 
   function clearSession() {
+    removeUpdateHandoff();
     sessionRevision += 1;
     accessToken = "";
     expiresAt = 0;
@@ -46,7 +96,11 @@
       body: JSON.stringify({ action, ...payload })
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.message || "登入服務暫時無法使用，請稍後再試。");
+    if (!response.ok) {
+      const error = new Error(result.message || "登入服務暫時無法使用，請稍後再試。");
+      error.status = response.status;
+      throw error;
+    }
     return result;
   }
 
@@ -61,11 +115,7 @@
     const issuedForMs = result.expiresIn * 1000;
     const mobile = window.matchMedia?.("(max-width: 767px)").matches;
     expiresAt = Date.now() + (mobile ? Math.min(issuedForMs, mobileSessionLimitMs) : issuedForMs);
-    expiryTimer = setTimeout(() => {
-      if (revision !== sessionRevision) return;
-      clearSession();
-      onExpired();
-    }, Math.max(0, expiresAt - Date.now() - 5000));
+    armExpiry();
     return role;
   }
 
@@ -78,11 +128,13 @@
     try {
       const result = await request("check", {}, token);
       if (token !== accessToken) return false;
-      if ((result.role || "admin") !== role) throw new Error("登入權限已變更。");
+      if ((result.role || "admin") !== role) { clearSession(); return false; }
       return true;
-    } catch {
-      if (token === accessToken) clearSession();
-      return false;
+    } catch (error) {
+      if (token !== accessToken) return false;
+      if (error.status === 401 || error.status === 403) { clearSession(); return false; }
+      if (Date.now() >= expiresAt - 5000) { clearSession(); return false; }
+      return true;
     }
   }
 
@@ -100,6 +152,16 @@
   async function readData() {
     if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
     return request("data-read", {}, accessToken);
+  }
+
+  async function readDataStatus() {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("data-status", {}, accessToken);
+  }
+
+  async function patchData(revision, changes) {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("data-patch", { revision, changes }, accessToken);
   }
 
   async function saveData(revision, students, suite) {
@@ -229,6 +291,10 @@
     signOut,
     getCatalog,
     readData,
+    readDataStatus,
+    patchData,
+    prepareUpdate,
+    resumeUpdate,
     saveData,
     getMonthPassAsset,
     getTutorPortal,
