@@ -2493,3 +2493,14 @@ body[data-module="announcements"] .module-content { display: block; }
   .standard-modal .standard-modal-layout { max-height: calc(var(--company-visible-height, 100dvh) - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 7px; padding: 11px 14px 8px; }
   .standard-modal .company-floating input, .standard-modal .company-floating textarea { font-size: 16px; }
 }
+
+/* Cloud sync uses the existing settings card and rectangular shared buttons. */
+.cloud-sync-details { display: grid; gap: 8px; margin: 12px 0; }
+.cloud-sync-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.cloud-sync-details dt { font-size: 13px; }
+.cloud-sync-details dd { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.cloud-sync-option { display: flex; gap: 9px; align-items: center; margin: 10px 0; cursor: pointer; font-size: 14px; min-height: 28px; }
+.cloud-sync-option input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--blue, #1672aa); }
+.cloud-sync-advanced { margin-top: 16px; }
+.cloud-sync-advanced summary { cursor: pointer; padding: 7px 0; font-weight: 600; }
+.cloud-sync-advanced .card-actions { flex-wrap: wrap; }

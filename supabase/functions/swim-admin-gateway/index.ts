@@ -62,6 +62,94 @@ async function roleForToken(token) {
   return "";
 }
 
+// The DB remains one existing RLS-protected row. The client transmits only changed
+// records/fields; the conditional revision PATCH atomically commits the whole transaction.
+function isPlainRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function canonicalSyncValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalSyncValue);
+  if (isPlainRecord(value)) return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalSyncValue(value[key])]));
+  return value;
+}
+function sameSyncValue(a, b) {
+  return JSON.stringify(canonicalSyncValue(a)) === JSON.stringify(canonicalSyncValue(b));
+}
+const syncCollections = new Set(["courses", "rooms", "poolLocations", "lessonBookings", "payments", "manualItems", "accounts", "products", "announcements", "invoices", "officialReceipts"]);
+const syncFields = new Set(["settings", "hiddenReferenceCourses", "bookingOptions", "studentNumberCounters"]);
+function syncRecordMap(records) {
+  if (!Array.isArray(records) || records.length > 50000) throw new Error("同步集合格式錯誤。");
+  const map = new Map();
+  for (const row of records) {
+    if (!isPlainRecord(row) || typeof row.id !== "string" || !row.id || map.has(row.id))
+      throw new Error("資料有無效或重複 ID；請先核對。");
+    map.set(row.id, row);
+  }
+  return map;
+}
+function applyRecordChanges(records, change) {
+  if (!isPlainRecord(change) || !Array.isArray(change.remove) || !Array.isArray(change.upsert) ||
+      !Array.isArray(change.order) || change.order.length > 50000)
+    throw new Error("紀錄變更格式錯誤。");
+  const map = syncRecordMap(records || []);
+  const upsert = syncRecordMap(change.upsert);
+  const remove = new Set(change.remove);
+  if (remove.size !== change.remove.length || [...remove].some(id => typeof id !== "string" || !map.has(id) || upsert.has(id)))
+    throw new Error("刪除紀錄識別碼錯誤。");
+  for (const id of remove) map.delete(id);
+  for (const [id, row] of upsert) map.set(id, row);
+  if (change.order.length !== map.size || new Set(change.order).size !== map.size || change.order.some(id => !map.has(id)))
+    throw new Error("紀錄排序識別碼錯誤。");
+  return change.order.map(id => map.get(id));
+}
+function applySyncChanges(existing, changes) {
+  if (!isPlainRecord(changes) || Object.keys(changes).some(key => !["students", "collections", "fields"].includes(key)))
+    throw new Error("同步變更格式錯誤。");
+  const suite = { ...existing.suite };
+  const students = changes.students ? applyRecordChanges(existing.students, changes.students) : existing.students;
+  const collections = changes.collections || {};
+  const fields = changes.fields || {};
+  if (!isPlainRecord(collections) || !isPlainRecord(fields)) throw new Error("同步變更格式錯誤。");
+  for (const [key, change] of Object.entries(collections)) {
+    if (!syncCollections.has(key)) throw new Error("不支援的同步集合。");
+    suite[key] = applyRecordChanges(suite[key] || [], change);
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    if (!syncFields.has(key) || (key === "hiddenReferenceCourses" ? !Array.isArray(value) : !isPlainRecord(value)))
+      throw new Error("不支援的同步設定。");
+    suite[key] = value;
+  }
+  return { students, suite };
+}
+function validateSyncRecords(existing, next) {
+  syncRecordMap(next.students);
+  const unique = (records, field) => {
+    const values = new Set();
+    for (const row of records) {
+      const value = String(row[field] || "").trim().toUpperCase();
+      if (value && values.has(value)) throw new Error("編號重複；請核對學生或單據編號。");
+      if (value) values.add(value);
+    }
+  };
+  unique(next.students, "studentNumber");
+  for (const key of syncCollections) {
+    if (next.suite[key] !== undefined) syncRecordMap(next.suite[key]);
+  }
+  // Financial records are append-only here; a correction must be implemented as an
+  // authorized reversal, not a sync overwrite. Old issued numbers are never renumbered.
+  for (const [key, field] of [["payments", "receiptNo"], ["invoices", "invoiceNo"], ["officialReceipts", "receiptNo"]]) {
+    const after = next.suite[key] || [];
+    unique(after, field);
+    const map = syncRecordMap(after);
+    for (const row of existing.suite?.[key] || []) {
+      if (!map.has(row.id) || !sameSyncValue(map.get(row.id), row)) throw new Error("不得透過同步移除或改寫既有財務紀錄。");
+    }
+    for (const row of after) {
+      if (!String(row[field] || "").trim()) throw new Error("財務紀錄缺少單據編號。");
+    }
+  }
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin") || "";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: headers(origin) });
@@ -74,7 +162,7 @@ Deno.serve(async (request) => {
     if (raw.length > 5242880) return reply(413, { message: "要求過大。" }, origin);
     const body = JSON.parse(raw);
     if (!body || typeof body !== "object") return reply(400, { message: "要求格式錯誤。" }, origin);
-    if (!["sync-tutors", "data-save", "brand-asset"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
+    if (!["sync-tutors", "data-save", "data-patch", "brand-asset"].includes(body.action) && raw.length > 8192) return reply(413, { message: "要求過大。" }, origin);
 
     if (body.action === "request-recovery") {
       if (typeof body.email !== "string" || body.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) {
@@ -383,7 +471,17 @@ Deno.serve(async (request) => {
       if (!created.ok) return credentialFailure(created, origin, "導師");
       return reply(200, { email, created: true }, origin);
     }
-    if (body.action === "data-read" || body.action === "data-save") {
+    if (body.action === "data-status") {
+      if (role !== "admin") return reply(403, { message: "只有管理員可以核對雲端資料。" }, origin);
+      const current = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=revision,updated_at", {
+        headers: { apikey: apiKey, Authorization: "Bearer " + token }
+      });
+      if (!current.ok) return reply(503, { message: "暫時無法核對雲端版本。" }, origin);
+      const existing = (await current.json())[0];
+      if (!existing) return reply(503, { message: "雲端資料表尚未初始化。" }, origin);
+      return reply(200, { revision: existing.revision, updatedAt: existing.updated_at, syncProtocol: 2 }, origin);
+    }
+    if (body.action === "data-read" || body.action === "data-save" || body.action === "data-patch") {
       const dataUrl = projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students,suite,revision,updated_at";
       const authHeaders = { apikey: apiKey, Authorization: "Bearer " + token };
       const current = await fetch(dataUrl, { headers: authHeaders });
@@ -391,16 +489,35 @@ Deno.serve(async (request) => {
       const rows = await current.json();
       const existing = rows[0];
       if (!existing) return reply(503, { message: "雲端資料表尚未初始化。" }, origin);
-      if (body.action === "data-read") return reply(200, { data: existing }, origin);
-      if (!Number.isSafeInteger(body.revision) || body.revision < 0 ||
-        !Array.isArray(body.students) || !body.suite || typeof body.suite !== "object" || Array.isArray(body.suite) ||
-        body.students.length > 10000) return reply(400, { message: "同步資料格式錯誤。" }, origin);
+      if (body.action === "data-read") return reply(200, { data: existing, syncProtocol: 2 }, origin);
+      if (!Number.isSafeInteger(body.revision) || body.revision < 0)
+        return reply(400, { message: "同步版本格式錯誤。" }, origin);
       if (existing.revision !== body.revision) return reply(409, { message: "另一裝置已更新資料；請先核對新版本。", revision: existing.revision }, origin);
-      const suite = { ...body.suite, catalog: existing.suite?.catalog };
+      let students, suite;
+      try {
+        if (body.action === "data-patch") {
+          ({ students, suite } = applySyncChanges(existing, body.changes));
+        } else {
+          // Legacy and explicitly chosen recovery path; never bypass financial checks.
+          students = body.students;
+          if (!isPlainRecord(body.suite)) throw new Error("同步資料格式錯誤。");
+          // Older clients cannot know new collections. Keep omitted fields and protect the server catalog.
+          suite = { ...existing.suite, ...body.suite };
+          if (Object.hasOwn(existing.suite, "catalog")) suite.catalog = existing.suite.catalog;
+          else delete suite.catalog;
+        }
+        if (!Array.isArray(students) || students.length > 10000 || !isPlainRecord(suite))
+          throw new Error("同步資料格式錯誤。");
+        validateSyncRecords(existing, { students, suite });
+      } catch (error) {
+        return reply(400, { message: error.message || "同步資料格式錯誤。" }, origin);
+      }
+      if (sameSyncValue(students, existing.students) && sameSyncValue(suite, existing.suite))
+        return reply(200, { revision: existing.revision, updatedAt: existing.updated_at }, origin);
       const saved = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&revision=eq." + body.revision + "&select=revision,updated_at", {
         method: "PATCH",
         headers: { ...authHeaders, "Content-Type": "application/json", Prefer: "return=representation" },
-        body: JSON.stringify({ students: body.students, suite, revision: body.revision + 1, updated_at: new Date().toISOString() })
+        body: JSON.stringify({ students, suite, revision: body.revision + 1, updated_at: new Date().toISOString() })
       });
       if (!saved.ok) return reply(503, { message: "雲端未能儲存資料，本機資料仍然保留。" }, origin);
       const updated = await saved.json();

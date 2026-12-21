@@ -15,7 +15,7 @@ let createdParentPassword = "";
 let cloudData = { revision: 1, updated_at: "2026-12-15T00:00:00Z", students: [
   { id: "family-1", name: "小明", studentNumber: "K260001", parentFamilyId: "family-1" },
   { id: "family-2", name: "另一家庭", studentNumber: "K260002", parentFamilyId: "family-2" }
-], suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] },
+], suite: { futureSetting: { enabled: true }, catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] },
   lessonBookings: [{ id: "lesson-1", date: "2026-12-15", start: "10:00", end: "11:00", studentIds: ["family-1", "family-2"], courseName: "進階游泳課程" }] } };
 const fetchMock = async (url, options = {}) => {
   if (url.includes("/auth/v1/recover?")) {
@@ -150,14 +150,34 @@ assert.equal((await send({ action: "data-save", revision: 0, students: [], suite
 assert.equal((await send({ action: "data-save", revision: 1, students: cloudData.students, suite: { lessonBookings: [] } }, "admin-token")).status, 200, "admin can save current revision");
 assert.equal(cloudData.revision, 2);
 assert.ok(cloudData.suite.catalog.courses.length, "protected catalog survives a full data save");
+assert.deepEqual(cloudData.suite.futureSetting, { enabled: true }, "legacy full save preserves new fields omitted by older clients");
 assert.equal((await send({ action: "data-save", revision: 2, students: [], suite: {} }, "parent-token")).status, 403, "parent cannot replace cloud data");
+// New protocol transmits record deltas and enforces revision and financial uniqueness.
+const statusResponse = await send({ action: "data-status" }, "admin-token");
+assert.equal(statusResponse.status, 200);
+assert.deepEqual(Object.keys(await statusResponse.json()).sort(), ["revision", "syncProtocol", "updatedAt"]);
+assert.equal((await send({ action: "data-status" }, "parent-token")).status, 403);
+const firstPayment = { id: "pay-1", receiptNo: "R-20261221-001", amount: 100 };
+const paymentPatch = { collections: { payments: { remove: [], upsert: [firstPayment], order: ["pay-1"] } } };
+assert.equal((await send({ action: "data-patch", revision: 2, changes: paymentPatch }, "admin-token")).status, 200);
+assert.equal(cloudData.revision, 3);
+assert.equal(cloudData.students.length, 2);
+assert.ok(cloudData.suite.catalog.courses.length);
+assert.equal((await send({ action: "data-patch", revision: 2, changes: paymentPatch }, "admin-token")).status, 409);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: { collections: { payments: { remove: [], upsert: [{ id: "pay-2", receiptNo: firstPayment.receiptNo }], order: ["pay-1", "pay-2"] } } } }, "admin-token")).status, 400);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: { collections: { payments: { remove: ["pay-1"], upsert: [], order: [] } } } }, "admin-token")).status, 400);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: { fields: { catalog: {} } } }, "admin-token")).status, 400);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: { students: { remove: [], upsert: [{ id: "family-3", studentNumber: "K260001" }], order: ["family-1", "family-2", "family-3"] } } }, "admin-token")).status, 400);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: {} }, "parent-token")).status, 403);
+assert.equal((await send({ action: "data-patch", revision: 3, changes: {} }, "admin-token")).status, 200);
+assert.equal(cloudData.revision, 3, "no-op does not inflate revision");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" })).status, 401, "anonymous user cannot change password");
 assert.equal((await send({ action: "reset-password", password: "short" }, "admin-token")).status, 400, "weak replacement password is rejected");
 assert.equal((await send({ action: "reset-password", password: "new-secure-password" }, "admin-token")).status, 200, "verified admin recovery session can change password");
 assert.equal((await send({ action: "logout" }, "admin-token")).status, 200, "administrator can log out");
 assert.equal(logoutCalls, 1, "logout revokes the Supabase session");
 assert.doesNotMatch(browserSource, /SUPABASE_ANON_KEY|SUPABASE_PUBLISHABLE_KEY|service_role|sb_secret_/, "frontend contains no API key");
-assert.doesNotMatch(browserSource, /localStorage|sessionStorage/, "access token is kept only in memory");
+assert.doesNotMatch(browserSource, /localStorage/, "normal authentication never persists a token in local storage");
 for (const mobile of [true, false]) {
   let auth;
   let now = 1_000_000;
@@ -248,3 +268,41 @@ assert.equal(expiredAuth.getRecoveryState().active, false, "expired links do not
 assert.match(expiredAuth.getRecoveryState().error, /已過期/, "expired links show a clear message");
 assert.equal(expiredUrl, "/daily-class-schedule/", "invalid link details are removed from browser history");
 console.log("Admin login tests passed: password, recovery link, allowlist, session and logout.");
+
+const updateStorage = new Map();
+const updateVersion = "1".repeat(40);
+let updateNow = 1_000_000;
+function createUpdateAuth(search = "") {
+  let auth;
+  vm.runInNewContext(browserSource, {
+    window: {
+      location: { hash: "", search },
+      matchMedia: () => ({ matches: true }),
+      sessionStorage: { getItem: key => updateStorage.get(key), setItem: (key,value) => updateStorage.set(key,value), removeItem: key => updateStorage.delete(key) },
+      set AdminAuth(value) { auth = value; }
+    },
+    Date: { now: () => updateNow }, URLSearchParams,
+    setTimeout: () => 0, clearTimeout: () => {},
+    fetch: async (_url, options) => {
+      const action = JSON.parse(options.body).action;
+      if (action === "login") return Response.json({ accessToken: "test-token", expiresIn: 7200, role: "admin" });
+      assert.equal(action, "check");
+      assert.equal(options.headers.Authorization, "Bearer test-token");
+      return Response.json({ role: "admin" });
+    }
+  });
+  return auth;
+}
+const handoffAuth = createUpdateAuth();
+await handoffAuth.signIn("admin@example.com", "test-password");
+assert.equal(updateStorage.size, 0, "normal login is memory-only");
+assert.equal(handoffAuth.prepareUpdate(updateVersion, "settings"), true);
+assert.equal(updateStorage.size, 1);
+const restoredAuth = createUpdateAuth("?__app_version=" + updateVersion);
+assert.equal((await restoredAuth.resumeUpdate()).module, "settings");
+assert.equal(updateStorage.size, 0, "handoff is consumed before server verification");
+assert.equal(await restoredAuth.resumeUpdate(), null, "handoff cannot be replayed");
+assert.equal(restoredAuth.prepareUpdate(updateVersion, "settings"), true);
+updateNow += 31000;
+assert.equal(await createUpdateAuth("?__app_version=" + updateVersion).resumeUpdate(), null, "expired handoff cannot restore login");
+console.log("Update handoff and delta authorization tests passed.");
