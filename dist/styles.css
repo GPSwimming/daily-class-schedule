@@ -146,23 +146,43 @@ summary:focus-visible {
 .payment-settings-menu button { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
 .payment-settings-menu button:hover { background: var(--blue-soft); }
 @keyframes company-menu-in { from { opacity: 0; transform: translateY(-8px) scaleY(.88); } to { opacity: 1; transform: translateY(0) scaleY(1); } }
-.company-profile-dialog { width: min(680px, calc(100% - 24px)); max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 0; border-radius: 24px; overflow: auto; }
-.company-profile-dialog form { padding: 22px; }
-.company-profile-dialog .modal-header { position: sticky; z-index: 2; top: -22px; padding: 2px 0 14px; background: var(--paper); }
-.company-profile-dialog .modal-actions { position: sticky; z-index: 2; bottom: -22px; padding: 14px 0 2px; background: var(--paper); border-top: 1px solid var(--line); flex-direction: row; }
+/* Modal-01 Standard Modal Layout: use the student form's shell dimensions. */
+.modal.standard-modal { width: min(620px, calc(100% - 24px)); max-height: calc(100dvh - 80px); margin-inline: auto; padding: 0; overflow: hidden; background: var(--paper); border: 1px solid #c9c3b8; border-radius: 20px; }
+.standard-modal .standard-modal-layout { display: flex; flex-direction: column; min-width: 0; max-height: calc(100dvh - 102px); margin: 10px; padding: 14px 18px; overflow: hidden; }
+.standard-modal .standard-modal-header { flex: 0 0 auto; align-items: flex-start; margin: 0 0 4px; padding: 5px 0 7px; background: var(--paper); }
+.standard-modal .standard-modal-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-gutter: stable; scrollbar-color: #92918d #e7e4dd; }
+.standard-modal .standard-modal-body::-webkit-scrollbar { width: 12px; }
+.standard-modal .standard-modal-body::-webkit-scrollbar-track { background: #e7e4dd; border-radius: 999px; }
+.standard-modal .standard-modal-body::-webkit-scrollbar-thumb { background: #92918d; border: 2px solid #e7e4dd; border-radius: 999px; }
+.standard-modal .standard-modal-footer { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 14px 0 2px; background: var(--paper); border-top: 1px solid var(--line); }
+.standard-modal .standard-modal-footer .button { width: 100%; }
+:root[data-theme="dark"] .standard-modal { border-color: var(--line); }
+:root[data-theme="dark"] .standard-modal .standard-modal-body { scrollbar-color: #6f7975 #333d39; }
+:root[data-theme="dark"] .standard-modal .standard-modal-body::-webkit-scrollbar-track { background: #333d39; }
+:root[data-theme="dark"] .standard-modal .standard-modal-body::-webkit-scrollbar-thumb { background: #6f7975; border-color: #333d39; }
+.company-profile-dialog:not(.standard-modal) { width: min(680px, calc(100% - 24px)); max-height: calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 0; border-radius: 24px; overflow: auto; }
+.company-profile-dialog:not(.standard-modal) form { padding: 22px; }
+.company-profile-dialog:not(.standard-modal) .modal-header { position: sticky; z-index: 2; top: -22px; padding: 2px 0 14px; background: var(--paper); }
+.company-profile-dialog:not(.standard-modal) .modal-actions { position: sticky; z-index: 2; bottom: -22px; padding: 14px 0 2px; background: var(--paper); border-top: 1px solid var(--line); flex-direction: row; }
+.company-profile-dialog:not(.standard-modal) .modal-actions .button-primary { order: 2; }
+.company-profile-dialog:not(.standard-modal) .modal-actions .button-secondary { order: 1; }
 .company-profile-fields, .company-fields-stack { display: grid; gap: 15px; }
 .company-floating { position: relative; display: block; min-width: 0; }
 .company-floating input, .company-floating textarea { display: block; width: 100%; min-height: 54px; padding: 18px 15px 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper-strong); color: var(--ink); font: inherit; font-size: 1rem; }
+.standard-modal .company-floating input, .standard-modal .company-floating textarea { min-height: 50px; padding: 15px 13px 7px; border-color: #d4cec1; border-radius: 10px; font-size: .94rem; }
 .company-floating textarea { min-height: 115px; resize: vertical; }
 .company-floating span { position: absolute; left: 15px; top: 17px; padding: 0 3px; background: var(--paper-strong); color: var(--muted); pointer-events: none; transition: transform .15s ease, top .15s ease, font-size .15s ease; }
 .company-floating:focus-within span, .company-floating.is-filled span, .company-floating:has(input:not(:placeholder-shown)) span, .company-floating:has(textarea:not(:placeholder-shown)) span { top: -8px; font-size: .76rem; color: var(--teal); }
+.standard-modal .company-floating span { left: 13px; top: 14px; max-width: calc(100% - 25px); overflow: hidden; font-size: .94rem; text-overflow: ellipsis; white-space: nowrap; transition: top .15s ease, font-size .15s ease; }
+.standard-modal .company-floating:focus-within span, .standard-modal .company-floating.is-filled span, .standard-modal .company-floating:has(input:not(:placeholder-shown)) span, .standard-modal .company-floating:has(textarea:not(:placeholder-shown)) span { top: -8px; left: 11px; font-size: .72rem; font-weight: 750; color: #2879a9; }
+.standard-modal .company-floating input:focus, .standard-modal .company-floating textarea:focus { border-color: #2c7cae; outline: 2px solid #b9d9e8; outline-offset: 1px; }
 .company-asset-section { display: grid; gap: 10px; }
 .company-profile-fields h3 { margin: 0; font-size: 1.125rem; font-weight: 800; }
 .company-asset-section h3 small { color: var(--muted); font-size: .7rem; font-weight: 500; }
 .company-asset-entry, .company-asset-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .company-asset-entry input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-strong); color: var(--ink); font: inherit; }
 .company-asset-upload { min-height: 44px; padding: 8px 15px; border: 0; border-radius: 10px; background: #c94c44; color: white; font: inherit; font-weight: 800; cursor: pointer; }
-.company-asset-row { padding: 7px 0; }
+.company-asset-row { flex-wrap: wrap; padding: 7px 0; }
 .company-asset-link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; border: 0; background: none; color: var(--teal); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .company-asset-rename-input { flex: 1; min-width: 0; min-height: 36px; padding: 5px 8px; border: 1px solid var(--teal); border-radius: 8px; background: var(--paper-strong); color: var(--ink); font: inherit; }
 .company-asset-row > [data-asset-rename-save] { min-height: 36px; padding: 5px 8px; border: 1px solid var(--teal); border-radius: 8px; background: var(--teal-soft); color: var(--teal-dark); font: inherit; font-size: .78rem; font-weight: 700; }
@@ -172,7 +192,7 @@ summary:focus-visible {
 .company-asset-actions .company-asset-delete { color: #b3231d; }
 .company-asset-preview { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .company-asset-preview img { display: block; max-width: 100%; max-height: 55dvh; margin: auto; object-fit: contain; }
-@media (max-width: 600px) { .company-profile-dialog { width: calc(100% - 18px); max-height: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } .company-profile-dialog form { padding: 18px; } .company-profile-dialog .modal-header { top: -18px; } .company-profile-dialog .modal-actions { bottom: -18px; } .payment-top-actions > button, .payment-settings-anchor > button { min-height: 38px; padding: 7px 9px; font-size: .78rem; } }
+@media (max-width: 600px) { .company-profile-dialog:not(.standard-modal) { width: calc(100% - 18px); max-height: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } .company-profile-dialog:not(.standard-modal) form { padding: 18px; } .company-profile-dialog:not(.standard-modal) .modal-header { top: -18px; } .company-profile-dialog:not(.standard-modal) .modal-actions { bottom: -18px; } .payment-top-actions > button, .payment-settings-anchor > button { min-height: 38px; padding: 7px 9px; font-size: .78rem; } }
 .receipt-brand-image { display: block; max-width: 180px; max-height: 110px; margin: 0 auto 10px; object-fit: contain; }
 #receipt-company-stamp .receipt-brand-image { width: 90px; height: 90px; margin: 12px 0 0 auto; }
 .receipt-terms { white-space: pre-wrap; font-size: .78rem; color: var(--muted); }
@@ -2467,3 +2487,9 @@ body[data-module="announcements"] .module-content { display: block; }
 .student-phone-field { min-width: 0; }
 .student-phone-field .student-floating { width: 100%; }
 .student-phone-field .helper-text { display: block; margin: 5px 2px 0; }
+
+@media (max-width: 650px) {
+  .modal.standard-modal { width: calc(100% - 12px); max-width: calc(100vw - 12px); max-height: calc(var(--company-visible-height, 100dvh) - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); top: calc(var(--company-visible-top, 0px) + 10px + env(safe-area-inset-top)); bottom: auto; margin-block: 0; }
+  .standard-modal .standard-modal-layout { max-height: calc(var(--company-visible-height, 100dvh) - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin: 7px; padding: 11px 14px 8px; }
+  .standard-modal .company-floating input, .standard-modal .company-floating textarea { font-size: 16px; }
+}

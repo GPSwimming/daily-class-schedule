@@ -7,7 +7,7 @@
     <meta name="description" content="泳堂管家：游泳教練的一站式課堂、學生、付款與營運管理工具。" />
     <link rel="icon" type="image/png" href="./genius-pro-logo.png" />
     <title>泳堂管家</title>
-    <link rel="stylesheet" href="./styles.css?v=people-directory-14" />
+    <link rel="stylesheet" href="./styles.css?v=modal-01" />
   </head>
   <body>
     <div class="app-shell">
@@ -416,7 +416,13 @@
       </div>
     </dialog>
     <input id="import-data" type="file" accept="application/json" hidden />
-    <dialog id="company-profile-dialog" class="modal company-profile-dialog" aria-labelledby="company-profile-title"><form id="company-profile-form"><div class="modal-header"><h2 id="company-profile-title">公司資料設定</h2><button type="button" class="icon-button" data-company-close aria-label="關閉">×</button></div><div id="company-profile-fields" class="company-profile-fields"></div><div class="modal-actions"><button type="button" class="button button-secondary" data-company-close>取消</button><button type="submit" class="button button-primary">儲存</button></div></form></dialog>
+    <dialog id="company-profile-dialog" class="modal standard-modal company-profile-dialog" aria-labelledby="company-profile-title">
+      <form id="company-profile-form" class="standard-modal-layout">
+        <div class="modal-header standard-modal-header"><h2 id="company-profile-title">公司資料設定</h2><button type="button" class="icon-button" data-company-close aria-label="關閉">×</button></div>
+        <div class="standard-modal-body"><div id="company-profile-fields" class="company-profile-fields"></div></div>
+        <div class="modal-actions standard-modal-footer"><button type="submit" class="button button-primary">儲存</button><button type="button" class="button button-secondary" data-company-close>取消</button></div>
+      </form>
+    </dialog>
     <input id="company-asset-file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" hidden />
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <dialog id="phone-country-dialog" class="modal modal-small">
@@ -433,6 +439,6 @@
     <script src="./admin-auth.js?v=cloud-credentials-1" defer></script>
     <script src="./login-ui.js?v=cloud-family-1" defer></script>
     <script src="./app.js?v=people-directory-12" defer></script>
-    <script src="./company-settings.js?v=2" defer></script>
+    <script src="./company-settings.js?v=modal-01" defer></script>
   </body>
 </html>

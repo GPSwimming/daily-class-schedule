@@ -17,6 +17,11 @@
   let pendingFile = null;
   let renameTarget = "";
   let busy = false;
+  function syncVisibleViewport() {
+    const viewport = window.visualViewport;
+    dialog.style.setProperty("--company-visible-height", (viewport?.height || window.innerHeight) + "px");
+    dialog.style.setProperty("--company-visible-top", (viewport?.offsetTop || 0) + "px");
+  }
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   function closeMenu() { menu.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
   function field(name, label, long = false) {
@@ -48,13 +53,14 @@
       field("legalChinese", "註冊公司全名 (中文)") + field("legalEnglish", "註冊公司全名 (英文)") +
       field("centerChinese", "教育中心名稱 (中文)") + field("centerEnglish", "教育中心名稱 (英文)") + '</div>' +
       Object.keys(groups).map(assetsHtml).join("") +
-      '<div class="company-fields-stack">' + field("phone", "聯絡電話") + field("whatsapp", "WhatsApp 電話") +
+      '<div class="company-fields-stack">' + field("phone", "聯絡電話") +
       field("address", "公司註冊地址") + field("website", "公司網址") +
-      field("receiptTerms", "收據條款及細則", true) + field("invoiceTerms", "帳單條款及細則", true) + '</div>' +
+      field("invoiceTerms", "帳單條款及細則", true) + field("receiptTerms", "收據條款及細則", true) + '</div>' +
       '<div id="company-asset-preview" class="company-asset-preview" hidden></div>';
   }
   function open(nextMode) {
     mode = nextMode;
+    dialog.classList.toggle("standard-modal", mode === "company");
     renameTarget = "";
     const saved = window.SwimCompanyProfile.get();
     draft = { ...saved, assets: structuredClone(saved.assets || {}), defaults: { ...(saved.defaults || {}) }, paths: {} };
@@ -63,6 +69,7 @@
       item.name = item.name.replace(/^Center Logo ([1-5])$/, "Watermark $1");
     }
     render();
+    syncVisibleViewport();
     dialog.showModal();
     document.body.classList.add("modal-open");
   }
@@ -226,4 +233,7 @@
     close();
   });
   dialog.addEventListener("close", () => document.body.classList.remove("modal-open"));
+  window.addEventListener("resize", syncVisibleViewport);
+  window.visualViewport?.addEventListener("resize", syncVisibleViewport);
+  window.visualViewport?.addEventListener("scroll", syncVisibleViewport);
 })();
