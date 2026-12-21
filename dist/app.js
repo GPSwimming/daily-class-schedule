@@ -1179,6 +1179,7 @@
   }
 
   function moduleActionHtml(id) {
+    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="add-payment">原有收款表單</button>';
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
       manual: ["add-manual", "＋ 新增紀錄"],

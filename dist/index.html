@@ -19,7 +19,7 @@
         </button>
         <div class="header-actions">
           <button class="month-pass-link" type="button" data-module="month-pass" aria-label="開啟月票" title="月票" hidden><img src="./month-pass.svg" alt="" width="26" height="26" /><span class="month-pass-label">月票</span></button>
-          <div class="payment-top-actions" id="payment-top-actions" hidden><div class="payment-settings-anchor"><button type="button" id="payment-settings-toggle" aria-expanded="false">設定</button><div id="payment-settings-menu" class="payment-settings-menu" hidden><button type="button" data-payment-settings="company">▣　公司資料設定</button><button type="button" data-payment-settings="collection">▤　收款設定</button></div></div><button type="button" id="payment-record-top">記錄收款</button></div>
+          <div class="payment-top-actions" id="payment-top-actions" hidden><div class="payment-settings-anchor"><button type="button" id="payment-settings-toggle" aria-expanded="false" aria-controls="payment-settings-menu">設定</button><div id="payment-settings-menu" class="payment-settings-menu" hidden><button type="button" data-payment-settings="company">▣　公司資料設定</button><button type="button" data-payment-settings="collection">▤　收款設定</button></div></div><div class="payment-settings-anchor"><button type="button" id="payment-record-top" aria-expanded="false" aria-controls="payment-record-menu">記錄收款</button><div id="payment-record-menu" class="payment-settings-menu" hidden><button type="button" data-payment-record="arrears" aria-disabled="true">追繳課堂</button><button type="button" data-payment-record="new-student" aria-disabled="true">新生報堂</button><button type="button" data-payment-record="renewal" aria-disabled="true">舊生續堂</button><button type="button" data-payment-record="custom" aria-disabled="true">自訂課堂</button></div></div></div>
           <button class="header-icon course-more-button" id="course-more-button" type="button" data-action="course-menu" aria-label="課程設定選單" aria-expanded="false" hidden>⋮</button>
           <div class="course-top-menu" id="course-top-menu" hidden><button type="button" data-action="add-course">＋ 新增課程</button><button type="button" data-action="import-courses">↧ 匯入／更新課程</button></div>
           <button class="workflow-button" type="button" data-action="show-guide">⌘ <span>使用流程</span></button>
@@ -439,7 +439,7 @@
     <script src="./location-import.js?v=pool-layout-1" defer></script>
     <script src="./admin-auth.js?v=cloud-credentials-1" defer></script>
     <script src="./login-ui.js?v=cloud-family-1" defer></script>
-    <script src="./app.js?v=people-directory-12" defer></script>
-    <script src="./company-settings.js?v=modal-02" defer></script>
+    <script src="./app.js?v=payment-record-menu-01" defer></script>
+    <script src="./company-settings.js?v=payment-record-menu-01" defer></script>
   </body>
 </html>

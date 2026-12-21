@@ -6,6 +6,9 @@
   const fileInput = document.querySelector("#company-asset-file");
   const toggle = document.querySelector("#payment-settings-toggle");
   const menu = document.querySelector("#payment-settings-menu");
+  const recordToggle = document.querySelector("#payment-record-top");
+  const recordMenu = document.querySelector("#payment-record-menu");
+  const paymentActions = document.querySelector("#payment-top-actions");
   const groups = {
     companyLogos: { title: "公司 logo", prefix: "Co Logo", limit: 10 },
     stamps: { title: "公司圓印", prefix: "Round logo", limit: 5 },
@@ -23,7 +26,23 @@
     dialog.style.setProperty("--company-visible-top", (viewport?.offsetTop || 0) + "px");
   }
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-  function closeMenu() { menu.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
+  function setMenu(button, panel, opened) {
+    panel.hidden = !opened;
+    button.setAttribute("aria-expanded", String(opened));
+  }
+  function closeMenu() { setMenu(toggle, menu, false); }
+  function closeRecordMenu() { setMenu(recordToggle, recordMenu, false); }
+  function closePaymentMenus() { closeMenu(); closeRecordMenu(); }
+  new MutationObserver(() => {
+    if (paymentActions.hidden) closePaymentMenus();
+  }).observe(paymentActions, { attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const openToggle = !recordMenu.hidden ? recordToggle : !menu.hidden ? toggle : null;
+    if (!openToggle) return;
+    closePaymentMenus();
+    openToggle.focus();
+  });
   function field(name, label, long = false, type = "text") {
     const value = escape(draft[name] || "");
     return '<label class="company-floating' + (value ? ' is-filled' : '') + '">' + (long
@@ -163,14 +182,19 @@
   document.addEventListener("click", async (event) => {
     if (window.AdminAuth.getRole() !== "admin") return;
     if (event.target.closest("#payment-settings-toggle")) {
-      menu.hidden = !menu.hidden;
-      toggle.setAttribute("aria-expanded", String(!menu.hidden));
+      closeRecordMenu();
+      setMenu(toggle, menu, menu.hidden);
+      return;
+    }
+    if (event.target.closest("#payment-record-top")) {
+      closeMenu();
+      setMenu(recordToggle, recordMenu, recordMenu.hidden);
       return;
     }
     const choice = event.target.closest("[data-payment-settings]");
-    if (choice) { closeMenu(); open(choice.dataset.paymentSettings); return; }
-    if (!event.target.closest(".payment-settings-anchor")) closeMenu();
-    if (event.target.closest("#payment-record-top")) return window.SwimCompanyProfile.openPayment();
+    if (choice) { closePaymentMenus(); open(choice.dataset.paymentSettings); return; }
+    if (event.target.closest("[data-payment-record]")) return; // Destinations are intentionally pending.
+    if (!event.target.closest(".payment-settings-anchor")) closePaymentMenus();
     if (event.target.closest("[data-company-close]")) return close();
     const add = event.target.closest("[data-asset-add]");
     if (add) { rememberFields(); try { await upload(add.dataset.assetAdd); } catch (error) { alert(error.message); } return; }
