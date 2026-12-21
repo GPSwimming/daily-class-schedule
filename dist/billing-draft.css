@@ -1,0 +1,26 @@
+/* Modal-01 base classes are in styles.css. Billing UI is isolated and read-only. */
+.gp-billing-dialog { width:min(620px,calc(100% - 12px));max-height:calc(100dvh - 20px); padding:0; }
+.gp-billing-body { overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:14px; }
+.gp-billing-body h3 { margin:14px 0 8px;font-size:15px; }
+.gp-billing-grid { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px; }
+.gp-billing-field { display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px; }
+.gp-billing-field input,.gp-billing-field select,.gp-billing-slot input,.gp-billing-repeat input[type=time] { width:100%;min-width:0;border:1px solid #cbd1d1;border-radius:8px;padding:8px;background:var(--surface,#fff);color:inherit; }
+.gp-billing-note { padding:9px;border:1px solid #f0d59a;border-radius:8px;background:#fff7e6;color:#6e4c00;font-size:12px;margin:0 0 12px; }
+.gp-billing-muted { font-size:12px;color:var(--muted,#58666a);overflow-wrap:anywhere; }
+.gp-billing-calendar { border:1px solid #ddd;border-radius:12px;overflow:hidden;touch-action:pan-y;padding:8px; }
+.gp-billing-month { display:flex;align-items:center;justify-content:space-between;margin-bottom:8px; }
+.gp-billing-cal-grid { display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center; }
+.gp-billing-cal-grid span { font-size:12px;padding:5px;color:var(--muted,#697471); }
+.gp-billing-cal-grid button { min-height:38px;min-width:0;border:1px solid transparent;background:transparent;color:inherit;border-radius:8px;padding:2px;font-size:13px; }
+.gp-billing-cal-grid button.outside { opacity:.45; }
+.gp-billing-cal-grid button.selected { background:#247e9d;color:white;opacity:1; }
+.gp-billing-cal-grid button:focus-visible { outline:2px solid #126d87;outline-offset:-2px; }
+.gp-billing-slot { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 32px;gap:5px;align-items:center;margin:4px 0;font-size:12px; }
+.gp-billing-repeat { display:grid;grid-template-columns:90px 1fr 1fr;gap:5px;align-items:center;font-size:12px;margin:5px 0; }
+.gp-billing-items .mini-button,.gp-billing-actions .mini-button { margin:3px; }
+.gp-billing-actions { display:flex;flex-wrap:wrap; }
+.gp-billing-items .is-active { background:#087a89;color:white; }
+.gp-billing-amount { display:flex;justify-content:space-between;align-items:center;background:#e8f3f7;padding:12px;border-radius:8px;margin-top:12px;color:#086783;font-size:16px; }
+.gp-billing-error { color:#a32525;font-size:12px;white-space:pre-wrap; }
+.gp-billing-body details { margin:12px 0;border:1px solid #d9dfde;border-radius:8px;padding:9px; }
+@media(max-width:350px){.gp-billing-grid{grid-template-columns:1fr}.gp-billing-slot{grid-template-columns:1fr 1fr 32px}.gp-billing-slot strong{grid-column:1/-1}}
