@@ -2,7 +2,7 @@
 
 ## 現有架構審核
 
-基礎 Git SHA：`720c5b1785fc6d4fa94d58b803a2a09c3611f723`，工作期間合併考慮 `f816cb1d8d6c7012872f93cf36c2c369ba303d52` 的公司電郵欄位。原有 `swim_app_data` 以 singleton 主鍵儲存 students JSONB、suite JSONB、revision、updated_at。原寫入覆寫同一列及加一 revision，不會有 revision 數量等同歷史副本數量。Postgres MVCC、WAL、索引、備份及 Storage 另計。未登入正式 Supabase 前，不可宣稱已量度實際容量。原本 app 只於登入或背景回來讀資料，斷線寫入失敗會停用自動上載；前端程式版本沒有 deploy stamp。
+基礎 Git SHA：`720c5b1785fc6d4fa94d58b803a2a09c3611f723`，工作期間合併考慮 `f816cb1d8d6c7012872f93cf36c2c369ba303d52` 的公司電郵欄位。原有 `swim_app_data` 以 singleton 主鍵儲存 students JSONB、suite JSONB、revision、updated_at。原寫入覆寫同一列及加一 revision，不會有 revision 數量等同歷史副本數量。Postgres MVCC、WAL、索引、備份及 Storage 另計。正式專案已完成容量、重複 ID、學生編號、RLS 及現行 gateway 檢查；具體營運數據及備份不放入公開 Git。原本 app 只於登入或背景回來讀資料，斷線寫入失敗會停用自動上載；前端程式版本沒有 deploy stamp。
 
 ## 方案
 
@@ -17,8 +17,8 @@
 
 1. 停止同一專案的其他部署工作；確認 main 最新 head、目前正式 gateway 版本及 live 權限。
 2. 執行 `supabase/cloud_sync_audit.sql`，記錄所有回傳容量（bytes）與重複 groups；如有重複或資料結構非預期，停止。核對所有現有集合 ID、會計紀錄及現有 trigger。不可把私有內容輸出到公開 Git。
-3. 由管理員建立私有外部完整資料庫及 Storage 清單/必要檔案備份，並驗證可還原。執行 `supabase/cloud_sync_preflight_backup.sql` 另保留切換前 checkpoint；容量是一次完整 snapshot，而非每次 sync 備份。若備份或權限不足停止。
-4. 在測試專案/資料庫執行 `supabase/cloud_sync_integrity.sql` 並用匿名、家長、導師、管理員及舊版客戶端試驗；正式執行需審核現有資料（legacy 無號收據須先商討）。
+3. 先建立私有 checkpoint，另建立私有加密外部業務資料及 Storage 檔案備份；驗證完整性及可還原。容量是一次完整 snapshot，而非每次 sync 備份。若備份或權限不足停止正式遷移。加密備份的解密匙必須由持有人安全獨立保存，切勿提交 Git。
+4. 在獨立空白測試專案/資料庫執行 `supabase/cloud_sync_integrity.sql`，執行 `supabase/cloud_sync_staging_tests.sql` 進行真實 PostgreSQL 權限、競爭及保護測試（使用虛構資料並 rollback，絕不可在正式專案執行）；另用舊版客戶端試驗；正式執行需審核現有資料（legacy 無號收據須先商討）。
 5. 先部署 `swim-admin-gateway` v2，確認舊版 app 的登入、data-read、data-save、catalog、導師、家長、公司圖片功能相容。只用測試資料做 data-patch/409/重複付款驗收，正式資料不做試寫。
 6. main 更新前再核對最新提交及 PR、重新測試。在 GitHub Pages 成功 deployment 後用兩部裝置驗收。舊前端未啟用版本探測前需初次手動重新整理，此後自動版本更新。核對正式 DB revision 無異常、實際使用空間及備份可靠性。
 7. 備份保留建議：外部日備份 7 天、週備份 4 週、月備份按公司政策，未取得批准不可刪除任何既有備份或財務資料。正式備份設定/成本要看 Supabase 方案。
@@ -29,3 +29,7 @@
 - 資料衝突：先各自匯出 JSON，另從進階設定匯出最近一次復原快照，使用 `scripts/merge-device-backups.mjs` 進行預覽核對，不自動匯入或覆蓋。人工核對後匯入合併檔，再由進階設定按上載並輸入指定復原版本。
 - DB 需要還原：不要自行把舊版整列覆蓋正式 DB，尤其已入帳付款。管理員先對比 checkpoint、現況與帳簿，指定正確的修補交易；只有經批准的精確資料修復才可暫停 integrity guard。
 - 如需緊急回退 guard：只在受控維護視窗且已停止寫入時，`drop trigger if exists swim_cloud_guard_v2 on public.swim_app_data;`。不得刪除 checkpoint 或私有儲存檔案。
+
+## 瀏覽器驗收
+
+GitHub Actions 的 Verify cloud sync 工作流程以兩個獨立 Chromium profiles（390px 手機、1440px 桌面）及隔離虛構 API 測試版面、自動同步、草稿、離線及程式更新；禁止向正式服務發送請求。另須以實際獨立測試專案測試登入及 gateway，再正式發佈。

@@ -15,7 +15,7 @@ let createdParentPassword = "";
 let cloudData = { revision: 1, updated_at: "2026-12-15T00:00:00Z", students: [
   { id: "family-1", name: "小明", studentNumber: "K260001", parentFamilyId: "family-1" },
   { id: "family-2", name: "另一家庭", studentNumber: "K260002", parentFamilyId: "family-2" }
-], suite: { catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] },
+], suite: { futureSetting: { enabled: true }, catalog: { courses: [{ name: "課程甲", ageGroup: "6 - 11", classSize: "1:1", duration: 60, fee: 100 }], locations: [] },
   lessonBookings: [{ id: "lesson-1", date: "2026-12-15", start: "10:00", end: "11:00", studentIds: ["family-1", "family-2"], courseName: "進階游泳課程" }] } };
 const fetchMock = async (url, options = {}) => {
   if (url.includes("/auth/v1/recover?")) {
@@ -150,6 +150,7 @@ assert.equal((await send({ action: "data-save", revision: 0, students: [], suite
 assert.equal((await send({ action: "data-save", revision: 1, students: cloudData.students, suite: { lessonBookings: [] } }, "admin-token")).status, 200, "admin can save current revision");
 assert.equal(cloudData.revision, 2);
 assert.ok(cloudData.suite.catalog.courses.length, "protected catalog survives a full data save");
+assert.deepEqual(cloudData.suite.futureSetting, { enabled: true }, "legacy full save preserves new fields omitted by older clients");
 assert.equal((await send({ action: "data-save", revision: 2, students: [], suite: {} }, "parent-token")).status, 403, "parent cannot replace cloud data");
 // New protocol transmits record deltas and enforces revision and financial uniqueness.
 const statusResponse = await send({ action: "data-status" }, "admin-token");

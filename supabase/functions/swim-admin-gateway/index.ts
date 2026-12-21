@@ -500,8 +500,11 @@ Deno.serve(async (request) => {
         } else {
           // Legacy and explicitly chosen recovery path; never bypass financial checks.
           students = body.students;
-          suite = { ...body.suite, catalog: existing.suite?.catalog };
           if (!isPlainRecord(body.suite)) throw new Error("同步資料格式錯誤。");
+          // Older clients cannot know new collections. Keep omitted fields and protect the server catalog.
+          suite = { ...existing.suite, ...body.suite };
+          if (Object.hasOwn(existing.suite, "catalog")) suite.catalog = existing.suite.catalog;
+          else delete suite.catalog;
         }
         if (!Array.isArray(students) || students.length > 10000 || !isPlainRecord(suite))
           throw new Error("同步資料格式錯誤。");

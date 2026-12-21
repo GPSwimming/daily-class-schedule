@@ -1,4 +1,4 @@
--- OWNER ONLY. Run after auditing and taking an external encrypted backup.
+-- OWNER ONLY. Run after auditing. External encrypted backup must be verified before any production integrity migration or backend deployment.
 -- One explicitly requested checkpoint of the existing row; no data is changed.
 -- Private schema (not public API). Re-running for the same revision is a no-op.
 begin;
