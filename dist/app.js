@@ -1179,6 +1179,7 @@
   }
 
   function moduleActionHtml(id) {
+    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="billing-draft">＋ 建立 Invoice / OR 草稿</button>';
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
       manual: ["add-manual", "＋ 新增紀錄"],
@@ -5491,6 +5492,10 @@
     }
 
     const action = button.dataset.action;
+    if (action === "billing-draft" && state.role === "admin" && window.GPBilling) {
+      const confirmedPayments = state.suite.payments.filter(payment => cloudBase?.suite?.payments?.some(row => row.id === payment.id && cloudEqual(row, payment)));
+      return window.GPBilling.open({students: state.students, suite: state.suite, confirmedPayments, studentId: button.dataset.id, toast: showToast});
+    }
     if (action === "edit-student-profile") {
       const student = findById(state.students, elements.studentProfileDialog.dataset.studentId);
       if (!student) return;
