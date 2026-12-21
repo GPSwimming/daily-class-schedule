@@ -24,11 +24,11 @@
   }
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
   function closeMenu() { menu.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
-  function field(name, label, long = false) {
+  function field(name, label, long = false, type = "text") {
     const value = escape(draft[name] || "");
     return '<label class="company-floating' + (value ? ' is-filled' : '') + '">' + (long
       ? '<textarea name="' + name + '" placeholder=" ">' + value + '</textarea>'
-      : '<input name="' + name + '" value="' + value + '" placeholder=" ">') + '<span>' + label + '</span></label>';
+      : '<input type="' + type + '" name="' + name + '" value="' + value + '" placeholder=" ">') + '<span>' + label + '</span></label>';
   }
   function assetsHtml(group) {
     const config = groups[group];
@@ -53,7 +53,7 @@
       field("legalChinese", "註冊公司全名 (中文)") + field("legalEnglish", "註冊公司全名 (英文)") +
       field("centerChinese", "教育中心名稱 (中文)") + field("centerEnglish", "教育中心名稱 (英文)") + '</div>' +
       Object.keys(groups).map(assetsHtml).join("") +
-      '<div class="company-fields-stack">' + field("phone", "聯絡電話") +
+      '<div class="company-fields-stack">' + field("phone", "聯絡電話") + field("email", "公司電郵", false, "email") +
       field("address", "公司註冊地址") + field("website", "公司網址") +
       field("invoiceTerms", "帳單條款及細則", true) + field("receiptTerms", "收據條款及細則", true) + '</div>' +
       '<div id="company-asset-preview" class="company-asset-preview" hidden></div>';
