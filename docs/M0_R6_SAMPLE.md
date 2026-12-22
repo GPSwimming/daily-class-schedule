@@ -1,0 +1,6 @@
+# M0 R6 — isolated billing workbench (SAMPLE)
+The workbench is a demonstration only. It is opened by the entire administrator home payment card in a sandboxed iframe with no same-origin access; the original payment module remains reachable via the header. No production data is read or written. On return or logout its in-memory draft is discarded.
+Calendar selections use ISO dates as unique keys. Clear resets all dates, overrides, exclusions, recurrence terms, and first date. A second click deletes rather than hides a manual date; when repeating, an explicit exclusion prevents a canceled occurrence from reappearing while continuing to fill the purchased quantity. A deliberate reselection restores it.
+Public repository contains the sample logo and a SAMPLE stamp placeholder instead of the private company seal. No real student records or private labels are included.
+Tests: npm test; npm run check; node tests/m0-r6-workbench.cjs (40 repeat/reset cycles and 64 markup variants, VM, not browser PDF rendering).
+Release gate: draft only until browser/desktop and mobile, gateway/SQL staging, backup, cloud sync and production acceptance checks required by AGENTS.md are completed. Do not use for real payment, invoice, receipt, accounting or customer data.

@@ -897,6 +897,50 @@
     else showHome();
   }
 
+// M0 R6: isolate the SAMPLE-only workbench from production auth, storage and records.
+  let billingWorkbenchDialog = null;
+  function closeBillingWorkbench() {
+    if (billingWorkbenchDialog?.open) billingWorkbenchDialog.close();
+  }
+  function openBillingWorkbench() {
+    if (!state.loggedIn || state.role !== "admin") return;
+    if (billingWorkbenchDialog?.open) return;
+    const previous = document.activeElement;
+    const dialog = document.createElement("dialog");
+    const frame = document.createElement("iframe");
+    const bar = document.createElement("div");
+    const back = document.createElement("button");
+    const legacy = document.createElement("button");
+    dialog.setAttribute("aria-label", "收費、付款及會計工作台（隔離模擬）");
+    dialog.style.cssText = "position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;overflow:hidden;background:#edf3f7";
+    bar.style.cssText = "display:flex;gap:8px;justify-content:flex-end;padding:8px;background:#edf3f7";
+    back.type = legacy.type = "button";
+    back.className = legacy.className = "button";
+    back.textContent = "返回主頁";
+    legacy.textContent = "原有付款紀錄";
+    frame.title = "收費、付款及會計工作台（SAMPLE）";
+    frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
+    frame.style.cssText = "display:block;width:100%;height:calc(100% - 56px);border:0";
+    frame.src = new URL("billing-workbench/index.html", document.baseURI).href;
+    back.onclick = () => dialog.close();
+    legacy.onclick = () => { dialog.close(); openModule("payments"); };
+    const messageHandler = event => {
+      if (event.source === frame.contentWindow && event.origin === "null" && event.data?.type === "gp-billing-exit") dialog.close();
+    };
+    dialog.addEventListener("close", () => {
+      window.removeEventListener("message", messageHandler);
+      dialog.remove();
+      if (billingWorkbenchDialog === dialog) billingWorkbenchDialog = null;
+      if (previous?.isConnected) previous.focus();
+    }, { once: true });
+    bar.append(back, legacy);
+    dialog.append(bar, frame);
+    document.body.append(dialog);
+    billingWorkbenchDialog = dialog;
+    window.addEventListener("message", messageHandler);
+    dialog.showModal();
+  }
+
   function featureCardHtml(item) {
     return '<button class="feature-card" type="button" data-module="' + item.id + '" style="--card-accent:' + item.accent + '">' +
       '<span class="feature-icon" aria-hidden="true">' + item.icon + '</span>' +
@@ -939,6 +983,7 @@
   }
 
   function showLoggedOut(resetLogin = false) {
+    closeBillingWorkbench();
     clearTimeout(cloudSaveTimer);
     cloudEnabled = false;
     cloudBase = null;
@@ -5484,6 +5529,7 @@
       document.body.classList.toggle("modal-open", elements.formDialog.open);
       return;
     }
+    if (button.dataset.module === "payments" && button.classList.contains("feature-card")) return openBillingWorkbench();
     if (button.dataset.module) return openModule(button.dataset.module);
     if (button.dataset.messageType) {
       state.messageType = button.dataset.messageType;
