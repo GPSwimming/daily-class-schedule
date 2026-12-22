@@ -921,7 +921,7 @@
     frame.title = "收費、付款及會計工作台（SAMPLE）";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
     frame.style.cssText = "display:block;width:100%;height:calc(100% - 56px);border:0";
-    frame.src = new URL("billing-workbench/index.html", document.baseURI).href;
+    frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
     back.onclick = () => dialog.close();
     legacy.onclick = () => { dialog.close(); openModule("payments"); };
     const messageHandler = event => {
