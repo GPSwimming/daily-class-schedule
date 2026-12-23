@@ -899,11 +899,13 @@
 
   // R6 remains sandboxed and memory-only; mount inside the existing payment module.
   let billingWorkbenchFrame = null;
+  let billingWorkbenchExit = null;
   function closeBillingWorkbench() {
     if (billingWorkbenchFrame) {
       billingWorkbenchFrame.remove();
       billingWorkbenchFrame = null;
     }
+    if (billingWorkbenchExit) { billingWorkbenchExit.remove(); billingWorkbenchExit = null; }
     document.body.classList.remove("billing-workbench-inline");
   }
   function openBillingWorkbench() {
@@ -918,15 +920,17 @@
     frame.className = "billing-workbench-frame";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
     frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
+    const exit = document.createElement("button");
+    exit.type = "button";
+    exit.className = "button button-secondary billing-workbench-exit";
+    exit.dataset.action = "go-home";
+    exit.textContent = "返回泳堂管家主頁";
     elements.moduleContent.innerHTML = "";
-    elements.moduleContent.append(frame);
+    elements.moduleContent.append(exit, frame);
+    billingWorkbenchExit = exit;
     billingWorkbenchFrame = frame;
   }
-  window.addEventListener?.("message", event => {
-    if (!state.loggedIn || state.role !== "admin" || state.currentModule !== "payments" ||
-        !billingWorkbenchFrame || event.source !== billingWorkbenchFrame.contentWindow || event.origin !== "null") return;
-    if (event.data?.type === "gp-billing-exit") showHome();
-  });
+
 
   function featureCardHtml(item) {
     return '<button class="feature-card" type="button" data-module="' + item.id + '" style="--card-accent:' + item.accent + '">' +

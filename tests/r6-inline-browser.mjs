@@ -100,7 +100,7 @@ try {
   // Foreign window cannot trigger exit.
   await page.evaluate(()=>window.dispatchEvent(new MessageEvent('message',{origin:'null',data:{type:'gp-billing-exit'}})));
   assert.equal(await nav.isVisible(),true);
-  await frame.locator('[data-action="exit-workbench"]').click();
+  await page.locator('.billing-workbench-exit').click();
   await page.locator('#feature-grid').waitFor({state:'visible'});
   await page.locator('#feature-grid [data-module="payments"]').click();
   await nav.waitFor({state:'visible'});

@@ -2510,6 +2510,7 @@ body.billing-workbench-inline .app-shell {height:100dvh;min-height:0;display:fle
 body.billing-workbench-inline .app-shell > main {flex:1;min-height:0;display:flex;flex-direction:column;}
 body.billing-workbench-inline .topbar {flex-shrink:0;}
 body.billing-workbench-inline .module-view {flex:1;min-height:0;max-width:none;width:100%;display:flex;flex-direction:column;}
-body.billing-workbench-inline .module-content {flex:1;min-height:0;min-width:0;display:flex;}
-.billing-workbench-frame {display:block;border:0;width:100%;min-width:0;min-height:0;flex:1;background:#edf3f7;}
+body.billing-workbench-inline .module-content {flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:6px;}
+.billing-workbench-exit {align-self:flex-end;flex:none;}
+.billing-workbench-frame {display:block;border:0;width:100%;height:0;min-width:0;min-height:0;flex:1 1 0;background:#edf3f7;}
 @media(min-width:760px){body.billing-workbench-inline .app-shell{padding-bottom:16px;}}

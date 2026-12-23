@@ -351,7 +351,7 @@ function table(headers,rows){return '<div class="scroll"><table class="data"><th
 const panel=(title,body,cls='')=>'<section class="panel '+cls+'"><h2>'+title+'</h2>'+body+'</section>';
 const inlineMode=window.location?.search==='?embedded=1';
 if(inlineMode)document.body?.classList?.add('inline-workbench');
-function heading(title,desc){return '<div class="heading"><div><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="row">'+(page==='home'?btn('返回泳堂管家主頁','exit-workbench'):btn('返回總覽','go-home'))+'</div></div>'}
+function heading(title,desc){return '<div class="heading"><div><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="row">'+(page==='home'?(inlineMode?'':btn('返回泳堂管家主頁','exit-workbench')):btn('返回總覽','go-home'))+'</div></div>'}
 function flash(msg){message=msg;const out=$('#message');if(out)out.textContent=msg}
 function go(p){closeDate();if(p==='parent'){auxDates.payDate=G.DAY;delete dateRaw.payDate}if(p==='receipts'){auxDates.receiptDate=G.DAY;delete dateRaw.receiptDate}page=p;message='';render();window.scrollTo({top:0,behavior:'instant'})}
 function nav(){ $('#nav').innerHTML=navs.map(([k,v],i)=>btn((i+1)+'. '+v,'go-'+k,page===k?'active':'')).join('');$('#mobile-nav').innerHTML=navs.map(([k,v])=>'<option value="'+k+'" '+(page===k?'selected':'')+'>'+v+'</option>').join('')}

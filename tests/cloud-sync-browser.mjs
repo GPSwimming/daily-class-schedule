@@ -94,10 +94,8 @@ try {
   assert.equal(await page.locator('[data-action="add-payment"]').count(),0);
   await workbench.locator('#mobile-nav').selectOption('draft');
   await workbench.locator('.heading [data-action="go-home"]').click();
-  await page.evaluate(()=>{window.__r6ExitDiagnostics=[];window.addEventListener('message',e=>{if(e.data?.type==='gp-billing-exit')window.__r6ExitDiagnostics.push({origin:e.origin,sourceMatches:e.source===document.querySelector('.billing-workbench-frame')?.contentWindow,module:document.body.dataset.module});},true);});
-  await workbench.locator('[data-action="exit-workbench"]').click();
-  try{await page.locator('#feature-grid').waitFor({state:'visible',timeout:5000});}
-  catch(e){console.log('R6 EXIT DIAGNOSTICS',await page.evaluate(()=>({messages:window.__r6ExitDiagnostics,module:document.body.dataset.module,frame:document.querySelector('.billing-workbench-frame')?.src,homeHidden:document.querySelector('#home-view')?.hidden})),errors);throw e;}
+  await page.locator('.billing-workbench-exit').click();
+  await page.locator('#feature-grid').waitFor({state:'visible'});
   await page.locator('#feature-grid [data-module="settings"]').click();
   console.log('PASS: payment dropdown '+viewport.width+'px, mutually exclusive menus, Escape, navigation, inline R6 entry.');
   return {page,context,setOffline:v=>offline=v};
