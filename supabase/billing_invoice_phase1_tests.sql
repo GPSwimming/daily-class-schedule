@@ -11,7 +11,7 @@ insert into auth.users(id,email,email_confirmed_at) values
 insert into public.swim_app_admin(user_id) values('00000000-0000-4000-8000-000000000011');
 insert into public.swim_app_data(students,suite,revision) values
 ('[{"id":"s1","name":"Synthetic student","studentNumber":"TEST001","remaining":2,"unpaidLessons":1,"enrollments":[{"id":"e1","courseName":"Synthetic course","netFee":280,"classSize":"1:1"}]}]',
- '{"payments":[{"id":"old","receiptNo":"TEST-OLD","amount":280}],"poolLocations":[{"pool":"Synthetic pool","poolType":"public"}]}', 1);
+ '{"payments":[{"id":"old","receiptNo":"TEST-OLD","amount":280}],"poolLocations":[{"id":"p1","pool":"Synthetic pool","poolType":"public"}]}', 1);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000011',true);
 do $$ begin
