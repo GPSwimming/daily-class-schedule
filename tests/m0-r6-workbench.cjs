@@ -81,3 +81,38 @@ click('go-journal');click('post',{id:'P1'});assert.equal(read('S.journal.length'
 click('go-templates');let n=0;for(let scene of Object.keys(read('sampleNames')))for(let template of ['T02','T03'])for(let identity of ['academy','legal'])for(let kind of ['OR','INV']){read('sampleScene='+JSON.stringify(scene)+';opt.template='+JSON.stringify(template)+';opt.identity='+JSON.stringify(identity)+';documentKind='+JSON.stringify(kind)+';render()');let h=read('window.__renderedMarkup');assert(h.includes('SAMPLE'));assert(!h.includes('全額追繳'));assert(h.includes(kind==='OR'?'OFFICIAL RECEIPT':'INVOICE'));assert(h.includes(identity==='academy'?'菁英游泳會':'菁英運動（國際）有限公司'));n++}
 assert.equal(n,64);console.log('PASS VM: filters, all selected, L12 update does not write main, slow date recovery, partial payment, receipt retry, student entry, trial/pending, weekly repeat, first-date sync, journal, bank, audit.');console.log('PASS R6: 40 reset cycles, double-click deletion, generated date deletion, interval/anchor/toggle persistence, explicit restore.');console.log('PASS 64 current document markup combinations (not browser layout).');
 click('go-home');read("window.parent={};window.location={search:''}");click('exit-workbench');assert(html().includes('主系統入口預覽'));click('open-workbench');assert(html().includes('收費、付款及會計工作台'));console.log('PASS hosted preview wrapper exit and payment tile');
+
+/* Phase 4: actual Chromium A4 print output from the pinned draft. No cloud calls. */
+(async()=>{
+ const {chromium}=require('playwright'),{execFileSync}=require('node:child_process'),{join}=require('node:path'),{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os');
+ const dir=mkdtempSync(join(tmpdir(),'gp-r6-print-'));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const label='付款方式 : FPS / PayMe / Alipay / Wechat';
+ try{
+  for(const width of [390,1440]){
+   const context=await browser.newContext({viewport:{width,height:950},isMobile:width===390,hasTouch:width===390});
+   await context.route('**/*',r=>r.abort());const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+   await p.setContent(bundled,{waitUntil:'load'});
+   if(width===390)await p.locator('#mobile-nav').selectOption('draft');else await p.locator('#nav [data-action="go-draft"]').click();
+   await p.locator('#scene').selectOption('NEW');
+   await p.locator('#courseId').selectOption({label:'感統改良課程'});await p.locator('#poolId').selectOption({label:'觀塘游泳池'});await p.locator('#enrollmentId').selectOption({label:'示範學員 A'});
+   await p.locator('#route').selectOption({label:'PayMe Business'});
+   for(const template of ['T02','T03']){
+    await p.locator('#template').selectOption(template);await p.locator('.paper').first().waitFor();await p.evaluate(()=>document.fonts.ready);
+    assert.equal(await p.locator('.paper').getByText(label,{exact:true}).count(),1);
+    assert.equal(await p.locator('#route').inputValue(),'PM');assert.equal(await p.locator('#layout-error').count(),0);
+    assert.equal(await p.locator('.paper').count(),1);
+    await p.evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
+    await p.getByRole('button',{name:'列印／儲存樣本 PDF'}).click();assert.equal(await p.evaluate(()=>window.__printCalls),1);
+    await p.emulateMedia({media:'print'});const f=join(dir,template+'-'+width+'.pdf');
+    await p.pdf({path:f,preferCSSPageSize:true,printBackground:true});
+    const info=execFileSync('pdfinfo',[f],{encoding:'utf8'}),txt=execFileSync('pdftotext',['-layout',f,'-'],{encoding:'utf8'});
+    assert.match(info,/Pages:\s+1\b/);assert.match(info,/Page size:\s+595[^\n]*841/);
+    assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
+    execFileSync('pdftoppm',['-f','1','-l','1','-r','110','-png',f,'inline-print-'+template+'-'+width]);
+    await p.emulateMedia({media:'screen'});
+    console.log('PASS actual A4 PDF',template,width,'payment list, no internal route, one page');
+   }
+   assert.deepEqual(errors,[]);await context.close();
+  }
+ }finally{await browser.close();rmSync(dir,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});
