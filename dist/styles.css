@@ -1957,8 +1957,8 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .student-date-calendar svg { width: 22px; height: 22px; }
 .student-date-calendar input[type=date] { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 /* A date input nested in an icon label makes the whole label the native picker target. */
-label:has(> input[type="date"]) > input[type="date"] { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-label:has(> input[type="date"]) > input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+:is(label.student-date-calendar,label.student-record-date-calendar,label.schedule-date-picker,label.schedule-add-button) > input[type="date"] { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+:is(label.student-date-calendar,label.student-record-date-calendar,label.schedule-date-picker,label.schedule-add-button) > input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 /* Keep the native picker inside its 42px icon; the adjacent action owns its full grid cell. */
 .student-first-lesson-row .student-date-calendar { flex: 0 0 42px; max-width: 42px; overflow: hidden; }
 .student-first-lesson-row .student-date-calendar > input[type=date] { min-width: 0; max-width: 100%; box-sizing: border-box; }

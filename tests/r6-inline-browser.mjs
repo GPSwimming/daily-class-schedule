@@ -190,6 +190,10 @@ try {
   await legacy.click();
   await page.locator('#form-dialog [name="amount"]').fill('123');
   await page.locator('#form-dialog [name="lessons"]').fill('2');
+  const dateField=page.locator('#form-dialog [name="date"]');
+  assert.equal(await dateField.evaluate(el=>getComputedStyle(el).opacity),'1','native date field must be visible');
+  assert.notEqual(await dateField.evaluate(el=>getComputedStyle(el).position),'absolute','native date field must stay in its own control');
+  await dateField.fill('2026-12-23');
   await page.locator('#form-submit').click();
   await until(()=>data.suite.payments.length===before.suite.payments.length+1,'original payment confirmed by mock gateway');
   assert.equal(writes,beforeWrites+1);
