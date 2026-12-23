@@ -951,7 +951,7 @@
       let invoices=[],ready=false;
       try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;} catch {}
       const studentId=billingStudentContext; billingStudentContext="";
-      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId});
+      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId,invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
     } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
   }
   if(typeof window.addEventListener==="function") window.addEventListener("message",async event=>{
