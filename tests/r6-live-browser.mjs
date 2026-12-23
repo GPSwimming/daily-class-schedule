@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 const url='http://127.0.0.1:4191/';
 const data={revision:48,updated_at:new Date().toISOString(),students:[
  {id:'test-student',name:'Synthetic student',guardianName:'Synthetic guardian',studentNumber:'TEST-001',whatsapp:'12345678',roomId:'pool:testpool',roomName:'TestPool',status:'active',enrollmentStatus:'paid',remaining:2,prepaid:4,unpaidLessons:1,enrollments:[{id:'en-a',courseName:'Test Course A',classSize:'1:1',ageGroup:'6 - 11',netFee:280},{id:'en-b',courseName:'Test Course B',classSize:'1:2',ageGroup:'6 - 11',netFee:350}]}
-],suite:{settings:{brandName:'Synthetic swim club',coachName:'Test coach',accountType:'游泳學校'},lessonBookings:[],payments:[{id:'old',studentId:'test-student',amount:1120,lessons:4,date:'2026-01-01',method:'FPS',receiptNo:'TEST-OLD'}],accounts:[],poolLocations:[{id:'pool1',pool:'TestPool',poolType:'public'},{id:'pool2',pool:'PrivatePool',poolType:'private'}],courses:[],rooms:[],hiddenReferenceCourses:[],catalog:{courses:[{name:'Test Course A',ageGroup:'6 - 11',classSize:'1:1'},{name:'Test Course B',ageGroup:'6 - 11',classSize:'1:2'}],locations:[]},bookingOptions:{},studentNumberCounters:{},manualItems:[],products:[],announcements:[]}};
+],suite:{settings:{brandName:'Synthetic swim club',coachName:'Test coach',accountType:'游泳學校'},lessonBookings:[],payments:[{id:'old',studentId:'test-student',amount:1120,lessons:4,date:'2026-01-01',method:'FPS',receiptNo:'TEST-OLD'}],accounts:[],poolLocations:[{id:'pool1',pool:'TestPool',poolType:'public'},{id:'pool2',pool:'PrivatePool',poolType:'private'}],courses:[],rooms:[],hiddenReferenceCourses:[],catalog:{courses:[{name:'Test Course A',ageGroup:'6 - 11',classSize:'1:1',duration:60,fee:280},{name:'Test Course B',ageGroup:'6 - 11',classSize:'1:2',duration:60,fee:350}],locations:[]},bookingOptions:{},studentNumberCounters:{},manualItems:[],products:[],announcements:[]}};
 let browser,server,issues=0,writes=0,invoices=[],enabled=false,errors=[];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function waitFor(fn,label){for(let i=0;i<120;i++){if(await fn())return;await sleep(100)}throw Error('timeout '+label)}
@@ -41,6 +41,7 @@ try{
   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('dialog',d=>d.accept());
   enabled=width===390;
   await page.goto(url);await page.locator('#admin-email').fill('synthetic@example.invalid');await page.locator('#admin-password').fill('synthetic-password');await page.locator('#auth-consent').check();await page.locator('#admin-login-submit').click();
+  await waitFor(async()=>{const error=await page.locator('#admin-login-error').textContent();if(error?.trim())throw new Error('Synthetic login rejected: '+error);return page.locator('#feature-grid [data-module="payments"]').isVisible()},'synthetic admin login');
   await page.locator('#feature-grid [data-module="payments"]').click();
   const frame=page.frameLocator('.billing-workbench-frame');
   await frame.getByText('已讀取正式學生資料', {exact:false}).waitFor();
