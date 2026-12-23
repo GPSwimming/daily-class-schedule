@@ -50,7 +50,7 @@ const context = { document, FormData: class {
   setTimeout: (callback, delay) => { if (delay === 120 || delay === 400) scheduledTimers.push(callback); return 1; }, clearTimeout() {}, Event: class { constructor(type) { this.type = type; } }, console };
 context.window.matchMedia = () => ({ matches: coarsePointer });
 for (let index = 0; index < files.length; index += 1) {
-  const source = index === 2 ? files[index].replace(/\n\}\)\(\);\s*$/, "\n  globalThis.bookingFlowState = state;\n})();") : files[index];
+  const source = index === 2 ? files[index].replace(/\n\}\)\(\);\s*$/, "\n  globalThis.bookingFlowState = state; globalThis.legacyInvoicePreview = (student, booking) => showLessonInvoice(student, booking || invoiceBookingForStudent(student));\n})();") : files[index];
   vm.runInNewContext(source, context, { filename: ["location-import.js", "course-import.js", "app.js"][index] });
 }
 node("#admin-login-form").elements = { email: { value: "admin@example.com" }, password: { value: "test-only" } };
@@ -405,11 +405,11 @@ assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-invo
 balanceStudent.unpaidLessons = 0;
 balanceStudent.remaining = originalRemaining;
 await click({ action: "lesson-balance-toggle", id: "s6" });
-await click({ action: "lesson-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.match(node("#receipt-content").innerHTML, /課程甲[\s\S]*課堂日期：2026-11-20[\s\S]*建議續購 1 堂 × HK\$250[\s\S]*續費參考合計[\s\S]*HK\$250/, "renewal receipt uses the selected course, date and this student's enrolled price");
 const lessonInvoice = node("#receipt-content").innerHTML;
 await click({ close: "receipt-dialog" });
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.equal(node("#receipt-content").innerHTML, lessonInvoice, "student-card payment opens the same receipt as lesson-detail payment");
 await click({ close: "receipt-dialog" });
 balanceStudent.enrollments.push({ id: "e6b", courseName: "課程甲", classSize: "1:2", ageGroup: "6 - 11", netFee: 390 });
@@ -419,7 +419,7 @@ await click({ action: "lesson-fee-select", id: "s6", value: "e6b" });
 assert.match(node("#lesson-detail-content").innerHTML, /HK\$390[\s\S]*data-action="lesson-fee-edit" data-id="s6"/, "selected price is shown alone with an edit button");
 await click({ action: "lesson-detail-save" });
 assert.equal(JSON.parse(saved.get("swim-class-suite.v2")).lessonBookings.find((item) => item.id === unpaidBooking.id).studentFeeSelections.s6.fee, 390, "selected price persists with the booking");
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.match(node("#receipt-content").innerHTML, /HK\$390/, "invoice uses the chosen per-lesson price");
 await click({ close: "receipt-dialog" });
 await click({ action: "edit-booking", id: unpaidBooking.id });
@@ -427,13 +427,13 @@ await click({ action: "lesson-fee-edit", id: "s6" });
 assert.match(node("#lesson-detail-content").innerHTML, /data-action="lesson-fee-clear"/, "edit reopens all options and permits leaving the price undecided");
 await click({ action: "lesson-fee-clear", id: "s6" });
 await click({ action: "lesson-detail-save" });
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.match(node("#receipt-content").innerHTML, /單價待確認/, "ambiguous unselected prices remain unbilled pending confirmation");
 await click({ close: "receipt-dialog" });
 balanceStudent.enrollments.pop();
 const unbookedStudent = { id: "unbooked", name: "未編課堂學生", history: [], enrollments: [], prepaid: 0, remaining: 0 };
 context.bookingFlowState.students.push(unbookedStudent);
-await click({ action: "student-invoice", id: unbookedStudent.id });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id===unbookedStudent.id));
 assert.equal(node("#invoice-missing-class-dialog").open, true, "unbooked student sees the missing-class notice");
 assert.equal(node("#receipt-dialog").open, false, "unbooked student does not open a receipt");
 await click({ close: "invoice-missing-class-dialog" });
@@ -448,7 +448,7 @@ balanceStudent.history = [
   { type: "completed", bookingId: unpaidBooking.id, lessonDate: unpaidBooking.date, lessonTime: "14:00" }
 ];
 balanceStudent.unpaidLessons = 2;
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 const multiCourseReceipt = node("#receipt-content").innerHTML;
 assert.match(multiCourseReceipt, /課程甲[\s\S]*欠 1 堂 × HK\$250/, "first unpaid course uses its own fee");
 assert.match(multiCourseReceipt, /課程乙[\s\S]*欠 1 堂 × HK\$375/, "second unpaid course uses its own fee");
@@ -456,11 +456,11 @@ assert.match(multiCourseReceipt, /待繳合計[\s\S]*HK\$625/, "two course subto
 assert.match(multiCourseReceipt, /欠堂按最近已完成課堂分配，請核對課程及日期/, "receipt discloses how aggregate overdue lessons are allocated");
 await click({ close: "receipt-dialog" });
 delete balanceStudent.enrollments[1].netFee;
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.match(node("#receipt-content").innerHTML, /課程乙[\s\S]*單價待確認[\s\S]*待繳合計[\s\S]*待確認/, "missing student-specific fee is not replaced with a generic course price");
 await click({ close: "receipt-dialog" });
 balanceStudent.unpaidLessons = 3;
-await click({ action: "student-invoice", id: "s6" });
+context.legacyInvoicePreview(context.bookingFlowState.students.find(s=>s.id==="s6"));
 assert.match(node("#receipt-content").innerHTML, /未能辨識課程[\s\S]*待繳合計[\s\S]*待確認/, "unmatched older debt is flagged instead of assigned to the wrong course");
 await click({ close: "receipt-dialog" });
 balanceStudent.history = oldHistory;

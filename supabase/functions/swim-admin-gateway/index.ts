@@ -371,6 +371,32 @@ Deno.serve(async (request) => {
       return reply(200, { ok: true }, origin);
     }
     if (role !== "admin") return reply(403, { message: "此操作只限管理員。" }, origin);
+    if (["billing-list", "billing-issue"].includes(body.action)) {
+      // The gateway remains disabled until the isolated migration and permission tests pass.
+      if (!serviceKey || Deno.env.get("BILLING_INVOICE_ENABLED") !== "true")
+        return reply(503, { message: "正式 Invoice 服務尚未啟用。" }, origin);
+      const authHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+      if (body.action === "billing-list") {
+        const rows = [];
+        for (let offset=0; offset<100000; offset+=500) {
+          const response = await fetch(projectUrl + "/rest/v1/swim_billing_invoice?select=document&order=created_at.desc,id.desc&limit=500&offset="+offset, {headers:authHeaders});
+          if (!response.ok) return reply(503,{message:"Invoice 紀錄未能讀取。"},origin);
+          const batch=await response.json();
+          if (!Array.isArray(batch)) return reply(503,{message:"Invoice 紀錄未能讀取。"},origin);
+          rows.push(...batch.map(row=>row.document));
+          if(batch.length<500) return reply(200,{ready:true,invoices:rows},origin);
+        }
+        return reply(503,{message:"Invoice 紀錄超過讀取上限，請聯絡管理員。"},origin);
+      }
+      if (typeof body.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) || !isPlainRecord(body.input))
+        return reply(400,{message:"Invalid invoice request."},origin);
+      const user=await fetch(projectUrl+"/auth/v1/user",{headers:{apikey:apiKey,Authorization:"Bearer "+token}});
+      if(!user.ok) return reply(401,{message:"請重新登入。"},origin);
+      const actor=(await user.json()).id;
+      const response=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_issue_invoice",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,request_id:body.requestId,input:body.input})});
+      if(!response.ok) { await response.text(); return reply(response.status===403?403:409,{message:"Invoice 未獲確認：請重新讀取學生資料、檢查堂數及既有單據後重試。"},origin); }
+      return reply(200,{invoice:await response.json()},origin);
+    }
     if (["parent-preview", "parent-provision", "parent-rotate-password", "student-credential"].includes(body.action)) {
       if (!serviceKey) return reply(503, { message: "家長帳戶服務尚未設定。" }, origin);
       const dataResponse = await fetch(projectUrl + "/rest/v1/swim_app_data?singleton=eq.true&select=students&limit=1", {

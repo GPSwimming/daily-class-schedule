@@ -346,7 +346,7 @@
   window.SwimCompanyProfile = {
     get() { return state.suite.settings.companyProfile || {}; },
     save(profile) { state.suite.settings.companyProfile = profile; saveAll(); },
-    openPayment() { openPaymentForm(); }
+    openPayment() { openBillingForStudent(); }
   };
 
   function cloudPayload() {
@@ -897,61 +897,77 @@
     else showHome();
   }
 
-  // Release gate: R6 has NO production transaction capability. A user may only
-  // enter the isolated, memory-only preview explicitly. Normal navigation always
-  // returns to the original payment renderer; no URL, storage or cloud setting enables live R6.
-  const R6_FINANCE_MODE = "sample-only";
-  let billingPreviewActive = false;
+  // R6 is the sole payments entry. The opaque iframe never receives session credentials.
   let billingWorkbenchFrame = null;
-  let billingWorkbenchExit = null;
+  let billingStudentContext = "";
+  let billingIssuing = false;
   function closeBillingWorkbench() {
-    billingPreviewActive = false;
-    if (billingWorkbenchFrame) {
-      billingWorkbenchFrame.remove();
-      billingWorkbenchFrame = null;
-    }
-    if (billingWorkbenchExit) { billingWorkbenchExit.remove(); billingWorkbenchExit = null; }
+    billingWorkbenchFrame?.remove();
+    billingWorkbenchFrame = null;
     document.body.classList.remove("billing-workbench-inline");
   }
-  function openBillingWorkbench() {
-    if (!state.loggedIn || state.role !== "admin" || state.currentModule !== "payments" || R6_FINANCE_MODE !== "sample-only") return;
-    billingPreviewActive = true;
-    renderModule();
+  function openBillingForStudent(student) {
+    if (!state.loggedIn || state.role !== "admin") return;
+    billingStudentContext = student?.id || "";
+    document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+    document.body.classList.remove("modal-open");
+    openModule("payments");
   }
   function mountBillingWorkbench() {
-    if (!billingPreviewActive || !state.loggedIn || state.role !== "admin" || R6_FINANCE_MODE !== "sample-only") return;
+    if (!state.loggedIn || state.role !== "admin" || state.currentModule !== "payments") return;
     document.body.classList.add("billing-workbench-inline");
     if (billingWorkbenchFrame?.parentNode === elements.moduleContent) return;
     const frame = document.createElement("iframe");
-    frame.title = "收費、付款及會計工作台（SAMPLE）";
+    frame.title = "收費、付款及會計工作台";
     frame.className = "billing-workbench-frame";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
     frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
-    const controls = document.createElement("div");
-    controls.className = "billing-workbench-controls";
-    const notice = document.createElement("strong");
-    notice.className = "billing-workbench-notice";
-    notice.textContent = "R6 隔離測試 · 不可正式收款或入帳";
-    const exit = document.createElement("button");
-    exit.type = "button";
-    exit.className = "button button-secondary billing-workbench-exit";
-    exit.dataset.action = "exit-billing-preview";
-    exit.textContent = "正式付款及收據";
-    const home = document.createElement("button");
-    home.type = "button";
-    home.className = "button button-secondary billing-workbench-home";
-    home.dataset.action = "go-home";
-    home.setAttribute("aria-label", "返回泳堂管家主頁");
-    home.textContent = "↩ 返回泳堂管家";
-    const links = document.createElement("div");
-    links.className = "billing-workbench-links";
-    links.append(exit, home);
-    controls.append(notice, links);
-    elements.moduleContent.innerHTML = "";
-    elements.moduleContent.append(controls, frame);
-    billingWorkbenchExit = controls;
     billingWorkbenchFrame = frame;
+    elements.moduleContent.replaceChildren(frame);
   }
+  function currentBillingFrame(frame) {
+    return frame === billingWorkbenchFrame && state.loggedIn && state.role === "admin" && state.currentModule === "payments";
+  }
+  async function sendBillingData(frame) {
+    const send = data => {if(currentBillingFrame(frame)) frame.contentWindow.postMessage(data, "*");};
+    try {
+      const {data} = await window.AdminAuth.readData();
+      if (!data || !Array.isArray(data.students) || !Number.isSafeInteger(data.revision)) throw Error("雲端資料未確認");
+      const suite = data.suite || {};
+      const saved = (suite.courses || []).filter(c => c.ageGroup && c.classSize);
+      const keys = new Set(saved.map(window.SwimCourseImport.key));
+      const hidden = new Set(suite.hiddenReferenceCourses || []);
+      const refs = suite.catalog?.courses;
+      if (!Array.isArray(refs)) throw Error("課程設定未確認");
+      const catalog = [...saved,...refs.filter(c => !keys.has(window.SwimCourseImport.key(c)) && !hidden.has(window.SwimCourseImport.key(c)))].map(c => ({name:c.name}));
+      const pools = (suite.poolLocations || []).map(p => ({pool:p.pool,poolType:p.poolType}));
+      const students = data.students.map(s => ({
+        id:s.id,name:s.name,guardianName:s.guardianName,studentNumber:s.studentNumber,whatsapp:s.whatsapp,
+        initialRoomId:s.initialRoomId,initialRoomName:s.initialRoomName,roomId:s.roomId,roomName:s.roomName,
+        remaining:s.remaining,prepaid:s.prepaid,unpaidLessons:s.unpaidLessons,ageGroup:s.ageGroup,
+        enrollments:(s.enrollments || []).map(e => ({id:e.id,courseName:e.courseName,netFee:e.netFee,classSize:e.classSize,ageGroup:e.ageGroup,firstDate:e.firstDate}))
+      }));
+      const payments=(suite.payments||[]).map(p=>({id:p.id,studentId:p.studentId,date:p.date,amount:p.amount,method:p.method,lessons:p.lessons,receiptNo:p.receiptNo}));
+      let invoices=[],ready=false;
+      try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;} catch {}
+      const studentId=billingStudentContext; billingStudentContext="";
+      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId,invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
+    } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
+  }
+  if(typeof window.addEventListener==="function") window.addEventListener("message",async event=>{
+    const frame=billingWorkbenchFrame;
+    if(!frame || event.source!==frame.contentWindow || event.origin!=="null" || !currentBillingFrame(frame)) return;
+    if(event.data?.type==="gp-billing-exit") return showHome();
+    if(event.data?.type==="gp-billing-ready") return sendBillingData(frame);
+    if(event.data?.type!=="gp-billing-issue" || billingIssuing) return;
+    billingIssuing=true;
+    try {
+      const result=await window.AdminAuth.billingIssue({requestId:event.data.requestId,input:event.data.input});
+      if(currentBillingFrame(frame)) frame.contentWindow.postMessage({type:"gp-billing-issued",invoice:result.invoice},"*");
+    } catch(error) {
+      if(currentBillingFrame(frame)) frame.contentWindow.postMessage({type:"gp-billing-error",message:error.message||"發出未確認，請核對單據紀錄後重試。",issue:true},"*");
+    } finally {billingIssuing=false;}
+  });
 
   function featureCardHtml(item) {
     return '<button class="feature-card" type="button" data-module="' + item.id + '" style="--card-accent:' + item.accent + '">' +
@@ -1188,10 +1204,10 @@
     elements.moduleTitle.textContent = meta.title;
     elements.moduleDescription.textContent = moduleDescription(meta.id);
     document.body.dataset.module = meta.id;
-    const inlineBilling = meta.id === "payments" && state.loggedIn && state.role === "admin" && billingPreviewActive && R6_FINANCE_MODE === "sample-only";
+    const inlineBilling = meta.id === "payments" && state.loggedIn && state.role === "admin";
     // Real money controls are only visible on the real payment screen.
     document.querySelector("#payment-top-actions").hidden = meta.id !== "payments" || state.role !== "admin" || inlineBilling;
-    if (inlineBilling) elements.pageLabel.textContent = "付款 · R6 測試";
+    if (inlineBilling) elements.pageLabel.textContent = "付款";
     setMonthPassChrome();
     elements.peopleTopActions.hidden = meta.id !== "people";
     elements.peopleMoreButton.hidden = meta.id !== "people";
@@ -1231,7 +1247,7 @@
       courses: "按課程名稱、年齡組別及課程人數，查看完整課程時間與每位學生的課堂費用。",
       people: "集中管理學生及導師資料、堂數與負責安排。",
       rooms: "排程的課堂泳池篩選，預約泳班時的地點選項，以及新增學生資料時學生偏好的泳班地點選項，均會使用此清單。舊有地點已從可選清單移除，現有泳班及預約記錄的地點名稱仍會保留。",
-      payments: "記錄收款、自動增加堂數、查看收據與每月合計。",
+      payments: "學生、Invoice、收款及堂數管理。",
       manual: "保存學生功課、課堂筆記與相片。",
       accounts: "管理導師資料及家長雲端登入；家長密碼只會喺建立或重設時顯示一次。",
       products: "建立可上架的課程產品、售價及產品圖片。",
@@ -1244,7 +1260,7 @@
   }
 
   function moduleActionHtml(id) {
-    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="add-payment">原有收款表單</button><button class="button button-secondary" type="button" data-action="open-billing-preview">R6 測試工作台</button>';
+    if (id === "payments") return "";
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
       manual: ["add-manual", "＋ 新增紀錄"],
@@ -2130,24 +2146,7 @@
     return '<article class="course-summary-card ' + extraClass + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(value) + '</strong></article>';
   }
 
-  function renderPayments() {
-    const month = todayYmd().slice(0, 7);
-    const monthPayments = state.suite.payments.filter((item) => item.date.startsWith(month));
-    const total = monthPayments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const outstanding = state.students.filter((item) => item.enrollmentStatus !== "pending" && item.remaining <= lowBalance());
-    return statsHtml([
-      { label: "本月收入", value: formatMoney(total) },
-      { label: "本月收款", value: monthPayments.length, unit: "筆" },
-      { label: "需要續費", value: outstanding.length, unit: "位" },
-      { label: "已售堂數", value: monthPayments.reduce((sum, item) => sum + Number(item.lessons || 0), 0), unit: "堂" }
-    ]) + '<div class="setting-grid"><section class="panel"><div class="panel-heading"><div><h2>續費跟進</h2><p>剩餘 ' + lowBalance() + ' 堂或以下</p></div></div>' +
-      (outstanding.length ? '<div class="list-stack">' + outstanding.map((student) =>
-        '<article class="list-row"><div class="row-icon">💰</div><div class="row-main"><strong>' + escapeHtml(student.name) + '</strong><span>尚餘 ' + student.remaining +
-        ' 堂</span></div><div class="row-actions"><button class="mini-button" type="button" data-action="payment-for-student" data-id="' + student.id +
-        '">收款</button><button class="mini-button" type="button" data-action="prepare-message" data-id="' + student.id + '" data-type="payment">提醒</button></div></article>'
-      ).join("") + "</div>" : emptyHtml("✓", "暫時毋須跟進", "所有學生堂數充足。")) + '</section><section class="panel"><div class="panel-heading"><div><h2>收款及收據</h2><p>最近 20 筆紀錄</p></div></div>' +
-      paymentHistoryHtml() + "</section></div>";
-  }
+  function renderPayments() { return ""; }
 
   function paymentHistoryHtml() {
     if (!state.suite.payments.length) return emptyHtml("🧾", "未有收款紀錄", "按「記錄收款」建立第一張收據。");
@@ -5557,9 +5556,7 @@
     }
 
     const action = button.dataset.action;
-    if (action === "open-billing-preview") return openBillingWorkbench();
-    if (action === "exit-billing-preview") return openModule("payments");
-    if (billingPreviewActive && ["add-payment", "payment-for-student", "view-receipt"].includes(action)) return;
+    if (["open-billing-preview","exit-billing-preview"].includes(action)) return openModule("payments");
     if (action === "edit-student-profile") {
       const student = findById(state.students, elements.studentProfileDialog.dataset.studentId);
       if (!student) return;
@@ -5801,7 +5798,7 @@
     }
     if (action === "student-invoice") {
       const student = findById(state.students, id);
-      return student && showLessonInvoice(student, invoiceBookingForStudent(student));
+      return student && openBillingForStudent(student);
     }
     if (action === "history-open-booking") return openHistoryBooking(id);
     if (action === "history-mark-present") {
@@ -5897,7 +5894,7 @@
     if (action === "lesson-invoice") {
       const booking = findById(state.suite.lessonBookings, state.lessonDetail?.bookingId);
       const student = findById(state.students, id);
-      return booking && student && showLessonInvoice(student, booking);
+      return student && openBillingForStudent(student);
     }
     if (action === "lesson-status") {
       const record = state.lessonDetail?.attendance[id];
@@ -6117,9 +6114,9 @@
     if (action === "delete-pool-location") return deletePoolLocation(findById(state.suite.poolLocations, id));
     if (action === "download-location-template") return downloadLocationTemplate();
     if (action === "location-reference-preview") return previewLocationImport(window.SwimLocationImport.referenceRows);
-    if (action === "add-payment") return openPaymentForm();
-    if (action === "payment-for-student") return openPaymentForm(findById(state.students, id));
-    if (action === "view-receipt") return showReceipt(findById(state.suite.payments, id));
+    if (action === "add-payment") return openBillingForStudent();
+    if (action === "payment-for-student") return openBillingForStudent(findById(state.students, id));
+    if (action === "view-receipt") return openBillingForStudent();
     if (action === "print-receipt") return window.print();
     if (action === "add-manual") return openManualForm();
     if (action === "edit-manual") return openManualForm(findById(state.suite.manualItems, id));
