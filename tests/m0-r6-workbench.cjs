@@ -87,7 +87,7 @@ click('go-home');read("window.parent={};window.location={search:''}");click('exi
  const {chromium}=require('playwright'),{join}=require('node:path'),{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os');
  const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
  const {createCanvas}=require('@napi-rs/canvas');
- const dir=mkdtempSync(join(tmpdir(),'gp-r6-print-'));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const dir=mkdtempSync(join(tmpdir(),'gp-r6-print-'));const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  const label='付款方式 : FPS / PayMe / Alipay / Wechat';
  try{
   for(const width of [390,1440]){
