@@ -154,6 +154,16 @@
     return request("data-read", {}, accessToken);
   }
 
+  async function billingList() {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("billing-list", {}, accessToken);
+  }
+
+  async function billingIssue(payload) {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("billing-issue", payload, accessToken);
+  }
+
   async function readDataStatus() {
     if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
     return request("data-status", {}, accessToken);
@@ -292,6 +302,8 @@
     getCatalog,
     readData,
     readDataStatus,
+    billingList,
+    billingIssue,
     patchData,
     prepareUpdate,
     resumeUpdate,
