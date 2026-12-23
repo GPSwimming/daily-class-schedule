@@ -897,49 +897,36 @@
     else showHome();
   }
 
-// M0 R6: isolate the SAMPLE-only workbench from production auth, storage and records.
-  let billingWorkbenchDialog = null;
+  // R6 remains sandboxed and memory-only; mount inside the existing payment module.
+  let billingWorkbenchFrame = null;
   function closeBillingWorkbench() {
-    if (billingWorkbenchDialog?.open) billingWorkbenchDialog.close();
+    if (billingWorkbenchFrame) {
+      billingWorkbenchFrame.remove();
+      billingWorkbenchFrame = null;
+    }
+    document.body.classList.remove("billing-workbench-inline");
   }
   function openBillingWorkbench() {
     if (!state.loggedIn || state.role !== "admin") return;
-    if (billingWorkbenchDialog?.open) return;
-    const previous = document.activeElement;
-    const dialog = document.createElement("dialog");
-    const frame = document.createElement("iframe");
-    const bar = document.createElement("div");
-    const back = document.createElement("button");
-    const legacy = document.createElement("button");
-    dialog.setAttribute("aria-label", "收費、付款及會計工作台（隔離模擬）");
-    dialog.style.cssText = "position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;overflow:hidden;background:#edf3f7";
-    bar.style.cssText = "display:flex;gap:8px;justify-content:flex-end;padding:8px;background:#edf3f7";
-    back.type = legacy.type = "button";
-    back.className = legacy.className = "button";
-    back.textContent = "返回主頁";
-    legacy.textContent = "原有付款紀錄";
-    frame.title = "收費、付款及會計工作台（SAMPLE）";
-    frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
-    frame.style.cssText = "display:block;width:100%;height:calc(100% - 56px);border:0";
-    frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
-    back.onclick = () => dialog.close();
-    legacy.onclick = () => { dialog.close(); openModule("payments"); };
-    const messageHandler = event => {
-      if (event.source === frame.contentWindow && event.origin === "null" && event.data?.type === "gp-billing-exit") dialog.close();
-    };
-    dialog.addEventListener("close", () => {
-      window.removeEventListener("message", messageHandler);
-      dialog.remove();
-      if (billingWorkbenchDialog === dialog) billingWorkbenchDialog = null;
-      if (previous?.isConnected) previous.focus();
-    }, { once: true });
-    bar.append(back, legacy);
-    dialog.append(bar, frame);
-    document.body.append(dialog);
-    billingWorkbenchDialog = dialog;
-    window.addEventListener("message", messageHandler);
-    dialog.showModal();
+    openModule("payments");
   }
+  function mountBillingWorkbench() {
+    document.body.classList.add("billing-workbench-inline");
+    if (billingWorkbenchFrame?.parentNode === elements.moduleContent) return;
+    const frame = document.createElement("iframe");
+    frame.title = "收費、付款及會計工作台（SAMPLE）";
+    frame.className = "billing-workbench-frame";
+    frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
+    frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
+    elements.moduleContent.innerHTML = "";
+    elements.moduleContent.append(frame);
+    billingWorkbenchFrame = frame;
+  }
+  window.addEventListener?.("message", event => {
+    if (!state.loggedIn || state.role !== "admin" || state.currentModule !== "payments" ||
+        !billingWorkbenchFrame || event.source !== billingWorkbenchFrame.contentWindow || event.origin !== "null") return;
+    if (event.data?.type === "gp-billing-exit") showHome();
+  });
 
   function featureCardHtml(item) {
     return '<button class="feature-card" type="button" data-module="' + item.id + '" style="--card-accent:' + item.accent + '">' +
@@ -953,6 +940,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (state.currentModule === "month-pass") elements.moduleContent.innerHTML = "";
+    closeBillingWorkbench();
     settingsDraft = false;
     state.currentModule = null;
     document.body.dataset.module = "";
@@ -1117,6 +1105,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (!moduleMeta[id]) return;
+    if (id !== "payments") closeBillingWorkbench();
     if (id !== "courses") state.courseMenuOpen = false;
     if (state.currentModule !== id) settingsDraft = false;
     state.currentModule = id;
@@ -1185,14 +1174,15 @@
     elements.logoutButton.hidden = true;
     elements.peopleMoreButton.setAttribute("aria-expanded", String(meta.id === "people" && state.peopleMenuOpen));
     elements.locationMoreButton.setAttribute("aria-expanded", String(meta.id === "rooms" && state.locationMenuOpen));
-    elements.moduleHeading.hidden = ["schedule", "month-pass", "courses", "rooms", "announcements"].includes(meta.id);
+    const inlineBilling = meta.id === "payments" && state.role === "admin";
+    elements.moduleHeading.hidden = inlineBilling || ["schedule", "month-pass", "courses", "rooms", "announcements"].includes(meta.id);
     elements.moduleActions.innerHTML = moduleActionHtml(meta.id);
     const renderers = {
       schedule: renderSchedule,
       courses: renderCourses,
       people: renderPeople,
       rooms: renderRooms,
-      payments: renderPayments,
+      payments: () => "",
       manual: renderManual,
       accounts: renderAccounts,
       products: renderProducts,
@@ -1202,6 +1192,7 @@
       help: renderHelp,
       "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=' + APP_VERSION + '" allow="web-share"></iframe>'
     };
+    if (inlineBilling) return mountBillingWorkbench();
     elements.moduleContent.innerHTML = renderers[meta.id]();
   }
 
@@ -1224,7 +1215,6 @@
   }
 
   function moduleActionHtml(id) {
-    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="add-payment">原有收款表單</button>';
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
       manual: ["add-manual", "＋ 新增紀錄"],
@@ -2108,36 +2098,6 @@
 
   function locationSummaryCard(label, value, extraClass) {
     return '<article class="course-summary-card ' + extraClass + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(value) + '</strong></article>';
-  }
-
-  function renderPayments() {
-    const month = todayYmd().slice(0, 7);
-    const monthPayments = state.suite.payments.filter((item) => item.date.startsWith(month));
-    const total = monthPayments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const outstanding = state.students.filter((item) => item.enrollmentStatus !== "pending" && item.remaining <= lowBalance());
-    return statsHtml([
-      { label: "本月收入", value: formatMoney(total) },
-      { label: "本月收款", value: monthPayments.length, unit: "筆" },
-      { label: "需要續費", value: outstanding.length, unit: "位" },
-      { label: "已售堂數", value: monthPayments.reduce((sum, item) => sum + Number(item.lessons || 0), 0), unit: "堂" }
-    ]) + '<div class="setting-grid"><section class="panel"><div class="panel-heading"><div><h2>續費跟進</h2><p>剩餘 ' + lowBalance() + ' 堂或以下</p></div></div>' +
-      (outstanding.length ? '<div class="list-stack">' + outstanding.map((student) =>
-        '<article class="list-row"><div class="row-icon">💰</div><div class="row-main"><strong>' + escapeHtml(student.name) + '</strong><span>尚餘 ' + student.remaining +
-        ' 堂</span></div><div class="row-actions"><button class="mini-button" type="button" data-action="payment-for-student" data-id="' + student.id +
-        '">收款</button><button class="mini-button" type="button" data-action="prepare-message" data-id="' + student.id + '" data-type="payment">提醒</button></div></article>'
-      ).join("") + "</div>" : emptyHtml("✓", "暫時毋須跟進", "所有學生堂數充足。")) + '</section><section class="panel"><div class="panel-heading"><div><h2>收款及收據</h2><p>最近 20 筆紀錄</p></div></div>' +
-      paymentHistoryHtml() + "</section></div>";
-  }
-
-  function paymentHistoryHtml() {
-    if (!state.suite.payments.length) return emptyHtml("🧾", "未有收款紀錄", "按「記錄收款」建立第一張收據。");
-    return '<div class="list-stack">' + [...state.suite.payments].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20).map((payment) => {
-      const student = findById(state.students, payment.studentId);
-      return '<article class="list-row"><div class="row-icon">🧾</div><div class="row-main"><strong>' + escapeHtml(student ? student.name : payment.studentName || "已刪除學生") +
-        '</strong><span>' + escapeHtml(payment.date) + " · " + payment.lessons + " 堂 · " + escapeHtml(payment.method) + " · " + escapeHtml(payment.receiptNo) +
-        '</span></div><strong>' + formatMoney(payment.amount) + '</strong><div class="row-actions"><button class="mini-button" type="button" data-action="view-receipt" data-id="' +
-        payment.id + '">收據</button></div></article>';
-    }).join("") + "</div>";
   }
 
   function renderManual() {

@@ -2504,3 +2504,12 @@ body[data-module="announcements"] .module-content { display: block; }
 .cloud-sync-advanced { margin-top: 16px; }
 .cloud-sync-advanced summary { cursor: pointer; padding: 7px 0; font-weight: 600; }
 .cloud-sync-advanced .card-actions { flex-wrap: wrap; }
+
+/* Inline R6: only the payment content area changes; original navigation stays visible. */
+body.billing-workbench-inline .app-shell {height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(76px + env(safe-area-inset-bottom));}
+body.billing-workbench-inline .app-shell > main {flex:1;min-height:0;display:flex;flex-direction:column;}
+body.billing-workbench-inline .topbar {flex-shrink:0;}
+body.billing-workbench-inline .module-view {flex:1;min-height:0;max-width:none;width:100%;display:flex;flex-direction:column;}
+body.billing-workbench-inline .module-content {flex:1;min-height:0;min-width:0;display:flex;}
+.billing-workbench-frame {display:block;border:0;width:100%;min-width:0;min-height:0;flex:1;background:#edf3f7;}
+@media(min-width:760px){body.billing-workbench-inline .app-shell{padding-bottom:16px;}}

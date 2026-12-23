@@ -18,3 +18,42 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/cloud-sync-browser.mjs
+      - run: node tests/r6-inline-browser.mjs
+      - run: node tests/m0-r6-workbench.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r6-inline-browser-sample-screenshots
+          path: inline-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+  blank-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+      - name: Start an unlinked empty local database
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gp-empty-db"
+          cd "$RUNNER_TEMP/gp-empty-db"
+          supabase init
+          supabase db start
+      - name: Apply repo schema and run original rollback acceptance
+        run: |
+          set -eu
+          container="$(docker ps --filter name=supabase_db_gp-empty-db --format '{{.Names}}')"
+          test "$container" = "supabase_db_gp-empty-db"
+          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity; do
+            docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/${schema}.sql"
+          done
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/cloud_sync_staging_tests.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/least-privilege-local.sql
+      - name: Stop local test services only
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/gp-empty-db"
+          supabase stop

@@ -88,11 +88,15 @@ try {
   await record.click();await page.locator('.bottom-nav [data-action="go-home"]').click();assert.equal(await recordMenu.isVisible(),false);
   await page.locator('.bottom-nav [data-module="payments"]').click();
   assert.equal(await recordMenu.isVisible(),false);
-  await page.locator('[data-action="add-payment"]').click();
-  assert.equal(await page.locator('#toast').textContent(),'請先新增學生');
-  await page.locator('.bottom-nav [data-action="go-home"]').click();
+  const workbench=page.frameLocator('.billing-workbench-frame');
+  await workbench.locator('#mobile-nav').waitFor({state:'visible'});
+  assert.equal(await workbench.locator('#mobile-nav').inputValue(),'home');
+  assert.equal(await page.locator('[data-action="add-payment"]').count(),0);
+  await workbench.locator('#mobile-nav').selectOption('draft');
+  await workbench.locator('[data-action="go-home"]').click();
+  await workbench.locator('[data-action="exit-workbench"]').click();
   await page.locator('#feature-grid [data-module="settings"]').click();
-  console.log('PASS: payment dropdown '+viewport.width+'px, mutually exclusive menus, Escape, navigation, legacy payment entry.');
+  console.log('PASS: payment dropdown '+viewport.width+'px, mutually exclusive menus, Escape, navigation, inline R6 entry.');
   return {page,context,setOffline:v=>offline=v};
  }
  const phone=await device({width:390,height:844},true);

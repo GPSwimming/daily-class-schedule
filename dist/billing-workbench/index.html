@@ -96,8 +96,17 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;bo
 
 /* R6 isolated parent-home entry preview; actual production card is separately staged. */
 .portal-view .layout{display:block}.portal-view #nav,.portal-view .mobile-nav{display:none}.portal-preview{max-width:1240px;margin:0 auto;padding:16px}.portal-welcome{background:#d5edf0;border-radius:12px;padding:24px;margin:16px 0}.portal-welcome h2,.portal-welcome p{margin:0}.portal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.portal-feature{display:flex;flex-direction:column;align-items:start;text-align:left;gap:6px;border:1px solid #d7dede;border-radius:12px;padding:18px;min-height:130px;background:#fff;color:#23404c;box-shadow:0 2px 6px #1b3b4610}.portal-feature strong{font-size:16px}.portal-feature small{font-size:13px;color:#596b72}.portal-icon{display:grid;place-items:center;background:#e4eef2;width:42px;height:42px;border-radius:9px;font-size:20px;margin-bottom:5px}.portal-payment .portal-icon{background:#f8e9b4}.portal-payment:hover{border-color:#237daa;background:#f4fbfd}.portal-inactive{opacity:.65}.portal-view .top .flag{display:block}@media(max-width:850px){.portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portal-preview{padding:6px}.portal-feature{padding:12px;min-height:112px}}
-.sample-chop{border:2px solid #758894;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#526b79;text-align:center;font-size:10px;font-weight:700;line-height:1.2}</style></head>
-<body><header class="top"><div><strong>菁英游泳會 · 泳堂管家</strong><small>Invoice、收款及會計管理 V8.1 · M0 R6</small></div><span class="flag">M0 · SAMPLE<br>隔離模擬資料</span></header><div class="mobile-nav"><select aria-label="工作台導覽" id="mobile-nav"></select></div><div class="layout"><aside id="nav"></aside><main id="main"></main></div><script type="application/json" id="private-admin-labels">{}</script><script>/* V8.1 M0 domain simulator, no persistence, network, accounts or official numbering. */
+.sample-chop{border:2px solid #758894;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#526b79;text-align:center;font-size:10px;font-weight:700;line-height:1.2}/* In the host, keep the full workbench and its dropdown, not a duplicate shell. */
+body.inline-workbench .top,body.inline-workbench #nav{display:none}
+body.inline-workbench .layout{display:block}
+body.inline-workbench .mobile-nav{display:flex;gap:8px;align-items:center;padding:9px 10px;background:white;border-bottom:1px solid var(--line)}
+body.inline-workbench .mobile-nav select{flex:1;min-width:0}
+body.inline-workbench .inline-sample{font-size:11px;line-height:1.25;color:#765518;background:#fff2ce;padding:5px 7px;border-radius:5px;white-space:nowrap}
+body.inline-workbench main{padding:10px;max-width:none;min-width:0}
+.inline-sample{display:none}body.inline-workbench .inline-sample{display:block}
+@media print{body.inline-workbench .mobile-nav{display:none!important}}
+</style></head>
+<body><header class="top"><div><strong>菁英游泳會 · 泳堂管家</strong><small>Invoice、收款及會計管理 V8.1 · M0 R6</small></div><span class="flag">M0 · SAMPLE<br>隔離模擬資料</span></header><div class="mobile-nav"><select aria-label="工作台導覽" id="mobile-nav"></select><span class="inline-sample">M0 · SAMPLE<br>隔離模擬資料</span></div><div class="layout"><aside id="nav"></aside><main id="main"></main></div><script type="application/json" id="private-admin-labels">{}</script><script>/* V8.1 M0 domain simulator, no persistence, network, accounts or official numbering. */
 (function(root){
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const DAY=today(), routes=['FPS','PM','AP','WP','AH'];
@@ -340,6 +349,8 @@ function field(name,val,lab,type='text',extra=''){return '<label>'+lab+'<input i
 const checkbox=(name,value,label)=>'<label style="display:flex;align-items:center;font-weight:400"><input type="checkbox" id="'+name+'" '+(value?'checked':'')+'>'+label+'</label>';
 function table(headers,rows){return '<div class="scroll"><table class="data"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+ (rows.length?rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+headers.length+'">尚無模擬紀錄</td></tr>')+'</tbody></table></div>'}
 const panel=(title,body,cls='')=>'<section class="panel '+cls+'"><h2>'+title+'</h2>'+body+'</section>';
+const inlineMode=window.location?.search==='?embedded=1';
+if(inlineMode)document.body?.classList?.add('inline-workbench');
 function heading(title,desc){return '<div class="heading"><div><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="row">'+(page==='home'?btn('返回泳堂管家主頁','exit-workbench'):btn('返回總覽','go-home'))+'</div></div>'}
 function flash(msg){message=msg;const out=$('#message');if(out)out.textContent=msg}
 function go(p){closeDate();if(p==='parent'){auxDates.payDate=G.DAY;delete dateRaw.payDate}if(p==='receipts'){auxDates.receiptDate=G.DAY;delete dateRaw.receiptDate}page=p;message='';render();window.scrollTo({top:0,behavior:'instant'})}
