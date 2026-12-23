@@ -20,6 +20,7 @@ jobs:
       - run: node tests/cloud-sync-browser.mjs
       - run: node tests/r6-inline-browser.mjs
       - run: node tests/m0-r6-workbench.cjs
+      - run: node tests/backup-crypto.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,4 +57,41 @@ jobs:
         if: always()
         run: |
           cd "$RUNNER_TEMP/gp-empty-db"
+          supabase stop
+  local-auth-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+      - name: Start unlinked local Supabase services
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gp-auth-storage"
+          cd "$RUNNER_TEMP/gp-auth-storage"
+          supabase init
+          mkdir -p supabase/functions
+          cp -r "$GITHUB_WORKSPACE/supabase/functions/swim-admin-gateway" supabase/functions/
+          printf '\n[functions.swim-admin-gateway]\nverify_jwt = false\n' >> supabase/config.toml
+          supabase start
+          umask 077
+          supabase status -o env > "$RUNNER_TEMP/gp-local-env"
+      - name: Apply only local schemas and verify real Auth, gateway and Storage
+        run: |
+          set -eu
+          container="$(docker ps --filter name=supabase_db_gp-auth-storage --format '{{.Names}}')"
+          test "$container" = "supabase_db_gp-auth-storage"
+          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity brand_storage; do
+            docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/${schema}.sql"
+          done
+          node tests/local-auth-storage.mjs "$RUNNER_TEMP/gp-local-env"
+      - name: Stop local Supabase services only
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/gp-auth-storage"
           supabase stop

@@ -93,7 +93,7 @@ try {
   assert.equal(await workbench.locator('#mobile-nav').inputValue(),'home');
   assert.equal(await page.locator('[data-action="add-payment"]').count(),0);
   await workbench.locator('#mobile-nav').selectOption('draft');
-  await workbench.locator('[data-action="go-home"]').click();
+  await workbench.locator('.heading [data-action="go-home"]').click();
   await workbench.locator('[data-action="exit-workbench"]').click();
   await page.locator('#feature-grid [data-module="settings"]').click();
   console.log('PASS: payment dropdown '+viewport.width+'px, mutually exclusive menus, Escape, navigation, inline R6 entry.');
