@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
 import {resolve} from 'node:path';
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 const url='http://127.0.0.1:4191/';
 const data={revision:48,updated_at:new Date().toISOString(),students:[
  {id:'test-student',name:'Synthetic student',guardianName:'Synthetic guardian',studentNumber:'TEST-001',whatsapp:'12345678',roomId:'pool:testpool',roomName:'TestPool',status:'active',enrollmentStatus:'paid',remaining:2,prepaid:4,unpaidLessons:1,enrollments:[{id:'en-a',courseName:'Test Course A',classSize:'1:1',ageGroup:'6 - 11',netFee:280},{id:'en-b',courseName:'Test Course B',classSize:'1:2',ageGroup:'6 - 11',netFee:350}]}
@@ -73,5 +74,36 @@ try{
   assert.equal(await page.locator('.billing-workbench-frame').count(),0);
   await context.close();console.log('PASS '+width+'px: real projection, legacy hidden, zero dates, both previews, draft gate, historical read-only, exit');
  }
+ // Render the same workbench document in a top-level local page using ONLY the
+ // synthetic confirmed invoice returned above. Chromium prints this document
+ // directly; the embedded UI's print button is also checked via a stub.
+ const printContext=await browser.newContext({viewport:{width:1280,height:900}});
+ await printContext.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());
+ const printPage=await printContext.newPage();printPage.on('pageerror',e=>errors.push(String(e)));
+ await printPage.goto(url+'billing-workbench/index.html');
+ for(const template of ['T02','T03']){
+  const invoice={...invoices[0],template};
+  await printPage.evaluate(({data,invoice})=>window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,data:{type:'gp-billing-data',revision:data.revision,catalog:data.suite.catalog.courses,pools:data.suite.poolLocations,students:data.students,payments:data.suite.payments,invoices:[invoice],ready:true}})),{data,invoice});
+  await printPage.locator('#nav [data-action="go-parent"]').click();
+  await printPage.locator('.paper').first().waitFor();
+  assert.equal(await printPage.locator('.paper').count(),1);
+  assert.equal(await printPage.locator('#layout-error').count(),0);
+  assert.match(await printPage.locator('.paper').textContent(),/FPS \/ PayMe \/ Alipay \/ Wechat/);
+  assert.doesNotMatch(await printPage.locator('.paper').textContent(),/草稿|模擬/);
+  await printPage.evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
+  await printPage.getByRole('button',{name:'列印／儲存 PDF',exact:true}).click();
+  assert.equal(await printPage.evaluate(()=>window.__printCalls),1);
+  const buffer=await printPage.pdf({path:'inline-print-'+template+'.pdf',preferCSSPageSize:true,printBackground:true});
+  const pdf=await getDocument({data:new Uint8Array(buffer),useSystemFonts:true}).promise;
+  assert.equal(pdf.numPages,1);
+  const docPage=await pdf.getPage(1),size=docPage.getViewport({scale:1});
+  assert.ok(Math.abs(size.width-595.28)<2&&Math.abs(size.height-841.89)<2,'A4 size');
+  const text=(await docPage.getTextContent()).items.map(i=>i.str||'').join(' ').replace(/\s+/g,' ');
+  assert.match(text,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);
+  assert.match(text,/INVTEST0001/);assert.match(text,/1,400\.00/);assert.doesNotMatch(text,/PayMe Business/);
+  await pdf.destroy();
+  console.log('PASS '+template+' confirmed synthetic invoice: native Chromium A4 PDF, one page, customer payment wording, invoice number and amount');
+ }
+ await printContext.close();
  assert.deepEqual(errors,[]);assert.equal(writes,0);assert.equal(issues,1);console.log('PASS no source data writes; issue tested against synthetic gateway only');
 }finally{await browser?.close();server?.kill()}
