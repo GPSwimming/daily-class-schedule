@@ -84,7 +84,9 @@ click('go-home');read("window.parent={};window.location={search:''}");click('exi
 
 /* Phase 4: actual Chromium A4 print output from the pinned draft. No cloud calls. */
 (async()=>{
- const {chromium}=require('playwright'),{execFileSync}=require('node:child_process'),{join}=require('node:path'),{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os');
+ const {chromium}=require('playwright'),{join}=require('node:path'),{mkdtempSync,rmSync}=require('node:fs'),{tmpdir}=require('node:os');
+ const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+ const {createCanvas}=require('@napi-rs/canvas');
  const dir=mkdtempSync(join(tmpdir(),'gp-r6-print-'));const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const label='付款方式 : FPS / PayMe / Alipay / Wechat';
  try{
@@ -105,11 +107,18 @@ click('go-home');read("window.parent={};window.location={search:''}");click('exi
     await p.getByRole('button',{name:'列印／儲存樣本 PDF'}).click();assert.equal(await p.evaluate(()=>window.__printCalls),1);
     await p.emulateMedia({media:'print'});const f=join(dir,template+'-'+width+'.pdf');
     await p.pdf({path:f,preferCSSPageSize:true,printBackground:true});
-    const info=execFileSync('pdfinfo',[f],{encoding:'utf8'}),txt=execFileSync('pdftotext',['-layout',f,'-'],{encoding:'utf8'});
-    assert.match(info,/Pages:\s+1\b/);
-    const size=info.match(/Page size:\s+([\d.]+) x ([\d.]+)/);assert.ok(size,'A4 page size missing');assert.ok(Math.abs(Number(size[1])-595.28)<2 && Math.abs(Number(size[2])-841.89)<2,'A4 size');
-    assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
-    execFileSync('pdftoppm',['-f','1','-l','1','-r','110','-png',f,'inline-print-'+template+'-'+width]);
+    const pdf=await pdfjs.getDocument({data:new Uint8Array(fs.readFileSync(f)),useSystemFonts:true}).promise;
+    try{
+     assert.equal(pdf.numPages,1,'actual PDF must be one page');
+     const pg=await pdf.getPage(1),size=pg.getViewport({scale:1});
+     assert.ok(Math.abs(size.width-595.28)<2 && Math.abs(size.height-841.89)<2,'A4 page size');
+     const txt=(await pg.getTextContent()).items.map(x=>x.str||'').join(' ');
+     assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
+     const viewport=pg.getViewport({scale:1.5});
+     const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
+     await pg.render({canvas,canvasContext:canvas.getContext('2d'),viewport}).promise;
+     fs.writeFileSync('inline-print-'+template+'-'+width+'.png',canvas.toBuffer('image/png'));
+    }finally{await pdf.destroy()}
     fs.copyFileSync(f,'inline-print-'+template+'-'+width+'.pdf');
     await p.emulateMedia({media:'screen'});
     console.log('PASS actual A4 PDF',template,width,'payment list, no internal route, one page');
