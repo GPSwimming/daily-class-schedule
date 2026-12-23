@@ -26,7 +26,7 @@ try {
  stamp('a'.repeat(40));
  server=spawn(process.execPath,['serve.mjs'],{cwd:root,stdio:'ignore'});
  await until(async()=>{try{return (await fetch(url)).ok;}catch{return false;}},'test server');
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:["--no-sandbox"]});
  async function device(viewport,isMobile){
   const context=await browser.newContext({viewport,isMobile,hasTouch:isMobile,deviceScaleFactor:1});
   let offline=false;
