@@ -6,7 +6,7 @@ import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 const url='http://127.0.0.1:4191/';
 const data={revision:48,updated_at:new Date().toISOString(),students:[
  {id:'test-student',name:'Synthetic student',guardianName:'Synthetic guardian',studentNumber:'TEST-001',whatsapp:'12345678',roomId:'pool:testpool',roomName:'TestPool',status:'active',enrollmentStatus:'paid',remaining:2,prepaid:4,unpaidLessons:1,enrollments:[{id:'en-a',courseName:'Test Course A',classSize:'1:1',ageGroup:'6 - 11',netFee:280},{id:'en-b',courseName:'Test Course B',classSize:'1:2',ageGroup:'6 - 11',netFee:350}]}
-],suite:{settings:{brandName:'Synthetic swim club',coachName:'Test coach',accountType:'游泳學校'},lessonBookings:[],payments:[{id:'old',studentId:'test-student',amount:1120,lessons:4,date:'2026-01-01',method:'FPS',receiptNo:'TEST-OLD'}],accounts:[],poolLocations:[{id:'pool1',pool:'TestPool',poolType:'public'},{id:'pool2',pool:'PrivatePool',poolType:'private'}],courses:[],rooms:[],hiddenReferenceCourses:[],catalog:{courses:[{name:'Test Course A',ageGroup:'6 - 11',classSize:'1:1',duration:60,fee:280},{name:'Test Course B',ageGroup:'6 - 11',classSize:'1:2',duration:60,fee:350}],locations:[]},bookingOptions:{},studentNumberCounters:{},manualItems:[],products:[],announcements:[]}};
+],suite:{settings:{brandName:'Synthetic swim club',companyProfile:{invoiceTerms:'1. Synthetic invoice term one.\n2. Synthetic invoice term two.'},coachName:'Test coach',accountType:'游泳學校'},lessonBookings:[],payments:[{id:'old',studentId:'test-student',amount:1120,lessons:4,date:'2026-01-01',method:'FPS',receiptNo:'TEST-OLD'}],accounts:[],poolLocations:[{id:'pool1',pool:'TestPool',poolType:'public'},{id:'pool2',pool:'PrivatePool',poolType:'private'}],courses:[],rooms:[],hiddenReferenceCourses:[],catalog:{courses:[{name:'Test Course A',ageGroup:'6 - 11',classSize:'1:1',duration:60,fee:280},{name:'Test Course B',ageGroup:'6 - 11',classSize:'1:2',duration:60,fee:350}],locations:[]},bookingOptions:{},studentNumberCounters:{},manualItems:[],products:[],announcements:[]}};
 let browser,server,issues=0,writes=0,invoices=[],enabled=false,errors=[];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function waitFor(fn,label){for(let i=0;i<120;i++){if(await fn())return;await sleep(100)}throw Error('timeout '+label)}
@@ -32,7 +32,7 @@ try{
     case 'billing-list':r={ready:enabled,invoices};break;
     case 'billing-issue':{
       assert.ok(enabled); const x=b.input;assert.equal(x.studentId,'test-student');assert.equal(x.enrollmentId,'en-b');assert.equal(x.expectedTotal,140000);assert.equal(x.qty,4);assert.equal(x.known,0);
-      issues++;const i={id:b.requestId,student:{id:x.studentId,name:'Synthetic student',guardian:'Synthetic guardian',studentNo:'TEST-001',phone:'12345678'},no:'INVTEST0001',official:true,scene:'NEW',qty:4,scheduled:0,total:140000,paid:0,template:x.template,identity:x.identity,effective:x.issueDate,items:[{name:'Test Course B',qty:4,fee:35000,total:140000,detail:['課堂日期待確認','課堂地點 : 待確認','課堂模式 : 1:2']}]};invoices=[i];r={invoice:i};break;
+      issues++;const i={id:b.requestId,student:{id:x.studentId,name:'Synthetic student',guardian:'Synthetic guardian',studentNo:'TEST-001',phone:'12345678'},no:'INVTEST0001',official:true,invoiceTerms:data.suite.settings.companyProfile.invoiceTerms,scene:'NEW',qty:4,scheduled:0,total:140000,paid:0,template:x.template,identity:x.identity,effective:x.issueDate,items:[{name:'Test Course B',qty:4,fee:35000,total:140000,detail:['課堂日期待確認','課堂地點 : 待確認','課堂模式 : 1:2']}]};invoices=[i];r={invoice:i};break;
     }
     case 'data-patch':case 'data-save':writes++;status=409;r={message:'test prevents writes'};break;
     default:r={ok:true,items:[],attendance:[],leaveRequests:[]};
@@ -64,6 +64,7 @@ try{
    assert.match(await frame.locator('.paper').first().textContent(),/FPS \/ PayMe \/ Alipay \/ Wechat/);
    assert.match(await frame.locator('.paper').first().textContent(),/TEST-001/);
    assert.match(await frame.locator('.paper').first().textContent(),/草稿/);
+   assert.match(await frame.locator('.paper').first().textContent(),/Synthetic invoice term one/);
   }
   assert.equal(await frame.locator('#issue-button').isEnabled(),enabled);
   if(enabled){await frame.locator('#issue-button').click();await frame.getByText('INVTEST0001',{exact:true}).first().waitFor();assert.equal(issues,1)}
@@ -100,7 +101,7 @@ try{
   assert.ok(Math.abs(size.width-595.28)<2&&Math.abs(size.height-841.89)<2,'A4 size');
   const text=(await docPage.getTextContent()).items.map(i=>i.str||'').join(' ').replace(/\s+/g,' ');
   assert.match(text,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);
-  assert.match(text,/INVTEST0001/);assert.match(text,/1,400\.00/);assert.doesNotMatch(text,/PayMe Business/);
+  assert.match(text,/INVTEST0001/);assert.match(text,/1,400\.00/);assert.doesNotMatch(text,/PayMe Business/);assert.match(text,/Synthetic invoice term two/);
   await pdf.destroy();
   console.log('PASS '+template+' confirmed synthetic invoice: native Chromium A4 PDF, one page, customer payment wording, invoice number and amount');
  }
