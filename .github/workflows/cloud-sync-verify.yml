@@ -26,6 +26,13 @@ jobs:
           else
             npx playwright install chromium
           fi
+      - name: Install licensed Hong Kong Chinese test font (local fixture only)
+        run: |
+          mkdir -p "$HOME/.local/share/fonts/gp-ci"
+          cp tests/fixtures/fonts/*.otf "$HOME/.local/share/fonts/gp-ci/"
+          fc-cache -f "$HOME/.local/share/fonts/gp-ci"
+          fc-list | grep 'GP CI CJK' > "$RUNNER_TEMP/gp-ci-fonts"
+          cat "$RUNNER_TEMP/gp-ci-fonts"
       - run: node tests/cloud-sync-browser.mjs
       - run: node tests/r6-inline-browser.mjs
         if: always()

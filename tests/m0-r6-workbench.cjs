@@ -113,7 +113,7 @@ click('go-home');read("window.parent={};window.location={search:''}");click('exi
      const pg=await pdf.getPage(1),size=pg.getViewport({scale:1});
      assert.ok(Math.abs(size.width-595.28)<2 && Math.abs(size.height-841.89)<2,'A4 page size');
      const txt=(await pg.getTextContent()).items.map(x=>x.str||'').join(' ');
-     assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
+     assert.match(txt,/付\s*款\s*方\s*式\s*:/,'actual PDF must contain the Chinese payment label');assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
      const viewport=pg.getViewport({scale:1.5});
      const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height));
      await pg.render({canvas,canvasContext:canvas.getContext('2d'),viewport}).promise;
