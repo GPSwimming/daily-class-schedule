@@ -84,7 +84,8 @@ begin
     return existing.document;
   end if;
   if (input->>'revision') is null or (input->>'revision')::bigint<>snapshot.revision then
-    raise exception 'Student data changed; reload before issuing' using errcode='40001';
+    -- Application-level stale revision, not a transaction serialization failure.
+    raise exception 'Student data changed; reload before issuing' using errcode='22023';
   end if;
   select x into st from jsonb_array_elements(snapshot.students) x where x->>'id'=input->>'studentId';
   if not found then raise exception 'Student missing'; end if;
@@ -115,7 +116,7 @@ begin
   result:=jsonb_build_object('id',request_id,'no',no,'invoiceNo',no,'scene','NEW','mode','normal','student',jsonb_build_object('id',st->>'id','name',st->>'name','guardian',coalesce(st->>'guardianName',''),'studentNo',coalesce(st->>'studentNumber',''),'phone',coalesce(st->>'whatsapp','')),
     'enrollmentId',en->>'id','qty',qty,'scheduled',known,'grant',0,'route',input->>'route','effective',day,'fy',fy,'paid',0,'sourceIds','[]'::jsonb,'template',input->>'template','identity',input->>'identity',
     'total',total,'items',jsonb_build_array(jsonb_build_object('name',(en->>'courseName')||case when qty=1 and input->>'singleType'='trial' then ' — 新生試堂' else '' end,'qty',qty,'fee',fee,'total',total,'detail',details)),
-    'official',true,'issuedAt',now());
+    'official',true,'issuedAt',now(),'invoiceTerms',coalesce(snapshot.suite #>> '{settings,companyProfile,invoiceTerms}',''));
   insert into public.swim_billing_invoice(id,request_body,intent_key,invoice_no,student_id,enrollment_id,created_by,invoice_date,fiscal_year,total_cents,document)
     values(request_id,norm,md5(intent),no,st->>'id',en->>'id',actor,day,fy,total,result);
   return result;
