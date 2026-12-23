@@ -29,7 +29,7 @@ for(const role of ['admin','parentA','parentB','tutor','unlinked']){
 await admin('/rest/v1/swim_app_admin',{user_id:accounts.admin.id});
 await admin('/rest/v1/swim_parent_portal',[{user_id:accounts.parentA.id,family_id:'synthetic-a',login_email:accounts.parentA.email},{user_id:accounts.parentB.id,family_id:'synthetic-b',login_email:accounts.parentB.email}]);
 await admin('/rest/v1/swim_tutor_portal',{email:accounts.tutor.email,user_id:accounts.tutor.id,snapshot:{assignments:[]}});
-await admin('/rest/v1/swim_app_data',{students:[{id:'synthetic-a',name:'Synthetic learner',studentNumber:'TEST1',enrollments:[{id:'en-a',courseName:'Synthetic course',classSize:'1:1',netFee:280}]},{id:'synthetic-b',studentNumber:'TEST2'}],suite:{settings:{brandName:'synthetic'},payments:[{id:'payment-test',receiptNo:'SAMPLE-001',amount:100}],lessonBookings:[]},revision:0});
+await admin('/rest/v1/swim_app_data',{students:[{id:'synthetic-a',name:'Synthetic learner',studentNumber:'TEST1',enrollments:[{id:'en-a',courseName:'Synthetic course',classSize:'1:1',netFee:280}]},{id:'synthetic-b',studentNumber:'TEST2'}],suite:{settings:{brandName:'synthetic',companyProfile:{invoiceTerms:'Synthetic term at issue'}},payments:[{id:'payment-test',receiptNo:'SAMPLE-001',amount:100}],lessonBookings:[]},revision:0});
 async function gateway(body,token){return call('/functions/v1/swim-admin-gateway',{method:'POST',headers:{...jsonHeaders,...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});}
 async function expected(body,token,status){const r=await gateway(body,token);assert.equal(r.status,status,body.action+' '+(body.operation||'')+' expected '+status);return r.json();}
 console.log('Local role login checks');
@@ -49,7 +49,7 @@ for(const name of ['parentA','parentB']){
 console.log('Local cloud data concurrency');
 const token=accounts.admin.token;
 const read=await expected({action:'data-read'},token,200);assert.equal(read.data.revision,0);
-const changed=await Promise.all([1,2].map(i=>gateway({action:'data-patch',revision:0,changes:{fields:{settings:{brandName:'synthetic-'+i}}}},token)));
+const changed=await Promise.all([1,2].map(i=>gateway({action:'data-patch',revision:0,changes:{fields:{settings:{brandName:'synthetic-'+i,companyProfile:{invoiceTerms:'Synthetic term at issue'}}}}},token)));
 assert.deepEqual(changed.map(r=>r.status).sort(),[200,409],'concurrent update must commit exactly once');
 const updated=await expected({action:'data-read'},token,200);assert.equal(updated.data.revision,1);
 await expected({action:'data-save',revision:1,students:updated.data.students,suite:{...updated.data.suite,payments:[]}},token,400);
@@ -71,7 +71,7 @@ console.log('Local billing simultaneous issue');
 const [first,second]=await Promise.all([expected(req,token,200),expected({...req,requestId:randomUUID()},token,200)]);
 console.log('Local billing concurrent responses received');
 assert.deepEqual(first,second,'concurrent identical calls must persist exactly one invoice');
-assert.equal(first.invoice.official,true);assert.equal(first.invoice.total,112000);assert.equal(first.invoice.grant,0);
+assert.equal(first.invoice.official,true);assert.equal(first.invoice.total,112000);assert.equal(first.invoice.grant,0);assert.equal(first.invoice.invoiceTerms,'Synthetic term at issue');
 assert.deepEqual(await expected(req,token,200),first);
 await expected({...req,requestId:randomUUID(),input:{...input,template:'T03'}},token,409);
 await expected({...req,requestId:randomUUID(),input:{...input,qty:3,expectedTotal:1}},token,409);
