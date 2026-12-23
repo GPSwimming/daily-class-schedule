@@ -43,7 +43,7 @@ begin
   qty := (input->>'qty')::integer; known := (input->>'known')::integer; day := (input->>'issueDate')::date;
   fy := extract(year from day)::integer + case when extract(month from day)>=4 then 1 else 0 end;
   if qty not between 1 and 999 or known not between 0 and qty or day>hk_today
-    or fy<>extract(year from hk_today)::integer+case when extract(month from hk_today)>=4 then 1 else 0 end then
+    or fy<>(extract(year from hk_today)::integer+(case when extract(month from hk_today)>=4 then 1 else 0 end)) then
     raise exception 'Invalid dates or quantities' using errcode='22023';
   end if;
   if qty=1 and coalesce(input->>'singleType','') not in ('trial','perLesson') then
