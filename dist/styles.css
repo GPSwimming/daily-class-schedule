@@ -1957,8 +1957,8 @@ body[data-module="rooms"] .module-heading p { max-width: 78ch; line-height: 1.65
 .student-date-calendar svg { width: 22px; height: 22px; }
 .student-date-calendar input[type=date] { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 /* A date input nested in an icon label makes the whole label the native picker target. */
-label:has(> input[type="date"]) > input[type="date"] { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-label:has(> input[type="date"]) > input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+:is(label.student-date-calendar,label.student-record-date-calendar,label.schedule-date-picker,label.schedule-add-button) > input[type="date"] { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+:is(label.student-date-calendar,label.student-record-date-calendar,label.schedule-date-picker,label.schedule-add-button) > input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 /* Keep the native picker inside its 42px icon; the adjacent action owns its full grid cell. */
 .student-first-lesson-row .student-date-calendar { flex: 0 0 42px; max-width: 42px; overflow: hidden; }
 .student-first-lesson-row .student-date-calendar > input[type=date] { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -2504,3 +2504,29 @@ body[data-module="announcements"] .module-content { display: block; }
 .cloud-sync-advanced { margin-top: 16px; }
 .cloud-sync-advanced summary { cursor: pointer; padding: 7px 0; font-weight: 600; }
 .cloud-sync-advanced .card-actions { flex-wrap: wrap; }
+
+/* Inline R6: only the payment content area changes; original navigation stays visible. */
+body.billing-workbench-inline .app-shell {height:100dvh;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(76px + env(safe-area-inset-bottom));}
+body.billing-workbench-inline .app-shell > main {flex:1;min-height:0;display:flex;flex-direction:column;}
+body.billing-workbench-inline .topbar {flex-shrink:0;}
+body.billing-workbench-inline .module-view {flex:1;min-height:0;max-width:none;width:100%;display:flex;flex-direction:column;}
+body.billing-workbench-inline .module-content {flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:6px;}
+.billing-workbench-controls {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;flex-wrap:wrap;}
+.billing-workbench-notice {font-size:.85rem;color:var(--ink);background:var(--paper);padding:7px 9px;border:1px solid var(--line);border-radius:6px;max-width:100%;}
+.billing-workbench-exit {flex:none;}
+body[data-module="payments"] .module-actions {flex-wrap:wrap;}
+.billing-workbench-frame {display:block;border:0;width:100%;height:0;min-width:0;min-height:0;flex:1 1 0;background:#edf3f7;}
+@media(min-width:760px){body.billing-workbench-inline .app-shell{padding-bottom:16px;}}
+
+/* R6 dedicated payment shell: same design tokens as the host. Only active inside the isolated preview. */
+body.billing-workbench-inline, body.billing-workbench-inline.nav-expanded {padding-left:0;transition:none;overflow:hidden;}
+body.billing-workbench-inline .app-shell {height:100dvh;min-height:0;max-width:none;width:100%;padding:0 0 env(safe-area-inset-bottom);margin:0;}
+body.billing-workbench-inline .bottom-nav,body.billing-workbench-inline .topbar {display:none!important;}
+body.billing-workbench-inline .app-shell > main,body.billing-workbench-inline .module-view {margin:0;padding:0;max-width:none;width:100%;}
+body.billing-workbench-inline .module-content {margin:0;gap:0;}
+.billing-workbench-controls {min-height:66px;padding:10px 24px;background:var(--canvas);border-bottom:1px solid var(--line);}
+.billing-workbench-notice {background:var(--yellow-soft);border:0;font-size:.86rem;color:#694a11;border-radius:10px;}
+.billing-workbench-links {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;}
+.billing-workbench-links .button {font-size:.84rem;min-height:40px;white-space:nowrap;}
+.billing-workbench-frame {background:var(--canvas);}
+@media(max-width:759px){.billing-workbench-controls{padding:8px 12px;min-height:0;gap:6px;}.billing-workbench-links{width:100%;margin-left:0;gap:6px;}.billing-workbench-links .button{flex:1;min-width:0;padding-inline:6px;font-size:.78rem;}.billing-workbench-notice{padding:5px 8px;font-size:.78rem;}}

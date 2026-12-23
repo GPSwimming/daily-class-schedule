@@ -15,6 +15,126 @@ jobs:
         with:
           node-version: 24
       - run: npm run check && npm test
-      - run: npm install --no-save --package-lock=false playwright@1.62.1
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --no-save --package-lock=false playwright@1.62.1 pdfjs-dist@5.6.205 @napi-rs/canvas@0.1.100
+      - name: Select Chromium without an unnecessary OS package update
+        shell: bash
+        run: |
+          browser="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || true)"
+          if [ -n "$browser" ]; then
+            "$browser" --version
+            echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
+      - name: Install licensed Hong Kong Chinese test font (local fixture only)
+        run: |
+          mkdir -p "$HOME/.local/share/fonts/gp-ci"
+          cp tests/fixtures/fonts/*.otf "$HOME/.local/share/fonts/gp-ci/"
+          fc-cache -f "$HOME/.local/share/fonts/gp-ci"
+          fc-list | grep 'GP CI CJK' > "$RUNNER_TEMP/gp-ci-fonts"
+          cat "$RUNNER_TEMP/gp-ci-fonts"
       - run: node tests/cloud-sync-browser.mjs
+      - run: node tests/r6-inline-browser.mjs
+        if: always()
+      - run: node tests/m0-r6-workbench.cjs
+        if: always()
+      - run: node tests/backup-crypto.mjs
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r6-inline-browser-sample-screenshots
+          path: |
+            inline-*.png
+            inline-print-*.pdf
+          if-no-files-found: ignore
+          retention-days: 7
+  blank-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+      - name: Start an unlinked empty local database
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gp-empty-db"
+          cd "$RUNNER_TEMP/gp-empty-db"
+          supabase init
+          supabase db start
+      - name: Apply repo schema and run original rollback acceptance
+        run: |
+          set -eu
+          container="$(docker ps --filter name=supabase_db_gp-empty-db --format '{{.Names}}')"
+          test "$container" = "supabase_db_gp-empty-db"
+          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity; do
+            docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/${schema}.sql"
+          done
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/cloud_sync_staging_tests.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/least-privilege-local.sql
+      - name: Stop local test services only
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/gp-empty-db"
+          supabase stop
+  local-auth-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.81.3
+      - name: Start unlinked local Supabase services
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/gp-auth-storage"
+          cd "$RUNNER_TEMP/gp-auth-storage"
+          supabase init
+          mkdir -p supabase/functions
+          cp -r "$GITHUB_WORKSPACE/supabase/functions/swim-admin-gateway" supabase/functions/
+          printf '\n[functions.swim-admin-gateway]\nverify_jwt = false\n' >> supabase/config.toml
+          supabase start
+          umask 077
+          supabase status -o env > "$RUNNER_TEMP/gp-local-env"
+      - name: Apply only local schemas and verify real Auth, gateway and Storage
+        run: |
+          set -eu
+          container="$(docker ps --filter name=supabase_db_gp-auth-storage --format '{{.Names}}')"
+          test "$container" = "supabase_db_gp-auth-storage"
+          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity brand_storage; do
+            docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/${schema}.sql"
+          done
+          node tests/local-auth-storage.mjs "$RUNNER_TEMP/gp-local-env"
+      - name: Encrypted synthetic PostgreSQL record backup and restore drill
+        run: |
+          set -eu
+          container="supabase_db_gp-auth-storage"
+          test "$(docker ps --filter name="$container" --format '{{.Names}}')" = "$container"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/gp-backup-fixture" "$RUNNER_TEMP/gp-backup-key"
+          b="$RUNNER_TEMP/gp-backup-fixture"
+          k="$RUNNER_TEMP/gp-backup-key/key"
+          node --input-type=module -e 'import {randomBytes} from "node:crypto";import {writeFileSync} from "node:fs";writeFileSync(process.argv[1],randomBytes(32),{flag:"wx",mode:0o600})' "$k"
+          docker exec "$container" pg_dump -U postgres -d postgres --data-only --table=public.swim_app_data --no-owner --no-privileges > "$b/fixture.sql"
+          node scripts/backup-crypto.mjs encrypt "$b/fixture.sql" "$k" "$b/fixture.gpbk"
+          node scripts/backup-crypto.mjs decrypt "$b/fixture.gpbk" "$k" "$b/restored.sql"
+          cmp "$b/fixture.sql" "$b/restored.sql"
+          docker exec "$container" createdb -U postgres gp_restore_test
+          docker exec "$container" psql -X -U postgres -d gp_restore_test -v ON_ERROR_STOP=1 -c "create table public.swim_app_data(singleton boolean primary key, students jsonb not null, suite jsonb not null, revision bigint not null, updated_at timestamptz not null)"
+          docker exec -i "$container" psql -X -U postgres -d gp_restore_test -v ON_ERROR_STOP=1 < "$b/restored.sql"
+          query="select md5(row_to_json(d)::text) from public.swim_app_data d order by singleton"
+          source="$(docker exec "$container" psql -X -U postgres -d postgres -Atc "$query")"
+          restored="$(docker exec "$container" psql -X -U postgres -d gp_restore_test -Atc "$query")"
+          test -n "$source" && test "$source" = "$restored"
+          echo "PASS encrypted local PostgreSQL snapshot restored into a separate database with exact row fingerprint"
+      - name: Stop local Supabase services only
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/gp-auth-storage"
+          supabase stop

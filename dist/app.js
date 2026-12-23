@@ -897,48 +897,60 @@
     else showHome();
   }
 
-// M0 R6: isolate the SAMPLE-only workbench from production auth, storage and records.
-  let billingWorkbenchDialog = null;
+  // Release gate: R6 has NO production transaction capability. A user may only
+  // enter the isolated, memory-only preview explicitly. Normal navigation always
+  // returns to the original payment renderer; no URL, storage or cloud setting enables live R6.
+  const R6_FINANCE_MODE = "sample-only";
+  let billingPreviewActive = false;
+  let billingWorkbenchFrame = null;
+  let billingWorkbenchExit = null;
   function closeBillingWorkbench() {
-    if (billingWorkbenchDialog?.open) billingWorkbenchDialog.close();
+    billingPreviewActive = false;
+    if (billingWorkbenchFrame) {
+      billingWorkbenchFrame.remove();
+      billingWorkbenchFrame = null;
+    }
+    if (billingWorkbenchExit) { billingWorkbenchExit.remove(); billingWorkbenchExit = null; }
+    document.body.classList.remove("billing-workbench-inline");
   }
   function openBillingWorkbench() {
-    if (!state.loggedIn || state.role !== "admin") return;
-    if (billingWorkbenchDialog?.open) return;
-    const previous = document.activeElement;
-    const dialog = document.createElement("dialog");
+    if (!state.loggedIn || state.role !== "admin" || state.currentModule !== "payments" || R6_FINANCE_MODE !== "sample-only") return;
+    billingPreviewActive = true;
+    renderModule();
+  }
+  function mountBillingWorkbench() {
+    if (!billingPreviewActive || !state.loggedIn || state.role !== "admin" || R6_FINANCE_MODE !== "sample-only") return;
+    document.body.classList.add("billing-workbench-inline");
+    if (billingWorkbenchFrame?.parentNode === elements.moduleContent) return;
     const frame = document.createElement("iframe");
-    const bar = document.createElement("div");
-    const back = document.createElement("button");
-    const legacy = document.createElement("button");
-    dialog.setAttribute("aria-label", "收費、付款及會計工作台（隔離模擬）");
-    dialog.style.cssText = "position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;overflow:hidden;background:#edf3f7";
-    bar.style.cssText = "display:flex;gap:8px;justify-content:flex-end;padding:8px;background:#edf3f7";
-    back.type = legacy.type = "button";
-    back.className = legacy.className = "button";
-    back.textContent = "返回主頁";
-    legacy.textContent = "原有付款紀錄";
     frame.title = "收費、付款及會計工作台（SAMPLE）";
+    frame.className = "billing-workbench-frame";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
-    frame.style.cssText = "display:block;width:100%;height:calc(100% - 56px);border:0";
     frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
-    back.onclick = () => dialog.close();
-    legacy.onclick = () => { dialog.close(); openModule("payments"); };
-    const messageHandler = event => {
-      if (event.source === frame.contentWindow && event.origin === "null" && event.data?.type === "gp-billing-exit") dialog.close();
-    };
-    dialog.addEventListener("close", () => {
-      window.removeEventListener("message", messageHandler);
-      dialog.remove();
-      if (billingWorkbenchDialog === dialog) billingWorkbenchDialog = null;
-      if (previous?.isConnected) previous.focus();
-    }, { once: true });
-    bar.append(back, legacy);
-    dialog.append(bar, frame);
-    document.body.append(dialog);
-    billingWorkbenchDialog = dialog;
-    window.addEventListener("message", messageHandler);
-    dialog.showModal();
+    const controls = document.createElement("div");
+    controls.className = "billing-workbench-controls";
+    const notice = document.createElement("strong");
+    notice.className = "billing-workbench-notice";
+    notice.textContent = "R6 隔離測試 · 不可正式收款或入帳";
+    const exit = document.createElement("button");
+    exit.type = "button";
+    exit.className = "button button-secondary billing-workbench-exit";
+    exit.dataset.action = "exit-billing-preview";
+    exit.textContent = "正式付款及收據";
+    const home = document.createElement("button");
+    home.type = "button";
+    home.className = "button button-secondary billing-workbench-home";
+    home.dataset.action = "go-home";
+    home.setAttribute("aria-label", "返回泳堂管家主頁");
+    home.textContent = "↩ 返回泳堂管家";
+    const links = document.createElement("div");
+    links.className = "billing-workbench-links";
+    links.append(exit, home);
+    controls.append(notice, links);
+    elements.moduleContent.innerHTML = "";
+    elements.moduleContent.append(controls, frame);
+    billingWorkbenchExit = controls;
+    billingWorkbenchFrame = frame;
   }
 
   function featureCardHtml(item) {
@@ -953,6 +965,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (state.currentModule === "month-pass") elements.moduleContent.innerHTML = "";
+    closeBillingWorkbench();
     settingsDraft = false;
     state.currentModule = null;
     document.body.dataset.module = "";
@@ -1037,6 +1050,7 @@
   }
 
   function renderTutorPortal() {
+    closeBillingWorkbench();
     const portal = state.tutorPortal || {};
     const snapshot = portal.snapshot || {};
     const profiles = Array.isArray(snapshot.profiles) ? snapshot.profiles : [];
@@ -1066,6 +1080,7 @@
   }
 
   function renderParentPortal() {
+    closeBillingWorkbench();
     const portal = state.parentPortal || {};
     const students = Array.isArray(portal.students) ? portal.students : [];
     const bookings = Array.isArray(portal.bookings) ? portal.bookings : [];
@@ -1117,6 +1132,7 @@
     document.documentElement.classList?.remove("auth-logged-out");
     document.body.classList.remove("auth-logged-out");
     if (!moduleMeta[id]) return;
+    closeBillingWorkbench();
     if (id !== "courses") state.courseMenuOpen = false;
     if (state.currentModule !== id) settingsDraft = false;
     state.currentModule = id;
@@ -1172,7 +1188,10 @@
     elements.moduleTitle.textContent = meta.title;
     elements.moduleDescription.textContent = moduleDescription(meta.id);
     document.body.dataset.module = meta.id;
-    document.querySelector("#payment-top-actions").hidden = meta.id !== "payments" || state.role !== "admin";
+    const inlineBilling = meta.id === "payments" && state.loggedIn && state.role === "admin" && billingPreviewActive && R6_FINANCE_MODE === "sample-only";
+    // Real money controls are only visible on the real payment screen.
+    document.querySelector("#payment-top-actions").hidden = meta.id !== "payments" || state.role !== "admin" || inlineBilling;
+    if (inlineBilling) elements.pageLabel.textContent = "付款 · R6 測試";
     setMonthPassChrome();
     elements.peopleTopActions.hidden = meta.id !== "people";
     elements.peopleMoreButton.hidden = meta.id !== "people";
@@ -1185,8 +1204,8 @@
     elements.logoutButton.hidden = true;
     elements.peopleMoreButton.setAttribute("aria-expanded", String(meta.id === "people" && state.peopleMenuOpen));
     elements.locationMoreButton.setAttribute("aria-expanded", String(meta.id === "rooms" && state.locationMenuOpen));
-    elements.moduleHeading.hidden = ["schedule", "month-pass", "courses", "rooms", "announcements"].includes(meta.id);
-    elements.moduleActions.innerHTML = moduleActionHtml(meta.id);
+    elements.moduleHeading.hidden = inlineBilling || ["schedule", "month-pass", "courses", "rooms", "announcements"].includes(meta.id);
+    elements.moduleActions.innerHTML = inlineBilling ? "" : moduleActionHtml(meta.id);
     const renderers = {
       schedule: renderSchedule,
       courses: renderCourses,
@@ -1202,6 +1221,7 @@
       help: renderHelp,
       "month-pass": () => '<iframe class="month-pass-frame" title="月票" src="./month-pass/?v=' + APP_VERSION + '" allow="web-share"></iframe>'
     };
+    if (inlineBilling) return mountBillingWorkbench();
     elements.moduleContent.innerHTML = renderers[meta.id]();
   }
 
@@ -1224,7 +1244,7 @@
   }
 
   function moduleActionHtml(id) {
-    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="add-payment">原有收款表單</button>';
+    if (id === "payments" && state.role === "admin") return '<button class="button button-primary" type="button" data-action="add-payment">原有收款表單</button><button class="button button-secondary" type="button" data-action="open-billing-preview">R6 測試工作台</button>';
     const actions = {
       schedule: ["add-lesson", "＋ 編排課堂"],
       manual: ["add-manual", "＋ 新增紀錄"],
@@ -5529,7 +5549,6 @@
       document.body.classList.toggle("modal-open", elements.formDialog.open);
       return;
     }
-    if (button.dataset.module === "payments" && button.classList.contains("feature-card")) return openBillingWorkbench();
     if (button.dataset.module) return openModule(button.dataset.module);
     if (button.dataset.messageType) {
       state.messageType = button.dataset.messageType;
@@ -5538,6 +5557,9 @@
     }
 
     const action = button.dataset.action;
+    if (action === "open-billing-preview") return openBillingWorkbench();
+    if (action === "exit-billing-preview") return openModule("payments");
+    if (billingPreviewActive && ["add-payment", "payment-for-student", "view-receipt"].includes(action)) return;
     if (action === "edit-student-profile") {
       const student = findById(state.students, elements.studentProfileDialog.dataset.studentId);
       if (!student) return;

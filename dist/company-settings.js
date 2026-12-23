@@ -33,6 +33,10 @@
   function closeMenu() { setMenu(toggle, menu, false); }
   function closeRecordMenu() { setMenu(recordToggle, recordMenu, false); }
   function closePaymentMenus() { closeMenu(); closeRecordMenu(); }
+  // Clicks inside the sandbox do not bubble into the parent document.
+  window.addEventListener?.("blur", () => setTimeout(() => {
+    if (document.activeElement?.classList?.contains("billing-workbench-frame")) closePaymentMenus();
+  }, 0));
   new MutationObserver(() => {
     if (paymentActions.hidden) closePaymentMenus();
   }).observe(paymentActions, { attributes: true, attributeFilter: ["hidden"] });
