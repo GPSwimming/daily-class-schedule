@@ -106,9 +106,11 @@ click('go-home');read("window.parent={};window.location={search:''}");click('exi
     await p.emulateMedia({media:'print'});const f=join(dir,template+'-'+width+'.pdf');
     await p.pdf({path:f,preferCSSPageSize:true,printBackground:true});
     const info=execFileSync('pdfinfo',[f],{encoding:'utf8'}),txt=execFileSync('pdftotext',['-layout',f,'-'],{encoding:'utf8'});
-    assert.match(info,/Pages:\s+1\b/);assert.match(info,/Page size:\s+595[^\n]*841/);
+    assert.match(info,/Pages:\s+1\b/);
+    const size=info.match(/Page size:\s+([\d.]+) x ([\d.]+)/);assert.ok(size,'A4 page size missing');assert.ok(Math.abs(Number(size[1])-595.28)<2 && Math.abs(Number(size[2])-841.89)<2,'A4 size');
     assert.match(txt,/FPS\s*\/\s*PayMe\s*\/\s*Alipay\s*\/\s*Wechat/);assert.ok(!txt.includes('PayMe Business'));
     execFileSync('pdftoppm',['-f','1','-l','1','-r','110','-png',f,'inline-print-'+template+'-'+width]);
+    fs.copyFileSync(f,'inline-print-'+template+'-'+width+'.pdf');
     await p.emulateMedia({media:'screen'});
     console.log('PASS actual A4 PDF',template,width,'payment list, no internal route, one page');
    }

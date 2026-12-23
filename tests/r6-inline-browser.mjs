@@ -9,13 +9,13 @@ import { spawn, execFileSync } from 'node:child_process';
 const root = await mkdtemp(join(tmpdir(),'swim-browser-test-'));
 const url='http://127.0.0.1:4189/';
 const stamp=version=>execFileSync(process.execPath,[resolve('scripts/stamp-deployment.mjs'),version,join(root,'dist')]);
-const snapshot=()=>({revision:48,updated_at:new Date().toISOString(),students:[],suite:{
+const snapshot=()=>({revision:48,updated_at:new Date().toISOString(),students:[{id:'synthetic-payer',name:'Synthetic payer',enrollmentStatus:'paid',studentNumber:'K270001',prepaid:4,remaining:1,unpaidLessons:0,history:[],status:'active',weekday:2,time:'17:00',nextTime:'17:00',nextDate:'',ageGroup:'6 - 11',enrollments:[]}],suite:{
  settings:{brandName:'Synthetic swim club',coachName:'Test coach',accountType:'游泳學校',lowBalance:2,contactEmail:'',contactPhone:'',theme:'light'},
- lessonBookings:[],payments:[],accounts:[],poolLocations:[],courses:[],rooms:[],hiddenReferenceCourses:[],
+ lessonBookings:[],payments:[{id:'synthetic-existing-payment',studentId:'synthetic-payer',studentName:'Synthetic payer',amount:100,lessons:4,date:'2026-01-01',method:'轉數快',note:'synthetic existing',receiptNo:'TEST-OLD-001'}],accounts:[],poolLocations:[],courses:[],rooms:[],hiddenReferenceCourses:[],
  bookingOptions:{onlineBooking:true,preventOverlap:true,bufferMinutes:10,openHour:7,closeHour:22},
  studentNumberCounters:{},manualItems:[],products:[],announcements:[],catalog:{courses:[],locations:[]}
 }});
-let data=snapshot(), writes=0;
+let data=snapshot(), writes=0, blockedPreviewRequests=0;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label,ms=18000){const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await pause(150);}throw Error('Timed out: '+label);}
 let browser,server;
@@ -33,6 +33,7 @@ try {
   await context.route('**/*',async route=>{
    const req=route.request(),requestUrl=req.url();
    if(requestUrl.startsWith(url))return route.continue();
+   if(req.frame().url().includes('/billing-workbench/')) { blockedPreviewRequests++; return route.abort(); }
    if(!requestUrl.includes('/functions/v1/swim-admin-gateway'))return route.abort();
    if(offline)return route.abort();
    const headers={'access-control-allow-origin':'http://127.0.0.1:4189','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization,content-type'};
@@ -48,6 +49,17 @@ try {
      if(body.revision!==data.revision){status=409;reply={message:'conflict'};break;}
      assert.ok(!('suite' in body)&&!('students' in body),'no full snapshot upload');
      if(body.changes.fields)Object.assign(data.suite,body.changes.fields);
+     const apply=(rows,delta)=>{
+       const byId=new Map(rows.map(row=>[row.id,row]));
+       for(const id of delta.remove){assert.ok(!byId.has(id),'No existing record should be removed in this test')}
+       for(const row of delta.upsert)byId.set(row.id,row);
+       return delta.order.map(id=>{assert.ok(byId.has(id));return byId.get(id)});
+     };
+     if(body.changes.students)data.students=apply(data.students,body.changes.students);
+     for(const [key,delta] of Object.entries(body.changes.collections||{})){
+       assert.equal(key,'payments','Only original formal payment should change collection');
+       data.suite[key]=apply(data.suite[key],delta);
+     }
      data.revision++;data.updated_at=new Date().toISOString();writes++;
      reply={revision:data.revision,updatedAt:data.updated_at};break;
     default:reply={ok:true,items:[],attendance:[],leaveRequests:[]};
@@ -67,20 +79,56 @@ try {
   assert.ok(await page.locator('[data-cloud-preference="download"]').isChecked());
   assert.ok(await page.locator('[data-cloud-preference="update"]').isChecked());
   assert.ok(await page.evaluate(()=> document.documentElement.scrollWidth<=innerWidth+2),'settings no horizontal overflow');
+  // All normal payment navigation must open original production renderer.
   await page.locator('.bottom-nav [data-module="payments"]').click();
+  const legacy=page.locator('#module-actions [data-action="add-payment"]');
+  const preview=page.locator('#module-actions [data-action="open-billing-preview"]');
+  assert.equal(await page.locator('.billing-workbench-frame').count(),0);
+  assert.ok(await legacy.isVisible());assert.ok(await preview.isVisible());
+  assert.ok(await page.getByRole('heading',{name:'續費跟進'}).isVisible());
+  assert.ok(await page.getByRole('heading',{name:'收款及收據'}).isVisible());
+  assert.ok(await page.locator('#payment-top-actions').isVisible());
+  const record=page.locator('#payment-record-top'), config=page.locator('#payment-settings-toggle');
+  await record.click();
+  assert.deepEqual(await page.locator('#payment-record-menu button').allTextContents(),['追繳課堂','新生報堂','舊生續堂','自訂課堂']);
+  await record.click();await config.click();
+  assert.ok(await page.locator('#payment-settings-menu').isVisible());await config.click();
+  const before=structuredClone(data),beforeWrites=writes;
+  const localBefore=await page.evaluate(()=>[localStorage.getItem('swim-class-balance.v1'),localStorage.getItem('swim-class-suite.v2')]);
+  await page.screenshot({path:resolve('inline-legacy-'+viewport.width+'.png')});
+  await preview.click();
   const frame=page.frameLocator('.billing-workbench-frame');
   const nav=frame.locator('#mobile-nav');
-  await nav.waitFor({state:'visible'});
+  const desktop = viewport.width >= 760;
+  const workbenchNav=frame.locator('#nav');
+  const navigate=async value=>{if(desktop)await workbenchNav.locator('[data-action="go-'+value+'"]').click();else await nav.selectOption(value);};
+  const waitNav=()=> (desktop?workbenchNav:nav).waitFor({state:'visible'});
+  await waitNav();
   assert.equal(await nav.inputValue(),'home');
   assert.equal(await page.locator('.module-heading').isVisible(),false);
-  assert.equal(await page.locator('#payment-top-actions').isVisible(),true);
-  assert.equal(await page.locator('.bottom-nav').isVisible(),true);
+  assert.equal(await page.locator('#payment-top-actions').isVisible(),false);
+  assert.equal(await page.locator('.bottom-nav').isVisible(),false);
+  assert.ok(await page.getByRole('button',{name:'返回泳堂管家主頁'}).isVisible());
+  assert.ok(await page.getByText('R6 隔離測試 · 不可正式收款或入帳').isVisible());
   assert.equal(await frame.locator('.top').isVisible(),false);
-  assert.equal(await frame.locator('#nav').isVisible(),false);
+  assert.equal(await frame.locator('#nav').isVisible(),desktop);
+  assert.equal(await nav.isVisible(),!desktop);
+  assert.equal(await workbenchNav.locator('button').count(),10);
+  assert.equal(await frame.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--canvas').trim()),'#f7f6f2');
+  assert.equal(await page.locator('.billing-workbench-frame').getAttribute('sandbox'),'allow-scripts allow-modals allow-downloads');
+  const isolated=await frame.locator('body').evaluate(async()=>{
+    let parentDenied=false,storageDenied=false,networkDenied=false;
+    try{void window.parent.document.body}catch{parentDenied=true}
+    try{void window.localStorage.length}catch{storageDenied=true}
+    try{await fetch('https://example.invalid/r6-isolation-probe')}catch{networkDenied=true}
+    return {parentDenied,storageDenied,networkDenied,api:typeof window.AdminAuth};
+  });
+  assert.deepEqual(isolated,{parentDenied:true,storageDenied:true,networkDenied:true,api:'undefined'});
+  assert.equal(blockedPreviewRequests,0,'CSP must prevent request before network');
   const actual=await nav.locator('option').evaluateAll(es=>es.map(e=>e.value));
   assert.deepEqual(actual,['home','draft','parent','verify','receipts','student','journal','bank','audit','templates']);
   for(const value of actual){
-    await nav.selectOption(value);
+    await navigate(value);
     await frame.locator('#main h1').first().waitFor();
     assert.equal(await nav.inputValue(),value);
     assert.ok(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+2),value+' iframe horizontal overflow');
@@ -107,31 +155,63 @@ try {
       await page.screenshot({path:resolve('inline-draft-'+viewport.width+'.png')});
     }
   }
-  await nav.selectOption('home');
-  const record=page.locator('#payment-record-top'), config=page.locator('#payment-settings-toggle');
-  await record.click();
-  assert.deepEqual(await page.locator('#payment-record-menu button').allTextContents(),['追繳課堂','新生報堂','舊生續堂','自訂課堂']);
-  await record.click();
-  await config.click();
-  assert.equal(await page.locator('#payment-settings-menu').isVisible(),true);
-  await config.click();
+  // Issue a real SAMPLE in the iframe; the host never receives or persists it.
+  await navigate('draft');
+  await frame.locator('#scene').selectOption('NEW');
+  await frame.locator('#courseId').selectOption('COURSE-1');
+  await frame.locator('#poolId').selectOption('pool:'+encodeURIComponent('觀塘游泳池'));
+  await frame.locator('#enrollmentId').selectOption({label:'示範學員 A'});
+  await frame.locator('#issue-button').click();
+  assert.equal(await frame.locator('body').evaluate(()=>window.__m0.state().invoices.length),1);
+  await navigate('home');
   await page.screenshot({path:resolve('inline-overview-'+viewport.width+'.png')});
-  assert.equal(await page.locator('[data-action="add-payment"]').count(),0);
-  // Foreign window cannot trigger exit.
   await page.evaluate(()=>window.dispatchEvent(new MessageEvent('message',{origin:'null',data:{type:'gp-billing-exit'}})));
-  assert.equal(await nav.isVisible(),true);
+  assert.equal(await (desktop?workbenchNav:nav).isVisible(),true);
   await page.locator('.billing-workbench-exit').click();
-  await page.locator('#feature-grid').waitFor({state:'visible'});
-  await page.locator('#feature-grid [data-module="payments"]').click();
-  await nav.waitFor({state:'visible'});
-  assert.equal(await nav.inputValue(),'home');
-  await page.locator('.bottom-nav [data-module="schedule"]').click();
   assert.equal(await page.locator('.billing-workbench-frame').count(),0);
+  assert.ok(await legacy.isVisible());assert.ok(await page.locator('#payment-top-actions').isVisible());
+  await page.waitForTimeout(1200);
+  assert.equal(writes,beforeWrites);assert.deepEqual(data,before);
+  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('swim-class-balance.v1'),localStorage.getItem('swim-class-suite.v2')]),localBefore);
+  // Home card also defaults to official payment; reentry really clears SAMPLE.
+  await page.locator('.bottom-nav [data-action="go-home"]').click();
+  await page.locator('#feature-grid [data-module="payments"]').click();
+  assert.ok(await legacy.isVisible());assert.equal(await page.locator('.billing-workbench-frame').count(),0);
+  await preview.click();await waitNav();
+  assert.equal(await frame.locator('body').evaluate(()=>window.__m0.state().invoices.length),0);
+  await page.getByRole('button',{name:'返回泳堂管家主頁'}).click();
+  assert.ok(await page.locator('#feature-grid').isVisible());
+  assert.ok(await page.locator('.bottom-nav').isVisible());
+  await page.locator('#feature-grid [data-module="schedule"]').click();
+  assert.equal(await page.locator('.billing-workbench-frame').count(),0);
+  await page.locator('.bottom-nav [data-module="payments"]').click();
+  assert.ok(await legacy.isVisible());
+  // Original collection form still makes one real APP record against synthetic mock gateway.
+  await legacy.click();
+  await page.locator('#form-dialog [name="amount"]').fill('123');
+  await page.locator('#form-dialog [name="lessons"]').fill('2');
+  await page.locator('#form-submit').click();
+  await until(()=>data.suite.payments.length===before.suite.payments.length+1,'original payment confirmed by mock gateway');
+  assert.equal(writes,beforeWrites+1);
+  assert.deepEqual(data.suite.payments.slice(0,-1),before.suite.payments);
+  assert.equal(data.suite.payments.at(-1).amount,123);
+  assert.equal(data.suite.payments.at(-1).lessons,2);
+  assert.equal(data.students[0].remaining,before.students[0].remaining+2);
+  assert.equal(data.students[0].prepaid,before.students[0].prepaid+2);
+  const receiptId=data.suite.payments.at(-1).id;
+  await until(async()=>await page.locator('[data-action="view-receipt"][data-id="'+receiptId+'"]').count()===1,'original receipt in history');
+  await page.waitForTimeout(600);
+  await page.locator('[data-action="view-receipt"][data-id="'+receiptId+'"]').click();
+  await page.locator('#receipt-dialog').waitFor({state:'visible'});
+  assert.ok((await page.locator('#receipt-content').textContent()).includes(data.suite.payments.at(-1).receiptNo));
+  await page.locator('#receipt-dialog [data-close="receipt-dialog"]').first().click();
+  await page.screenshot({path:resolve('inline-legacy-paid-'+viewport.width+'.png')});
+  console.log('PASS default official payment, original receipt and one payment delta, no R6 writes, opaque sandbox/CSP, reset, ten routes, '+viewport.width);
   await context.close();
-  console.log('PASS inline all ten R6 routes, original chrome, menu and exit at '+viewport.width);
+
  }
  await device({width:390,height:844},true);
  await device({width:1440,height:900},false);
  assert.deepEqual(errors,[]);
- assert.equal(writes,0);
+ assert.equal(writes,2);
 } finally {await browser?.close();server?.kill();await rm(root,{recursive:true,force:true});}
