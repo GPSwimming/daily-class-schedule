@@ -394,7 +394,7 @@ Deno.serve(async (request) => {
       if(!user.ok) return reply(401,{message:"請重新登入。"},origin);
       const actor=(await user.json()).id;
       const response=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_issue_invoice",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,request_id:body.requestId,input:body.input})});
-      if(!response.ok) return reply(response.status===403?403:409,{message:"Invoice 未獲確認：請重新讀取學生資料、檢查堂數及既有單據後重試。"},origin);
+      if(!response.ok) { await response.text(); return reply(response.status===403?403:409,{message:"Invoice 未獲確認：請重新讀取學生資料、檢查堂數及既有單據後重試。"},origin); }
       return reply(200,{invoice:await response.json()},origin);
     }
     if (["parent-preview", "parent-provision", "parent-rotate-password", "student-credential"].includes(body.action)) {
