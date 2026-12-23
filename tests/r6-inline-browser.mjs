@@ -85,7 +85,27 @@ try {
     assert.equal(await nav.inputValue(),value);
     assert.ok(await frame.locator('body').evaluate(el=>el.scrollWidth<=el.clientWidth+2),value+' iframe horizontal overflow');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),value+' host horizontal overflow');
-    if(value==='draft')await page.screenshot({path:resolve('inline-draft-'+viewport.width+'.png')});
+    if(value==='draft'){
+      const course=frame.locator('#courseId'),pool=frame.locator('#poolId'),en=frame.locator('#enrollmentId');
+      for(const mode of ['normal','H03','H02','H01']){
+       await frame.locator('#mode').selectOption(mode);
+       assert.equal(await course.locator('option').count(),9);
+       assert.equal(await pool.locator('option').count(),12);
+      }
+      await frame.locator('#scene').selectOption('NEW');
+      assert.equal(await pool.locator('option').count(),12);
+      await pool.selectOption('pool:'+encodeURIComponent('觀塘游泳池'));
+      await course.selectOption('COURSE-1');
+      assert.equal(await pool.inputValue(),'pool:'+encodeURIComponent('觀塘游泳池'));
+      await en.selectOption('EN-6');
+      await course.selectOption('COURSE-2');
+      assert.equal(await en.inputValue(),'');
+      await en.selectOption('EN-5');
+      await pool.selectOption('pool-private:oasis');
+      assert.equal(await en.locator('option').count(),1);
+      assert.ok(await frame.getByText('沒有符合這兩個條件的學生。').isVisible());
+      await page.screenshot({path:resolve('inline-draft-'+viewport.width+'.png')});
+    }
   }
   await nav.selectOption('home');
   const record=page.locator('#payment-record-top'), config=page.locator('#payment-settings-toggle');

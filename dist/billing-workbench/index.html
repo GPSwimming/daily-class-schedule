@@ -124,7 +124,9 @@ const scenes={A01:'全部追繳',A02:'自選追繳',B01:'新生試堂',B02:'新�
 const students=[{id:'S-01',name:'示範學員 A',guardian:'示範家長 A',course:'感統改良課程',fee:33000,remaining:0},{id:'S-02',name:'示範學員 B',guardian:'示範家長 B',course:'進階游泳課程',fee:28000,remaining:0},{id:'S-03',name:'示範成人 C',guardian:'本人',course:'成人初階(保證)游泳班',fee:30000,remaining:2},{id:'S-04',name:'示範學員 D',guardian:'示範家長 D',course:'進階游泳課程',fee:28000,remaining:0},{id:'S-05',name:'示範學員 E',guardian:'示範家長 E',course:'進階游泳課程',fee:28000,remaining:0}];
 // M0-only fixtures. Production adapters must read the existing course/enrollment
 // catalog and preferred pool IDs instead of shipping real student data.
-const enrollments=students.map((s,i)=>({id:'EN-'+(i+1),studentId:s.id,courseId:courses.find(c=>c.name===s.course).id,ageGroup:i===2?'30-39':'6 - 11',course:s.course,poolId:i===1||i===3?'pool:城門谷游泳池':'pool:觀塘游泳池',preferredPool:i===1||i===3?'城門谷游泳池':'觀塘游泳池',classSize:i===1||i>=3?'1:2':'1:1',firstDate:i===1?'2027-01-04':null,fee:s.fee}));
+const enrollments=students.map((s,i)=>({id:'EN-'+(i+1),studentId:s.id,courseId:courses.find(c=>c.name===s.course).id,ageGroup:i===2?'30-39':'6 - 11',course:s.course,poolId:poolOptionId(i===1||i===3?'城門谷游泳池':'觀塘游泳池'),preferredPool:i===1||i===3?'城門谷游泳池':'觀塘游泳池',classSize:i===1||i>=3?'1:2':'1:1',firstDate:i===1?'2027-01-04':null,fee:s.fee}));
+// Fictional learner E has two distinct course registrations at the same preferred pool.
+enrollments.push({...enrollments[4],id:'EN-6',courseId:courses[0].id,course:courses[0].name,classSize:'1:3',fee:30000});
 const workModes=[['normal','H01 本年度未清欠款追收'],['H03','H02 上年度未清欠款追收'],['H02','H03 本年度已收款補錄'],['H01','H04 上年度已收款補錄']];
 const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function parseParts(d,m,y){let dd=String(d).trim(),mm=String(m).trim(),yy=String(y).trim();let month=/^\d{1,2}$/.test(mm)?Number(mm):months.findIndex(x=>x.toLowerCase()===mm.toLowerCase())+1;
@@ -210,10 +212,37 @@ function next(s,kind,date,route){let key=[kind,fy(date),kind==='INV'?'':route].j
 function log(s,type,ref){s.events.push({id:'E'+(s.events.length+1),type,ref,time:new Date().toISOString()})}
 function lessons(s,mode='normal',extended=false){let ls=mode==='H03'?[old]:mode==='H01'?[{...old,id:'H01-LEG'}]:mode==='H02'?[{...history[8],id:'H02-LEG',date:'2026-10-21'}]:extended?[...history,...extra]:history;let used=new Set(s.invoices.flatMap(i=>i.sourceIds));return ls.filter(x=>!used.has(x.id))}
 // Stable legacy mode values retained. UI visible H codes are a presentation mapping only.
-function pursuitLessons(s,opt){const en=enrollments.find(e=>e.id===opt.enrollmentId&&e.studentId===opt.studentId);if(!en)return [];
+// Match selections by stable registration ID and both master-data filters.
+function matchingEnrollments(courseId,poolId,contextStudentId=''){
+ if(!courses.some(c=>c.id===courseId)||!locationSelectOptions().some(p=>p.value===poolId))return [];
+ return enrollments.filter(e=>e.courseId===courseId&&e.poolId===poolId&&(!contextStudentId||e.studentId===contextStudentId)&&students.some(s=>s.id===e.studentId));
+}
+function selectedEnrollment(opt){return matchingEnrollments(opt.courseId,opt.poolId,opt.contextStudentId).find(e=>e.id===opt.enrollmentId&&e.studentId===opt.studentId)}
+// Read-only projection for approved isolated master copies. Never reads network or storage.
+// The host supplies the same displayed course rows and pool rows as its settings screens.
+function projectMaster(catalog,pools,masterStudents){
+ const key=v=>String(v??'').trim().replace(/\s*[-–—]\s*/g,'-').toLocaleLowerCase();
+ const names=new Map();for(const r of catalog){if(key(r.name)&&!names.has(key(r.name)))names.set(key(r.name),{id:'MASTER-COURSE:'+encodeURIComponent(key(r.name)),name:r.name})}
+ const locations=new Map();for(const p of pools){if(key(p.pool))locations.set(poolOptionId(p.pool,p.poolType),{pool:p.pool,poolType:p.poolType||'public'})}
+ const projectedStudents=[],projectedEnrollments=[];
+ for(const st of masterStudents){
+  const rawId=st.initialRoomId||st.roomId||'',rawName=st.initialRoomName||st.roomName||'';
+  const byName=[...locations].filter(([,p])=>key(p.pool)===key(rawName));
+  // An explicitly selected canonical pool is authoritative; do not guess private/public when ambiguous.
+  const poolId=locations.has(rawId)?rawId:(!rawId.startsWith('pool:')&&!rawId.startsWith('pool-private:')&&byName.length===1?byName[0][0]:'');
+  projectedStudents.push({id:st.id,name:st.name,guardian:st.guardianName||st.guardian||'',remaining:st.remaining||0,course:'',fee:0});
+  for(const e of st.enrollments||[]){
+   const course=names.get(key(e.courseName)),fee=e.netFee;
+   if(!course||!poolId||!e.id||typeof fee!=='number'||!Number.isFinite(fee)||fee<0)continue;
+   projectedEnrollments.push({id:e.id,studentId:st.id,courseId:course.id,course:course.name,poolId,preferredPool:locations.get(poolId).pool,ageGroup:e.ageGroup||st.ageGroup||'',classSize:e.classSize,firstDate:e.firstDate||null,fee:Math.round(fee*100)});
+  }
+ }
+ return {catalogRows:catalog.map(r=>({...r})),courses:[...names.values()],poolLocations:[...locations.values()],students:projectedStudents,enrollments:projectedEnrollments};
+}
+function pursuitLessons(s,opt){const en=selectedEnrollment(opt);if(!en)return [];
  let mode=opt.mode||'normal',src=lessons(s,mode,opt.extended);
- return src.filter(l=>l.student===en.studentId&&l.course===en.course&&l.state==='completed'&&l.date<=DAY&&(mode==='H03'?fy(l.date)===fy(DAY)-1:mode==='normal'?fy(l.date)===fy(DAY):true))}
-function newDraft(s,opt){const en=enrollments.find(e=>e.id===opt.enrollmentId&&e.studentId===opt.studentId&&e.courseId===opt.courseId&&e.poolId===opt.poolId);
+ return src.filter(l=>l.student===en.studentId&&l.course===en.course&&(l.enrollmentId?l.enrollmentId===en.id:enrollments.filter(e=>e.studentId===en.studentId&&e.course===en.course).length===1)&&l.state==='completed'&&l.date<=DAY&&(mode==='H03'?fy(l.date)===fy(DAY)-1:mode==='normal'?fy(l.date)===fy(DAY):true))}
+function newDraft(s,opt){const en=selectedEnrollment(opt);
  assert(en,'請先選擇課程、課堂地點及學生');const student={...students.find(x=>x.id===en.studentId),course:en.course,fee:en.fee};
  let mode=opt.scene==='PURSUE'?(opt.mode||'normal'):'normal',historical=['H01','H02'].includes(mode),oldDebt=mode==='H03';
  let effective=historical?(mode==='H01'?'2026-03-21':'2026-10-21'):opt.issueDate;
@@ -334,7 +363,7 @@ function audit(s,year=2027){const rows=s.bank.filter(b=>fy(b.date)===year&&b.mat
 }
 /* DTO excludes scene, source IDs, admin note, private evidence, AH routing details. */
 function dto(i,r=null){let partial=r&&r.amount!==i.total;return {kind:r?'OR':'INV',no:r?.no||i.no||'SAMPLE-DRAFT',invoiceNo:r?i.no:null,student:i.student.name,guardian:i.student.guardian,studentNo:'DEMO-'+i.student.id,issue:r?.issued||i.effective,created:i.historical?i.issuedAt||DAY:null,paymentDate:r?.date||null,channel:r?routeLabels[r.route]:routes.map(x=>routeLabels[x]).join(' / '),status:r?'已收款 PAYMENT RECEIVED':i.paid===i.total?'已付清 PAID':i.paid?'部分付款 PARTIALLY PAID':'待付款 PAYMENT DUE',items:partial?[{name:(i.scene==='NEW'&&i.qty===1?'新生試堂 — ':'')+'已核實收款（對應原賬單）',qty:1,fee:r.amount,total:r.amount,detail:['本次收款為原賬單部分款項；整張賬單餘額：HK$ '+money(r.balance)]}]:copy(i.items),total:r?r.amount:i.total,remaining:r?r.balance:Math.max(0,i.total-(i.paid||0)),template:i.template,identity:i.identity}}
-const api={DAY,today,routes,routeLabels,catalogRows,courses,courseCombos,poolLocations,locationSelectOptions,actualPoolName,scheduledSlots,weeklyDetails,weekDay,normalizeTime,plusHour,autoRepeat,seedRepeat,scenes,students,enrollments,workModes,months,parseParts,monthShift,monthDays,repeatSlots,enrollmentFirst,pursuitLessons,history,extra,old,day,valid,fy,weekday,money,cents,number,newState,lessons,draft,issue,claim,review,receipt,post,importBank,candidates,match,audit,dto};
+const api={DAY,projectMaster,matchingEnrollments,selectedEnrollment,poolOptionId,today,routes,routeLabels,catalogRows,courses,courseCombos,poolLocations,locationSelectOptions,actualPoolName,scheduledSlots,weeklyDetails,weekDay,normalizeTime,plusHour,autoRepeat,seedRepeat,scenes,students,enrollments,workModes,months,parseParts,monthShift,monthDays,repeatSlots,enrollmentFirst,pursuitLessons,history,extra,old,day,valid,fy,weekday,money,cents,number,newState,lessons,draft,issue,claim,review,receipt,post,importBank,candidates,match,audit,dto};
 if(typeof module!=='undefined')module.exports=api;else root.GP=api
 })(globalThis);
 </script><script>'use strict';
@@ -364,17 +393,17 @@ const fresh=()=>({scene:'PURSUE',mode:'normal',qty:12,known:0,singleType:'',rout
 const routeLabels=G.routeLabels;
 const scenesUI=[['PURSUE','追繳堂費'],['NEW','新生/續堂']];
 const modern=()=>['PURSUE','NEW'].includes(opt.scene);
-const matches=()=>G.enrollments.filter(en=>en.courseId===opt.courseId&&en.poolId===opt.poolId);
-const selectedEn=()=>G.enrollments.find(en=>en.id===opt.enrollmentId&&en.studentId===opt.studentId);
+const matches=()=>G.matchingEnrollments(opt.courseId,opt.poolId,opt.contextStudentId);
+const selectedEn=()=>G.selectedEnrollment(opt);
 function resetNew(){opt.known=0;opt.actualPoolId='';opt.otherPool='';opt.first='';opt.showFirst=false;clearSchedule();opt.month=G.DAY.slice(0,7);delete dateRaw.first}
 function selectEnrollment(en){opt.enrollmentId=en?.id||'';opt.studentId=en?.studentId||'';delete opt.selected;if(opt.scene==='NEW'){resetNew();let existing=en&&G.enrollmentFirst(S,en.id);if(existing){opt.month=existing.slice(0,7);opt.savedFirst=existing}else delete opt.savedFirst}}
 function openStudentContext(studentId,scene,enrollmentId){let list=G.enrollments.filter(x=>x.studentId===studentId);if(!list.length)throw Error('沒有報讀課程');let en=enrollmentId?list.find(x=>x.id===enrollmentId):list.length===1?list[0]:null;if(enrollmentId&&!en)throw Error('學生與課程不符');opt={...fresh(),scene,contextStudentId:studentId};if(en){opt.courseId=en.courseId;opt.poolId=en.poolId;selectEnrollment(en)}delete dateRaw.issueDate;return go('draft')}
 function filterInputs(){
- const unique=(rows,key,label)=>[...new Map(rows.map(en=>[en[key],en[label]])).entries()];
- let list=opt.contextStudentId?G.enrollments.filter(e=>e.studentId===opt.contextStudentId):G.enrollments,en=matches().filter(e=>!opt.contextStudentId||e.studentId===opt.contextStudentId);
- return select('courseId',opt.courseId,[['','請選擇課程名稱'],...G.courses.filter(c=>!opt.contextStudentId||list.some(e=>e.courseId===c.id)).map(c=>[c.id,c.name])],'課程名稱')+
- select('poolId',opt.poolId,[['','請選擇首選課堂地點'],...(opt.courseId?unique(G.enrollments,'poolId','preferredPool'):[])],'課堂地點（學生首選）',opt.courseId?'':'disabled')+
- select('enrollmentId',opt.enrollmentId,[['','請選擇符合條件的學生'],...en.map(e=>[e.id,G.students.find(st=>st.id===e.studentId).name])],'學生',opt.courseId&&opt.poolId?'':'disabled')+
+ const en=matches();
+ const label=e=>{const st=G.students.find(st=>st.id===e.studentId),same=en.filter(x=>x.studentId===e.studentId);return st.name+(same.length>1?' · '+e.classSize+' · '+e.ageGroup+' · HK$ '+G.money(e.fee)+' · '+(same.indexOf(e)+1):'')};
+ return select('courseId',opt.courseId,[['','請選擇課程名稱'],...G.courses.map(c=>[c.id,c.name])],'課程名稱')+
+ select('poolId',opt.poolId,[['','請選擇首選課堂地點'],...G.locationSelectOptions().map(p=>[p.value,p.label])],'課堂地點（學生首選）')+
+ select('enrollmentId',opt.enrollmentId,[['','請選擇符合條件的學生'],...en.map(e=>[e.id,label(e)])],'學生',opt.courseId&&opt.poolId?'':'disabled')+
  (opt.courseId&&opt.poolId&&!en.length?'<p class="note">沒有符合這兩個條件的學生。</p>':'');
 }
 const dateRaw={};let datePopup=null,gesture=null,suppressClick=0;
@@ -554,7 +583,7 @@ document.addEventListener('change',e=>{let t=e.target,id=t.name==='singleType'?'
   if(['courseId','poolId','enrollmentId','mode','qty','known','singleType','route','template','identity','showFirst','actualPoolId','otherPool'].includes(id)){
    let before=cp(opt);
    try{
-    if(id==='courseId'){opt.courseId=t.value;opt.poolId='';selectEnrollment(null)}
+    if(id==='courseId'){opt.courseId=t.value;selectEnrollment(null)}
     else if(id==='poolId'){opt.poolId=t.value;selectEnrollment(null)}
     else if(id==='enrollmentId')selectEnrollment(matches().find(e=>e.id===t.value&&(!opt.contextStudentId||e.studentId===opt.contextStudentId)));
     else if(id==='mode'){opt.mode=t.value;opt.issueDate=G.today();opt.route='FPS';delete opt.selected;delete dateRaw.issueDate}

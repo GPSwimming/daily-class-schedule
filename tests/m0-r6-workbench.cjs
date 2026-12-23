@@ -13,9 +13,28 @@ function click(a,extra={},surface=null){let b={dataset:{action:a,...extra},close
 function change(id,value,extra={}){event('change',{id,value:String(value),dataset:{},...extra})}
 function input(id,v){node('#'+id).value=String(v)}
 function date(key,d,m,y){for(let [i,v] of [d,m,y].entries()){let t=node('#'+key+'-part-'+i);t.dataset={dateKey:key,part:String(i)};t.value=v;t.disabled=false;event('input',t)}node('#'+key+'-error');return node('#'+key+'-part-2')}
-function choose(en='EN-1',course='COURSE-1',pool='pool:觀塘游泳池'){change('courseId',course);change('poolId',pool);change('enrollmentId',en)}
+function choose(en='EN-1',course='COURSE-1',pool='pool:'+encodeURIComponent('觀塘游泳池')){change('courseId',course);change('poolId',pool);change('enrollmentId',en)}
 assert(html().includes('收費、付款及會計工作台'));click('go-draft');assert(html().includes('開單資料'));assert(read('window.__doc')===null);
 assert(html().includes('追繳堂費'));assert(html().includes('新生/續堂'));assert(!html().includes('A01｜'));assert(html().includes('H01 本年度未清欠款追收'));assert(html().includes('H02 上年度未清欠款追收'));assert(html().includes('H03 本年度已收款補錄'));assert(html().includes('H04 上年度已收款補錄'));
+// Catalog and pools are sourced independently of enrollment counts in every scene/mode.
+const options=id=>html().match(new RegExp('<select id="'+id+'"[^>]*>([\\s\\S]*?)</select>'))?.[1]||'';
+for(const mode of ['normal','H03','H02','H01']){
+ change('mode',mode);
+ assert.equal((options('courseId').match(/<option /g)||[]).length,9);
+ assert.equal((options('poolId').match(/<option /g)||[]).length,12);
+ assert(options('poolId').includes('Oasis'));
+}
+change('mode','normal');change('poolId','pool:'+encodeURIComponent('觀塘游泳池'));change('courseId','COURSE-1');
+assert.equal(read('opt.poolId'), 'pool:'+encodeURIComponent('觀塘游泳池'));
+assert(options('enrollmentId').includes('示範學員 E'));assert(!options('enrollmentId').includes('示範學員 B'));
+change('enrollmentId','EN-1');change('courseId','COURSE-2');assert.equal(read('opt.enrollmentId'),'');assert.equal(read('opt.studentId'),'');
+assert(options('enrollmentId').includes('示範學員 E'));assert(!options('enrollmentId').includes('示範學員 A'));
+change('poolId','pool-private:oasis');assert(html().includes('沒有符合這兩個條件的學生'));
+change('scene','NEW');assert.equal((options('poolId').match(/<option /g)||[]).length,12);
+change('poolId','pool:'+encodeURIComponent('觀塘游泳池'));change('courseId','COURSE-1');change('enrollmentId','EN-6');assert.equal(read('window.__doc.total'),360000);
+assert(JSON.stringify(read('window.__doc.items')).includes('1:3'));change('courseId','COURSE-2');change('enrollmentId','EN-5');assert.equal(read('window.__doc.total'),336000);
+change('scene','PURSUE');
+console.log('PASS all 5 modes: complete independent catalog/pools, empty intersection, multi-course enrollment and fee, stale selection reset.');
 choose();assert.equal(read('window.__doc.total'),594000);assert.equal((html().match(/data-lesson="[^"]+" checked/g)||[]).length,18);
 node('#draft-summary');node('#draft-preview');node('#issue-button');node('#selection-summary');
 let writes=mainWrites;checked=read('GP.history.map(l=>l.id).filter(id=>id!=="L4"&&id!=="L7")');event('change',{id:'',dataset:{lesson:'L12'}});assert.equal(mainWrites,writes);assert.equal(read('window.__doc.total'),528000);assert.equal(node('#selection-summary').textContent,'已選 16 堂');
@@ -50,7 +69,7 @@ assert(read('monthGrid("2026-12","schedule",["2026-12-22"])').includes('inert ar
 delete nodes['#issueDate-part-0'];delete nodes['#issueDate-part-1'];delete nodes['#issueDate-part-2'];
 click('issue');assert.equal(read('GP.enrollmentFirst(S,"EN-2")'),'2027-01-04');click('go-student');assert(html().includes('2027-01-04'));
 // R5: new/renewal zero is valid; excessive count is a persistent actual-state error.
-click('go-draft');change('scene','NEW');choose('EN-2','COURSE-2','pool:城門谷游泳池');
+click('go-draft');change('scene','NEW');choose('EN-2','COURSE-2','pool:'+encodeURIComponent('城門谷游泳池'));
 change('qty',4);change('known',0);assert.equal(read('window.__doc.total'),112000);assert.equal(read('opt.known'),0);
 change('known',5);assert.equal(read('opt.known'),5);assert.equal(read('window.__doc'),null);assert(html().includes('已安排課堂超過購買堂數'));
 change('known',4);assert(read('window.__doc'));assert(!html().includes('已安排課堂超過購買堂數'));
