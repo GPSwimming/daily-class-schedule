@@ -924,7 +924,9 @@
     frame.title = "收費、付款及會計工作台";
     frame.className = "billing-workbench-frame";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-downloads");
-    frame.src = new URL("billing-workbench/index.html?embedded=1", document.baseURI).href;
+    const billingUrl = new URL("billing-workbench/index.html?embedded=1", document.baseURI);
+    billingUrl.searchParams.set("v", APP_VERSION);
+    frame.src = billingUrl.href;
     billingWorkbenchFrame = frame;
     elements.moduleContent.replaceChildren(frame);
   }
@@ -1017,7 +1019,7 @@
       const dialog=document.createElement("dialog");dialog.id="billing-share-dialog";
       const title=document.createElement("h3");title.textContent="確認 WhatsApp 收件人";
       const detail=document.createElement("p");detail.textContent=contact.name+" · "+phone+"；請自行附加剛才儲存的 PDF。";
-      const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.textContent="開啟 WhatsApp";
+      const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.style.background="#25D366";link.style.color="#fff";link.style.borderColor="#25D366";link.textContent="開啟 WhatsApp";
       const cancel=document.createElement("button");cancel.type="button";cancel.textContent="關閉";cancel.addEventListener("click",closeBillingShare);
       dialog.append(title,detail,link,cancel);document.body.append(dialog);dialog.showModal();return;
     }
