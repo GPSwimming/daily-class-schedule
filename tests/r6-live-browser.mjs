@@ -105,6 +105,50 @@ try{
   await pdf.destroy();
   console.log('PASS '+template+' confirmed synthetic invoice: native Chromium A4 PDF, one page, customer payment wording, invoice number and amount');
  }
+ // Historical selection is always a draft, even when the NEW service is enabled.
+ const now=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const startYear=Number(now.slice(0,4))-(Number(now.slice(5,7))<4?1:0);
+ const lesson=(id,year,course='Test Course A',fee=28000,review=false)=>({id,studentId:'test-student',date:year+'-04-01',course,ratio:course.endsWith('A')?'1:1':'1:2',fee,review,start:'16:00',end:'17:00',status:'present'});
+ const lessons=[startYear,startYear-1].flatMap(y=>[lesson('a'+y,y),lesson('b'+y,y),lesson('c'+y,y,'Test Course B',35000),lesson('free'+y,y,'Test Course A',0),lesson('review'+y,y,'Test Course A',null,true)]);
+ for(const width of [1280,390]){
+  await printPage.setViewportSize({width,height:900});
+  await printPage.goto(url+'billing-workbench/index.html');
+  await printPage.evaluate(({data,lessons})=>window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,data:{type:'gp-billing-data',revision:data.revision,catalog:data.suite.catalog.courses,pools:data.suite.poolLocations,students:data.students,payments:data.suite.payments,lessons,invoices:[],ready:true}})),{data,lessons});
+  if(width===390)await printPage.locator('#mobile-nav').selectOption('draft');else await printPage.locator('#nav [data-action="go-draft"]').click();
+  await printPage.locator('#scene').selectOption('PURSUE');
+  await printPage.locator('#courseId').selectOption({label:'Test Course A'});
+  await printPage.locator('#poolId').selectOption({label:'TestPool'});
+  await printPage.locator('#enrollmentId').selectOption('en-a');
+  for(const [mode,year,historical] of [['normal',startYear,false],['H03',startYear-1,false],['H02',startYear,true],['H01',startYear-1,true]]){
+   await printPage.locator('#mode').selectOption(mode);
+   assert.equal(await printPage.locator('[data-lesson]').count(),4);
+   assert.equal(await printPage.locator('[data-lesson]:enabled').count(),3);
+   assert.equal(await printPage.locator('[data-lesson]:checked').count(),0);
+   await printPage.locator('[data-action="pursuit-all"]').click();
+   assert.equal(await printPage.locator('[data-lesson]:checked').count(),3);
+   assert.equal(await printPage.locator('#issue-button').isEnabled(),false);
+   assert.match(await printPage.locator('#draft-summary').textContent(),/910\.00/);
+   assert.equal(await printPage.locator('[data-lesson="free'+year+'"]').count(),0);
+   for(const template of ['T02','T03']){
+    await printPage.locator('#template').selectOption(template);
+    const toggle=printPage.locator('[data-action="pursuit-date-only"]');
+    if(await toggle.getAttribute('aria-pressed')==='true')await toggle.click();
+    assert.match(await printPage.locator('.doc-table').textContent(),/16:00-17:00/);
+    await toggle.click();
+    assert.doesNotMatch(await printPage.locator('.doc-table').textContent(),/16:00-17:00/);
+    assert.equal(await printPage.locator('.date-token').count(),2);
+    assert.match(await printPage.locator('.doc-table').textContent(),new RegExp(year+'-04-01'));
+    assert.equal(await printPage.locator('#layout-error').count(),0);
+    assert.equal(await printPage.locator('.signature-block .chop').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+    if(historical)assert.match(await printPage.locator('.paper').textContent(),/核對總額/);
+   }
+   assert.equal(await printPage.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+3),true);
+   await printPage.locator('[data-action="pursuit-none"]').click();
+   assert.equal(await printPage.locator('[data-lesson]:checked').count(),0);
+   assert.equal(await printPage.locator('.paper').count(),0);
+   console.log('PASS historical mode '+mode+' at '+width+'px, both templates and draft-only gate');
+  }
+ }
  await printContext.close();
  assert.deepEqual(errors,[]);assert.equal(writes,0);assert.equal(issues,1);console.log('PASS no source data writes; issue tested against synthetic gateway only');
 }finally{await browser?.close();server?.kill()}
