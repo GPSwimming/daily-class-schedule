@@ -2535,3 +2535,5 @@ body.billing-workbench-inline .module-content {margin:0;gap:0;}
 .billing-pdf-dialog[open]{display:grid;gap:10px}
 .billing-pdf-dialog .button{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;text-align:center}
 .billing-pdf-dialog p{margin:0;overflow-wrap:anywhere}
+
+.billing-pdf-dialog .billing-reset-confirm{background:#b42318;border-color:#b42318;color:#fff}

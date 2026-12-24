@@ -90,7 +90,8 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;bo
 .doc-table .date-token{max-width:100%;white-space:nowrap}
 @media(max-width:700px){.invoice-actions button,.pursuit-controls button,.row.actions button{min-height:44px}.invoice-actions{max-width:100%}.form select,.form input:not([type=checkbox]):not([type=radio]){font-size:16px}.pursuit-row{min-height:44px}.printpanel .row.spread h2{margin:0}.printpanel .row.spread{margin-bottom:8px}.form,.grid,.two{min-width:0}}
 @media print{.page-viewport{width:auto!important;height:auto!important;overflow:visible!important;margin:0!important}.pages{width:210mm!important;transform:none!important}}
-.invoice-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.whatsapp-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#25D366;color:#fff;font-weight:700;border-color:#25D366;border-radius:6px;white-space:nowrap;min-height:38px}.whatsapp-button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}.whatsapp-button:hover{background:#1DB954;color:white}.whatsapp-help{padding:10px;border:1px solid var(--line);border-radius:6px}.whatsapp-help a{display:inline-block;color:#126344;font-weight:700;padding:6px}.pursuit-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}.pursuit-controls{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;margin-left:auto}.pursuit-controls button{border-radius:8px;padding:6px 8px;font-size:12px;min-height:32px;white-space:nowrap}.pursuit-controls button[aria-pressed="true"]{background:#e3f2f7;border-color:#20779a;color:#12566f}.date-token{white-space:nowrap;display:inline-block}.pursuit-list{display:grid;gap:8px}.pursuit-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;font-size:13px;font-weight:400;min-width:0}.pursuit-row input{margin:0}.pursuit-info{min-width:0;overflow-wrap:anywhere}.pursuit-fee{white-space:nowrap;text-align:right;font-weight:700}.pursuit-tags{display:inline;margin-left:4px}.pursuit-tags .payment-tag{vertical-align:middle;white-space:nowrap;margin-right:2px;padding:2px 3px}.payment-tag{display:inline-flex;align-items:center;font-size:11px;font-weight:700;line-height:1.3;padding:3px 7px;border-radius:999px;background:#eee4f5;color:#684684}.payment-tag.confirmed,.payment-tag.bank{background:#f8ded9;color:#97463b}.payment-tag.neutral{background:#edf0f1;color:#53636b}.pursuit-row:has(input:checked){border-color:#287b9b;background:#eff8fb}
+.invoice-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.share-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#196785;color:#fff;font-weight:600;border:1px solid #196785;border-radius:7px;white-space:nowrap;min-height:44px;padding:9px 15px}.share-button svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}.share-button:hover{background:#14536d;color:white}.reset-button{color:#fff;background:#b42318;border-color:#b42318;border-radius:7px;min-height:44px}.reset-button:hover{background:#912018;color:#fff}.home-actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}@media(max-width:700px){.home-actions{width:100%}}
+
 @media(max-width:430px){.pursuit-row{gap:6px;padding:7px 7px;font-size:13px}.pursuit-fee{font-size:13px}}
 @media(max-width:560px){.date-segments input{font-size:16px!important}}
 
@@ -385,7 +386,7 @@ function table(headers,rows){return '<div class="scroll"><table class="data"><th
 const panel=(title,body,cls='')=>'<section class="panel '+cls+'"><h2>'+title+'</h2>'+body+'</section>';
 const inlineMode=new URLSearchParams(window.location?.search||'').get('embedded')==='1';
 
-function heading(title,desc){return '<div class="heading"><div><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="row">'+(page==='home'?btn('返回泳堂管家主頁','exit-workbench'):btn('返回總覽','go-home'))+'</div></div>'}
+function heading(title,desc){return '<div class="heading"><div><h1>'+title+'</h1><p class="muted">'+desc+'</p></div><div class="row '+(page==='home'?'home-actions':'')+'">'+(page==='home'?btn('返回泳堂管家主頁','exit-workbench')+(!previewOnly&&liveReady?btn('重置','reset-billing','reset-button'):''):btn('返回總覽','go-home'))+'</div></div>'}
 function flash(msg){message=msg;const out=$('#message');if(out)out.textContent=msg}
 function go(p){closeDate();if(p==='parent'){auxDates.payDate=G.DAY;delete dateRaw.payDate}if(p==='receipts'){auxDates.receiptDate=G.DAY;delete dateRaw.receiptDate}page=p;message='';render();window.scrollTo({top:0,behavior:'instant'})}
 function nav(){ $('#nav').innerHTML=navs.map(([k,v],i)=>btn((i+1)+'. '+v,'go-'+k,page===k?'active':'')).join('');$('#mobile-nav').innerHTML=navs.map(([k,v])=>'<option value="'+k+'" '+(page===k?'selected':'')+'>'+v+'</option>').join('')}
@@ -582,8 +583,8 @@ function sampleDraft(){let base={mode:'normal',qty:12,known:3,first:'2027-01-04'
 }
 function templates(){let d=sampleDraft();let i={...d,no:'SAMPLE-INV20270001',paid:documentKind==='OR'?d.total:0};let receiptDemo=documentKind==='OR'?{no:'SAMPLE-OR20270001/FPS',amount:d.total,date:G.DAY,issued:G.DAY,route:'FPS',balance:0}:null;let doc=G.dto(i,receiptDemo);if(stressCount>1)doc.items=Array.from({length:stressCount},(_,j)=>({...doc.items[j%doc.items.length],name:doc.items[j%doc.items.length].name+' '+(j+1)})),doc.total=doc.items.reduce((a,x)=>a+x.total,0),doc.remaining=doc.kind==='INV'?doc.total:0;return heading('單據範本設定及16款預覽','八種資料情景 × 兩種文件；T02 / T03 與品牌身份獨立切換。')+'<div class="two">'+panel('預覽控制','<div class="form">'+select('sampleScene',sampleScene,Object.entries(sampleNames),'收費情景')+select('documentKind',documentKind,[['INV','Invoice'],['OR','Official Receipt（示範）']],'文件類型')+select('template',opt.template,[['T02','T02 原 Logo 式'],['T03','T03 簡潔式']],'版面')+select('identity',opt.identity,[['academy','菁英游泳會'],['legal','菁英運動（國際）有限公司']],'對外名稱')+select('stressCount',stressCount,[1,2,4,8,20].map(x=>[x,x+'項']),'排版壓力測試')+select('termCount',termCount,[0,2,6,8,12].map(x=>[x,x+'條']),'條款（樣本）')+'<div class="warn">V8 圓印、Logo 使用原母版資產；OR 排版仍屬待確認。正式條款未提供，樣本不得發出。可用列印保存樣本 PDF。</div></div>')+previewPanel('動態 A4 預覽',doc,true)+'</div>'}
 function whatsappPhone(value){let v=String(value||'').trim().replace(/[\s()\-.]/g,'').replace(/^00/,'+');if(/^[2-9][0-9]{7}$/.test(v))v='+852'+v;return /^\+[1-9][0-9]{7,14}$/.test(v)?v:''}
-function whatsappButton(doc){const icon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.8 11.8a8.8 8.8 0 0 1-13 7.7L3 21l1.5-4.7A8.8 8.8 0 1 1 20.8 11.8Z"/><path d="M8 7.7c-.6.4-.8 1-.5 1.9 1 2.9 3.4 5.3 6.3 6.3.9.3 1.5.1 1.9-.5l.7-1.1-3-1.5-.8 1c-1.4-.7-2.6-1.9-3.3-3.3l1-.8-1.5-3-1 .9Z"/></svg>';return btn(icon+'<span>WhatsApp</span>','whatsapp','whatsapp-button','aria-label="WhatsApp" '+(whatsappPhone(doc.phone)?'':'disabled title="請先補充有效 WhatsApp 號碼"'))}
-function previewPanel(title,doc,print){if(previewOnly&&doc)doc={...doc,official:false};window.__doc=doc;return '<section class="panel printpanel"><div class="row spread no-print"><h2>'+title+'</h2>'+(doc?'<div class="invoice-actions">'+(doc.kind==='INV'?whatsappButton(doc):'')+btn('列印','print')+'</div>':'')+'</div>'+(doc?'<p class="note no-print">A4 210 × 297 mm · '+(doc.official?'正式單據':'草稿 · 未正式發出')+'</p><div id="whatsapp-help" class="no-print" hidden></div><div class="docbox" id="docbox"><div class="page-viewport"><div class="pages" id="pages"></div></div></div>':'<p class="muted">完成上一個步驟後顯示單據。</p>')+'</section>'}
+function shareButton(){const icon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>';return btn(icon+'<span>分享</span>','share','share-button','aria-label="分享"')}
+function previewPanel(title,doc,print){if(previewOnly&&doc)doc={...doc,official:false};window.__doc=doc;return '<section class="panel printpanel"><div class="row spread no-print"><h2>'+title+'</h2>'+(doc?'<div class="invoice-actions">'+shareButton()+'</div>':'')+'</div>'+(doc?'<p class="note no-print">A4 210 × 297 mm · '+(doc.official?'正式單據':'草稿 · 未正式發出')+'</p><div id="pdf-share-status" class="no-print" hidden></div><div class="docbox" id="docbox"><div class="page-viewport"><div class="pages" id="pages"></div></div></div>':'<p class="muted">完成上一個步驟後顯示單據。</p>')+'</section>'}
 function render(){datePopup=null;gesture=null;window.__doc=null;nav();document.body?.classList?.toggle('portal-view',page==='portal');$('#main').innerHTML=({portal:home,home,draft:modernDraft,parent:liveParent,verify:()=>deferred('管理員核實','付款憑證核實待開放。'),receipts:()=>deferred('Official Receipt','正式收據待確認規則。'),student:liveStudent,journal:()=>deferred('會計分錄','稍後優化。'),bank:()=>deferred('銀行對賬','稍後優化。'),audit:()=>deferred('審計及匯出','稍後優化。'),templates:liveTemplates}[page]||home)();if(window.__doc)renderDoc(window.__doc);if(!$('#message'))$('#main').insertAdjacentHTML('beforeend','<div class="status" id="message">'+esc(message)+'</div>')}
 const company=d=>d.identity==='legal'?{cn:'菁英運動（國際）有限公司',en:'Genius-Pro Sports International Company Limited'}:{cn:'菁英游泳會',en:'Genius-Pro Swimming Academy'};
 function docHead(d,continued=false){let c=company(d),title=d.kind==='OR'?'OFFICIAL RECEIPT':'INVOICE',cn=d.kind==='OR'?'正式收據':'賬單', status=d.kind==='OR'?'已收款 PAYMENT RECEIVED':d.status;let contact='TEL: +852 9288 3320 ・ WEB: www.gpswimming.com',address='ADDRESS: 葵涌葵興路 93–97 號葵俊苑葵豐閣28樓04室';
@@ -728,7 +729,7 @@ function pdfFromPages(images){
 let exporting=false;
 async function exportBillingPdf(d,action){
  if(exporting)return;exporting=true;
- const help=$('#whatsapp-help');help.hidden=false;help.textContent='正在生成 PDF…';
+ const help=$('#pdf-share-status');help.hidden=false;help.textContent='正在生成 PDF…';
  try{
    const container=$('#pages');if(document.fonts?.ready)await document.fonts.ready;
    await Promise.all([...container.querySelectorAll('img')].map(img=>img.decode?img.decode():Promise.resolve()));
@@ -738,7 +739,7 @@ async function exportBillingPdf(d,action){
    const pages=$('#pages');pages.style.transform='none';
    let bytes;try{bytes=pdfFromPages([...pages.querySelectorAll('.paper')].map(pageRaster))}finally{scale()}
    if(bytes.length>30*1024*1024)throw Error('PDF 太大，請分批開單。');
-   window.parent.postMessage({type:'gp-billing-pdf',action,studentId:d.studentId,studentNo:d.studentNo,phone:whatsappPhone(d.phone),official:d.official===true,no:d.no,bytes:bytes.buffer},new URL(location.href).origin,[bytes.buffer]);
+   window.parent.postMessage({type:'gp-billing-pdf',action,studentId:d.studentId,studentNo:d.studentNo,official:d.official===true,no:d.no,bytes:bytes.buffer},new URL(location.href).origin,[bytes.buffer]);
    help.textContent='PDF 已生成，請在分享視窗選擇操作。';
  }catch(err){help.textContent=err.message+'；可重新計算後重試。';flash(err.message)}
  finally{exporting=false}
@@ -775,6 +776,7 @@ document.addEventListener('change',e=>{let t=e.target,id=t.name==='singleType'?'
 });
 document.addEventListener('click',e=>{let b=e.target.closest('[data-action]');if(!b)return;let a=b.dataset.action;if(a.startsWith('go-')){if(a==='go-draft'){opt={...fresh(),template:opt.template,identity:opt.identity};delete dateRaw.first;delete dateRaw.issueDate}return go(a.slice(3))}try{
  if(a==='exit-workbench')return exitWorkbench();
+ if(a==='reset-billing'){if(!liveReady||previewOnly||busy)return;window.parent.postMessage({type:'gp-billing-reset-dialog'},new URL(location.href).origin);return}
  if(a==='reload-live'){window.parent.postMessage({type:'gp-billing-ready'},new URL(location.href).origin);return}
  if(a==='from-student')return openStudentContext(b.dataset.id,b.dataset.scene,b.dataset.enrollment);
  if(handleCalendarAction(a,b))return;
@@ -796,14 +798,12 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-action]');if
   window.parent.postMessage({type:'gp-billing-issue',requestId:pendingRequest.id,input},new URL(location.href).origin);return
  }
  if(a==='choose-invoice'){curId=b.dataset.id;go('parent');return}
- if(a==='whatsapp'||a==='print'){
+ if(a==='share'){
    if($('#layout-error'))throw Error('超長內容排版尚待完成');
    const d=window.__doc;if(!d)throw Error('請先完成單據預覽');
-   if(a==='whatsapp'&&!whatsappPhone(d.phone))throw Error('請先確認學生 WhatsApp 號碼');
    if(inlineMode&&window.parent!==window){exportBillingPdf(d,a);return}
-   if(a==='print'){window.print();return}
-   // Standalone previews must not navigate to a real contact.
-   flash('請使用正式工作台的 PDF 分享功能。');return;
+   // Standalone preview has no authenticated parent: offer browser print only.
+   window.print();return;
  }
  }catch(err){flash(err.message)}});
 function applyTimeChange(t){
@@ -903,7 +903,7 @@ window.addEventListener('message',event=>{
  if(x.type==='gp-billing-issued'&&busy&&x.invoice?.official===true){
   busy=false;pendingRequest=null;S.invoices=[x.invoice,...S.invoices.filter(i=>i.id!==x.invoice.id)];curId=x.invoice.id;go('parent');flash('正式 Invoice：'+x.invoice.no);return
  }
- if(x.type==='gp-billing-share-error'){const help=$('#whatsapp-help');if(help){help.hidden=false;help.textContent=x.message}flash(x.message);return}
+ if(x.type==='gp-billing-share-error'){const help=$('#pdf-share-status');if(help){help.hidden=false;help.textContent=x.message}flash(x.message);return}
  if(x.type==='gp-billing-error'){
   busy=false;if(x.issue){refreshDraftPreview();flash(x.message);return}
   liveReady=backendReady=false;connectionNote=x.message;$('#live-flag').textContent='未連接';render()

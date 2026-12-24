@@ -39,7 +39,7 @@ try{
    }
    return route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(r)});
   });
-  await context.addInitScript(()=>{if(window===window.top){Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'});Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{window.__sharedPdf=await files[0].arrayBuffer();window.__sharedName=files[0].name;}})}});
+  await context.addInitScript(()=>{if(window===window.top){Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:false}});Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'});Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{window.__sharedPdf=await files[0].arrayBuffer();window.__sharedName=files[0].name;}})}});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('dialog',d=>d.accept());
   enabled=width===390;
   await page.goto(url);await page.locator('#admin-email').fill('synthetic@example.invalid');await page.locator('#admin-password').fill('synthetic-password');await page.locator('#auth-consent').check();await page.locator('#admin-login-submit').click();
@@ -52,6 +52,16 @@ try{
   assert.equal(await page.locator('.billing-workbench-frame').getAttribute('sandbox'),'allow-scripts allow-modals allow-downloads');
   assert.equal(await frame.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+3),true);
   const nav=async p=> width===390?frame.locator('#mobile-nav').selectOption(p):frame.locator('#nav [data-action="go-'+p+'"]').click();
+  await frame.getByRole('button',{name:'重置',exact:true}).click();
+  const reset=page.locator('#billing-reset-dialog');await reset.waitFor({state:'visible'});
+  assert.match(await reset.textContent(),/是否剷除 Invoice database 資料/);
+  await reset.getByRole('button',{name:'取消'}).click();
+  assert.equal(await reset.count(),0);
+  await frame.getByRole('button',{name:'重置',exact:true}).click();
+  await reset.getByRole('button',{name:'確認剷除'}).click();
+  assert.match(await reset.textContent(),/沒有刪除任何資料/);
+  await reset.getByRole('button',{name:'取消'}).click();
+  assert.equal(writes,0);
   await nav('draft');
   await frame.locator('#courseId').selectOption({label:'Test Course A'});
   await frame.locator('#poolId').selectOption({label:'TestPool'});
@@ -73,19 +83,18 @@ try{
    assert.match(await frame.locator('.paper').first().textContent(),/TEST-001/);
    assert.match(await frame.locator('.paper').first().textContent(),/草稿/);
    assert.match(await frame.locator('.paper').first().textContent(),/Synthetic invoice term one/);
-   assert.equal(await frame.getByRole('button',{name:'WhatsApp',exact:true}).isEnabled(),true);
-   const share=frame.getByRole('button',{name:'WhatsApp',exact:true});
-   assert.equal(await share.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(37, 211, 102)');
+   assert.equal(await frame.getByRole('button',{name:'分享',exact:true}).isEnabled(),true);
+   const share=frame.getByRole('button',{name:'分享',exact:true});
+   await page.mouse.move(0,0);
+   assert.equal(await share.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 103, 133)');
    assert.equal(await share.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
    assert.equal(await share.locator('svg').count(),1);
-   const shareBox=await share.boundingBox(),printBox=await frame.getByRole('button',{name:'列印',exact:true}).boundingBox();
-   assert.ok(shareBox.x<printBox.x&&Math.abs(shareBox.y-printBox.y)<4,'WhatsApp left of Print');
+   assert.equal(await frame.getByRole('button',{name:'列印',exact:true}).count(),0);
+   assert.equal(await frame.getByRole('button',{name:'WhatsApp',exact:true}).count(),0);
    await share.click();
    const confirmation=page.locator('#billing-share-dialog');
    await confirmation.waitFor({state:'visible'});
-   const href=await confirmation.getByRole('link',{name:'開啟 WhatsApp'}).getAttribute('href');
-   assert.equal(new URL(href).origin,'https://wa.me');
-   assert.equal(new URL(href).pathname,'/85291234567');
+   assert.equal(await confirmation.getByRole('link',{name:'開啟 WhatsApp'}).count(),0);
    await page.evaluate(()=>window.__sharedPdf=null);
    await confirmation.getByRole('button',{name:'分享 PDF'}).click();
    await page.waitForFunction(()=>window.__sharedPdf?.byteLength>0);
@@ -97,17 +106,25 @@ try{
    assert.equal(await page.evaluate(()=>window.__sharedName),'DRAFT.pdf');
    await confirmation.getByRole('button',{name:'關閉'}).click();
    await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
-   await frame.getByRole('button',{name:'列印',exact:true}).click();
+   await frame.getByRole('button',{name:'分享',exact:true}).click();
    await confirmation.waitFor({state:'visible'});
    assert.equal(await confirmation.getByRole('button',{name:'分享 PDF'}).isEnabled(),false);
    assert.match(await confirmation.getByRole('link',{name:'下載 PDF'}).getAttribute('href'),/^blob:/);
    assert.equal(await confirmation.getByRole('link',{name:'下載 PDF'}).getAttribute('download'),'DRAFT.pdf');
    await confirmation.getByRole('button',{name:'關閉'}).click();
    await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'}));
-   assert.equal(await frame.getByRole('button',{name:'列印',exact:true}).isVisible(),true);
+   assert.equal(await frame.getByRole('button',{name:'分享',exact:true}).isVisible(),true);
   }
   assert.equal(await frame.locator('#issue-button').isEnabled(),enabled);
-  if(enabled){await frame.locator('#issue-button').click();await frame.getByText('INVTEST0001',{exact:true}).first().waitFor();assert.equal(issues,1)}
+  if(enabled){await frame.locator('#issue-button').click();await frame.getByText('INVTEST0001',{exact:true}).first().waitFor();assert.equal(issues,1);
+   await frame.getByRole('button',{name:'分享',exact:true}).click();
+   const dlg=page.locator('#billing-share-dialog');await dlg.waitFor({state:'visible'});
+   await page.evaluate(()=>window.__sharedName=null);
+   await dlg.getByRole('button',{name:'分享 PDF'}).click();
+   await page.waitForFunction(()=>window.__sharedName==='INVTEST0001.pdf');
+   await dlg.getByRole('button',{name:'關閉'}).click();
+   assert.equal(issues,1);
+  }
   await nav('student');await frame.getByText('TEST-OLD',{exact:true}).waitFor();
   await nav('receipts');assert.match(await frame.locator('#main').textContent(),/未開放正式操作/);
   await nav('journal');assert.match(await frame.locator('#main').textContent(),/稍後優化/);
@@ -132,7 +149,7 @@ try{
   assert.match(await printPage.locator('.paper').textContent(),/FPS \/ PayMe \/ Alipay \/ Wechat/);
   assert.doesNotMatch(await printPage.locator('.paper').textContent(),/草稿|模擬/);
   await printPage.evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
-  await printPage.getByRole('button',{name:'列印',exact:true}).click();
+  await printPage.getByRole('button',{name:'分享',exact:true}).click();
   assert.equal(await printPage.evaluate(()=>window.__printCalls),1);
   const buffer=await printPage.pdf({path:'inline-print-'+template+'.pdf',preferCSSPageSize:true,printBackground:true});
   const pdf=await getDocument({data:new Uint8Array(buffer),useSystemFonts:true}).promise;
@@ -172,8 +189,8 @@ try{
    assert.equal(await printPage.locator('[data-lesson="free'+year+'"]').count(),0);
    for(const template of ['T02','T03']){
     await printPage.locator('#template').selectOption(template);
-    assert.equal(await printPage.getByRole('button',{name:'WhatsApp',exact:true}).isEnabled(),true);
-    assert.equal(await printPage.locator('.whatsapp-button svg').count(),1);
+    assert.equal(await printPage.getByRole('button',{name:'分享',exact:true}).isEnabled(),true);
+    assert.equal(await printPage.locator('.share-button svg').count(),1);
     const toggle=printPage.locator('[data-action="pursuit-date-only"]');
     if(await toggle.getAttribute('aria-pressed')==='true')await toggle.click();
     assert.match(await printPage.locator('.doc-table').textContent(),/16:00-17:00/);
