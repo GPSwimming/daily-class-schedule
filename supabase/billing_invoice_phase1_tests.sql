@@ -36,6 +36,12 @@ begin
  rejected:=false;begin perform public.swim_billing_issue_invoice(actor,'00000000-0000-4000-8000-000000000025',x||'{"qty":3,"expectedTotal":1}');exception when others then rejected:=true;end;if not rejected then raise exception 'Client price accepted';end if;
  rejected:=false;begin perform public.swim_billing_issue_invoice(actor,'00000000-0000-4000-8000-000000000026',x||'{"known":5}');exception when others then rejected:=true;end;if not rejected then raise exception 'Excess lessons accepted';end if;
  rejected:=false;begin perform public.swim_billing_issue_invoice('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000027',x);exception when insufficient_privilege then rejected:=true;end;if not rejected then raise exception 'Non-admin actor accepted';end if;
+ -- Independent year sequences based on document date, not creation date.
+ a:=public.swim_billing_issue_invoice(actor,'00000000-0000-4000-8000-000000000028',x||'{"issueDate":"2025-03-31"}');
+ b:=public.swim_billing_issue_invoice(actor,'00000000-0000-4000-8000-000000000029',x||'{"issueDate":"2025-04-01"}');
+ if a->>'no'<>'INV20250001' or b->>'no'<>'INV20260001' then raise exception 'Fiscal boundary failed'; end if;
+ b:=public.swim_billing_issue_invoice(actor,'00000000-0000-4000-8000-000000000030',x||'{"issueDate":"2025-03-30"}');
+ if b->>'no'<>'INV20250002' then raise exception 'Backdated issuance order failed'; end if;
  if (select to_jsonb(s) from public.swim_app_data s) is distinct from original then raise exception 'Source changed';end if;
  begin update public.swim_billing_invoice set document='{}';raise exception 'Service update unexpectedly allowed';exception when insufficient_privilege then null;end;
  begin delete from public.swim_billing_invoice;raise exception 'Service delete unexpectedly allowed';exception when insufficient_privilege then null;end;
