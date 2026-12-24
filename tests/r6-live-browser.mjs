@@ -30,6 +30,8 @@ try{
     case 'data-read':r={data,syncProtocol:2};break;
     case 'data-status':r={revision:data.revision,updatedAt:data.updated_at,syncProtocol:2};break;
     case 'billing-list':r={ready:enabled,invoices};break;
+    case 'billing-reset-preview':r={ready:false,count:invoices.length,message:'沒有已批准的測試單據。'};break;
+    case 'billing-reset':throw Error('Unexpected destructive action');
     case 'billing-issue':{
       assert.ok(enabled); const x=b.input;assert.equal(x.studentId,'test-student');assert.equal(x.enrollmentId,'en-b');assert.equal(x.expectedTotal,140000);assert.equal(x.qty,4);assert.equal(x.known,0);
       issues++;const i={id:b.requestId,student:{id:x.studentId,name:'Synthetic student',guardian:'Synthetic guardian',studentNo:'TEST-001',phone:'12345678'},no:'INVTEST0001',official:true,invoiceTerms:data.suite.settings.companyProfile.invoiceTerms,scene:'NEW',qty:4,scheduled:0,total:140000,paid:0,template:x.template,identity:x.identity,effective:x.issueDate,items:[{name:'Test Course B',qty:4,fee:35000,total:140000,detail:['課堂日期待確認','課堂地點 : 待確認','課堂模式 : 1:2']}]};invoices=[i];r={invoice:i};break;
@@ -58,7 +60,8 @@ try{
   await reset.getByRole('button',{name:'取消'}).click();
   assert.equal(await reset.count(),0);
   await frame.getByRole('button',{name:'重置',exact:true}).click();
-  await reset.getByRole('button',{name:'確認剷除'}).click();
+  await reset.getByText('沒有刪除任何資料。',{exact:false}).waitFor();
+  assert.equal(await reset.getByRole('button',{name:'確認剷除'}).isEnabled(),false);
   assert.match(await reset.textContent(),/沒有刪除任何資料/);
   await reset.getByRole('button',{name:'取消'}).click();
   assert.equal(writes,0);
@@ -208,6 +211,36 @@ try{
    assert.equal(await printPage.locator('.paper').count(),0);
    console.log('PASS historical mode '+mode+' at '+width+'px, both templates and draft-only gate');
   }
+ }
+ // Enabled history: test all four modes using isolated, unpaid and paid
+ // fixture allocations. Never send any real request or share to a real recipient.
+ for(const width of [1280,390,320]){
+  await printPage.setViewportSize({width,height:900});
+  await printPage.goto(url+'billing-workbench/index.html');
+  await printPage.evaluate(({data,lessons})=>{
+   const students=data.students.map(s=>({...s,prepaid:0,remaining:0}));
+   const paidLessons=lessons.filter(l=>l.id.startsWith('c')).map(l=>({id:l.id,studentId:l.studentId,fee:l.fee,channel:'FPS'}));
+   window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,data:{type:'gp-billing-data',revision:data.revision,catalog:data.suite.catalog.courses,pools:data.suite.poolLocations,students,payments:[],lessons,invoices:[],ready:true,historyReady:true,generation:0,backdateReady:true,paidLessons}}));
+  },{data,lessons});
+  if(width<=700)await printPage.locator('#mobile-nav').selectOption('draft');else await printPage.locator('#nav [data-action="go-draft"]').click();
+  await printPage.locator('#scene').selectOption('PURSUE');
+  await printPage.locator('#courseId').selectOption({label:'Test Course A'});
+  await printPage.locator('#poolId').selectOption({label:'TestPool'});
+  await printPage.locator('#enrollmentId').selectOption({label:'Synthetic student'});
+  for(const [mode,paid] of [['normal',false],['H03',false],['H02',true],['H01',true]]){
+   await printPage.locator('#mode').selectOption(mode);
+   await printPage.locator('[data-action="pursuit-all"]').click();
+   assert.equal(await printPage.locator('[data-lesson]:checked').count(),paid?1:2);
+   assert.equal(await printPage.locator('#issue-button').isEnabled(),true);
+   for(const template of ['T02','T03']){
+    await printPage.locator('#template').selectOption(template);
+    assert.equal(await printPage.locator('#issue-button').isEnabled(),true);
+    assert.equal(await printPage.locator('#layout-error').count(),0);
+    assert.equal(await printPage.getByRole('button',{name:'分享',exact:true}).isEnabled(),true);
+   }
+   if(paid){await printPage.locator('#route').selectOption('PM');assert.equal(await printPage.locator('#issue-button').isEnabled(),false);}
+  }
+  console.log('PASS verified historical issuance gates at '+width+'px');
  }
  // Real pagination at phone/desktop widths, with many dates in ONE item.
  for(const width of [320,390,1280])for(const template of ['T02','T03']){
