@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 const url='http://127.0.0.1:4191/';
 const data={revision:48,updated_at:new Date().toISOString(),students:[
- {id:'test-student',name:'Synthetic student',guardianName:'Synthetic guardian',studentNumber:'TEST-001',whatsapp:'12345678',roomId:'pool:testpool',roomName:'TestPool',status:'active',enrollmentStatus:'paid',remaining:2,prepaid:4,unpaidLessons:1,enrollments:[{id:'en-a',courseName:'Test Course A',classSize:'1:1',ageGroup:'6 - 11',netFee:280},{id:'en-b',courseName:'Test Course B',classSize:'1:2',ageGroup:'6 - 11',netFee:350}]}
+ {id:'test-student',name:'Synthetic student',guardianName:'Synthetic guardian',studentNumber:'TEST-001',whatsapp:'+85291234567',roomId:'pool:testpool',roomName:'TestPool',status:'active',enrollmentStatus:'paid',remaining:2,prepaid:4,unpaidLessons:1,enrollments:[{id:'en-a',courseName:'Test Course A',classSize:'1:1',ageGroup:'6 - 11',netFee:280},{id:'en-a2',courseName:'Test Course A',classSize:'1:2',ageGroup:'6 - 11',netFee:240},{id:'en-b',courseName:'Test Course B',classSize:'1:2',ageGroup:'6 - 11',netFee:350}]}
 ],suite:{settings:{brandName:'Synthetic swim club',companyProfile:{invoiceTerms:'1. Synthetic invoice term one.\n2. Synthetic invoice term two.'},coachName:'Test coach',accountType:'游泳學校'},lessonBookings:[],payments:[{id:'old',studentId:'test-student',amount:1120,lessons:4,date:'2026-01-01',method:'FPS',receiptNo:'TEST-OLD'}],accounts:[],poolLocations:[{id:'pool1',pool:'TestPool',poolType:'public'},{id:'pool2',pool:'PrivatePool',poolType:'private'}],courses:[],rooms:[],hiddenReferenceCourses:[],catalog:{courses:[{name:'Test Course A',ageGroup:'6 - 11',classSize:'1:1',duration:60,fee:280},{name:'Test Course B',ageGroup:'6 - 11',classSize:'1:2',duration:60,fee:350}],locations:[]},bookingOptions:{},studentNumberCounters:{},manualItems:[],products:[],announcements:[]}};
 let browser,server,issues=0,writes=0,invoices=[],enabled=false,errors=[];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -52,6 +52,13 @@ try{
   assert.equal(await frame.locator('body').evaluate(e=>e.scrollWidth<=innerWidth+3),true);
   const nav=async p=> width===390?frame.locator('#mobile-nav').selectOption(p):frame.locator('#nav [data-action="go-'+p+'"]').click();
   await nav('draft');
+  await frame.locator('#courseId').selectOption({label:'Test Course A'});
+  await frame.locator('#poolId').selectOption({label:'TestPool'});
+  await frame.locator('#enrollmentId').selectOption({label:'Synthetic student'});
+  assert.equal(await frame.locator('#enrollmentId option').count(),2);
+  assert.equal(await frame.locator('#issue-button').isEnabled(),false);
+  await frame.locator('#billingVariant').selectOption('en-a');
+  assert.match(await frame.locator('#draft-summary').textContent(),/3,360\.00/);
   await frame.locator('#courseId').selectOption({label:'Test Course B'});
   await frame.locator('#poolId').selectOption({label:'TestPool'});
   await frame.locator('#enrollmentId').selectOption({value:'en-b'});
@@ -65,6 +72,8 @@ try{
    assert.match(await frame.locator('.paper').first().textContent(),/TEST-001/);
    assert.match(await frame.locator('.paper').first().textContent(),/草稿/);
    assert.match(await frame.locator('.paper').first().textContent(),/Synthetic invoice term one/);
+   assert.equal(await frame.getByRole('button',{name:'WhatsApp',exact:true}).isEnabled(),true);
+   assert.equal(await frame.getByRole('button',{name:'列印',exact:true}).isVisible(),true);
   }
   assert.equal(await frame.locator('#issue-button').isEnabled(),enabled);
   if(enabled){await frame.locator('#issue-button').click();await frame.getByText('INVTEST0001',{exact:true}).first().waitFor();assert.equal(issues,1)}
@@ -92,7 +101,7 @@ try{
   assert.match(await printPage.locator('.paper').textContent(),/FPS \/ PayMe \/ Alipay \/ Wechat/);
   assert.doesNotMatch(await printPage.locator('.paper').textContent(),/草稿|模擬/);
   await printPage.evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
-  await printPage.getByRole('button',{name:'列印／儲存 PDF',exact:true}).click();
+  await printPage.getByRole('button',{name:'列印',exact:true}).click();
   assert.equal(await printPage.evaluate(()=>window.__printCalls),1);
   const buffer=await printPage.pdf({path:'inline-print-'+template+'.pdf',preferCSSPageSize:true,printBackground:true});
   const pdf=await getDocument({data:new Uint8Array(buffer),useSystemFonts:true}).promise;
@@ -118,7 +127,7 @@ try{
   await printPage.locator('#scene').selectOption('PURSUE');
   await printPage.locator('#courseId').selectOption({label:'Test Course A'});
   await printPage.locator('#poolId').selectOption({label:'TestPool'});
-  await printPage.locator('#enrollmentId').selectOption('en-a');
+  await printPage.locator('#enrollmentId').selectOption({label:'Synthetic student'});
   for(const [mode,year,historical] of [['normal',startYear,false],['H03',startYear-1,false],['H02',startYear,true],['H01',startYear-1,true]]){
    await printPage.locator('#mode').selectOption(mode);
    assert.equal(await printPage.locator('[data-lesson]').count(),4);
