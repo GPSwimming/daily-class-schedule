@@ -42,8 +42,7 @@ begin
   end if;
   qty := (input->>'qty')::integer; known := (input->>'known')::integer; day := (input->>'issueDate')::date;
   fy := extract(year from day)::integer + case when extract(month from day)>=4 then 1 else 0 end;
-  if qty not between 1 and 999 or known not between 0 and qty or day>hk_today
-    or fy<>(extract(year from hk_today)::integer+(case when extract(month from hk_today)>=4 then 1 else 0 end)) then
+  if qty not between 1 and 999 or known not between 0 and qty or day>hk_today or day<date '2000-01-01' then
     raise exception 'Invalid dates or quantities' using errcode='22023';
   end if;
   if qty=1 and coalesce(input->>'singleType','') not in ('trial','perLesson') then
@@ -123,4 +122,9 @@ begin
 end $$;
 revoke all on function public.swim_billing_issue_invoice(uuid,uuid,jsonb) from public, anon, authenticated;
 grant execute on function public.swim_billing_issue_invoice(uuid,uuid,jsonb) to service_role;
+-- Capability is true only where this revision of the function has been installed.
+create or replace function public.swim_billing_backdate_ready()
+returns boolean language sql stable security invoker set search_path=pg_catalog as $$ select true $$;
+revoke all on function public.swim_billing_backdate_ready() from public,anon,authenticated;
+grant execute on function public.swim_billing_backdate_ready() to service_role;
 commit;

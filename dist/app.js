@@ -901,7 +901,10 @@
   let billingWorkbenchFrame = null;
   let billingStudentContext = "";
   let billingIssuing = false;
+  let billingContacts = new Map();
+  function closeBillingShare(){document.getElementById?.("billing-share-dialog")?.remove?.();}
   function closeBillingWorkbench() {
+    closeBillingShare();billingContacts.clear();
     billingWorkbenchFrame?.remove();
     billingWorkbenchFrame = null;
     document.body.classList.remove("billing-workbench-inline");
@@ -992,10 +995,13 @@
         enrollments:(s.enrollments || []).map(e => ({id:e.id,courseName:e.courseName,netFee:e.netFee,classSize:e.classSize,ageGroup:e.ageGroup,firstDate:e.firstDate}))
       }));
       const payments=(suite.payments||[]).map(p=>({id:p.id,studentId:p.studentId,date:p.date,amount:p.amount,method:p.method,lessons:p.lessons,receiptNo:p.receiptNo}));
-      let invoices=[],ready=false;
-      try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;} catch {}
+      billingContacts=new Map();
+      const duplicateContactIds=new Set();
+      for(const s of data.students){const no=String(s.studentNumber||"");if(!no||duplicateContactIds.has(no))continue;if(billingContacts.has(no)){billingContacts.delete(no);duplicateContactIds.add(no);continue;}billingContacts.set(no,{name:String(s.name||""),phone:window.SwimPhone.normalizeExisting(s.whatsapp)});}
+      let invoices=[],ready=false,backdateReady=false;
+      try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;backdateReady=result.backdateReady===true;} catch {}
       const studentId=billingStudentContext; billingStudentContext="";
-      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
+      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,backdateReady,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
     } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
   }
   if(typeof window.addEventListener==="function") window.addEventListener("message",async event=>{
@@ -1003,6 +1009,18 @@
     if(!frame || event.source!==frame.contentWindow || event.origin!=="null" || !currentBillingFrame(frame)) return;
     if(event.data?.type==="gp-billing-exit") return showHome();
     if(event.data?.type==="gp-billing-ready") return sendBillingData(frame);
+    if(event.data?.type==="gp-billing-whatsapp"){
+      const contact=billingContacts.get(String(event.data.studentNo||""));
+      const phone=window.SwimPhone.normalizeExisting(event.data.phone);
+      if(!contact?.phone||phone!==contact.phone) return frame.contentWindow.postMessage({type:"gp-billing-share-error",message:"聯絡號碼未能核對，請重新讀取學生資料。"},"*");
+      closeBillingShare();
+      const dialog=document.createElement("dialog");dialog.id="billing-share-dialog";
+      const title=document.createElement("h3");title.textContent="確認 WhatsApp 收件人";
+      const detail=document.createElement("p");detail.textContent=contact.name+" · "+phone+"；請自行附加剛才儲存的 PDF。";
+      const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.textContent="開啟 WhatsApp";
+      const cancel=document.createElement("button");cancel.type="button";cancel.textContent="關閉";cancel.addEventListener("click",closeBillingShare);
+      dialog.append(title,detail,link,cancel);document.body.append(dialog);dialog.showModal();return;
+    }
     if(event.data?.type!=="gp-billing-issue" || billingIssuing) return;
     billingIssuing=true;
     try {
