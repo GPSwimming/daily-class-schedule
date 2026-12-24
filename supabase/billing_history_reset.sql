@@ -25,6 +25,11 @@ revoke all on public.swim_billing_generation,public.swim_billing_lesson_link,pub
 grant select on public.swim_billing_generation,public.swim_billing_lesson_link,public.swim_billing_paid_lesson to service_role;
 grant insert on public.swim_billing_lesson_link to service_role;
 
+create or replace function public.swim_billing_backdate_ready()
+returns boolean language sql stable security invoker set search_path=pg_catalog as $$ select true $$;
+revoke all on function public.swim_billing_backdate_ready() from public,anon,authenticated;
+grant execute on function public.swim_billing_backdate_ready() to service_role;
+
 create or replace function public.swim_billing_history_status()
 returns jsonb language sql stable security invoker set search_path=pg_catalog,public as $$
  select jsonb_build_object('generation',generation,'historyReady',true,'paidLessons',
@@ -96,7 +101,7 @@ begin
   att:=b->'attendance'->sid;
   if coalesce(att->>'leave','false')='true' or not coalesce(att->>'status'='present' or (att->>'status'='absent' and att->>'deduct'='true'),false) then raise exception 'Lesson not chargeable';end if;
   lesson_day:=(b->>'date')::date;
-  if lesson_day>today or extract(year from lesson_day)::int+case when extract(month from lesson_day)>=4 then 1 else 0 end<>target then raise exception 'Lesson not in selected fiscal year';end if;
+  if lesson_day>today or (extract(year from lesson_day)::int+(case when extract(month from lesson_day)>=4 then 1 else 0 end))<>target then raise exception 'Lesson not in selected fiscal year';end if;
   select value into h from jsonb_array_elements(coalesce(st->'history','[]')) with ordinality x(value,ord)
    where value->>'bookingId'=bid and value->>'type' in ('completed','rescheduled') order by ord limit 1;
   if coalesce(h->>'parentLeave','false')='true' then raise exception 'Conflicting leave record';end if;

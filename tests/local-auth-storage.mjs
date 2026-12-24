@@ -66,7 +66,7 @@ await expected({action:'billing-list'},'not-a-real-token',401);
 const beforeBilling=await expected({action:'data-read'},token,200);
 const issueDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const input={scene:'NEW',studentId:'synthetic-a',enrollmentId:'en-a',qty:4,known:0,issueDate,route:'FPS',template:'T02',identity:'academy',manualSlots:[],singleType:'',actualPoolId:'',actualPool:'',otherPool:'',showFirst:false,revision:beforeBilling.data.revision,expectedTotal:112000};
-assert.deepEqual(await expected({action:'billing-list'},token,200),{ready:true,backdateReady:false,invoices:[],historyReady:true,generation:0,paidLessons:[]});
+assert.deepEqual(await expected({action:'billing-list'},token,200),{ready:true,backdateReady:true,invoices:[],historyReady:true,generation:0,paidLessons:[]});
 const requestId=randomUUID();
 const req={action:'billing-issue',requestId,input};
 console.log('Local billing simultaneous issue');

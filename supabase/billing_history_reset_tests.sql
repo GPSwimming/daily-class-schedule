@@ -26,7 +26,7 @@ begin
   x:=jsonb_build_object('scene','PURSUE','mode','H0'||n,'studentId','s'||n,'enrollmentId','e'||n,'sourceIds',jsonb_build_array('b'||n),'issueDate',case when n in (2,4) then make_date(fy-1,3,31) else d end,'route','FPS','template','T03','identity','academy','revision',1,'generation',0,'expectedTotal',33000);
   r:=gen_random_uuid();
   y:=public.swim_billing_issue_invoice_v2(a,r,x);
-  if y->>'official'<>'true' or y->>'no'<>('INV'||(fy-case when n in (2,4) then 1 else 0 end)||lpad((case when n>2 then 2 else 1 end)::text,4,'0')) or (y->>'paid')::int<>case when n>2 then 33000 else 0 end then raise exception 'Wrong historical document %',n;end if;
+  if y->>'official'<>'true' or y->>'no'<>('INV'||(fy-case when n in (2,4) then 1 else 0 end)||lpad((case when n>2 then 2 else 1 end)::text,4,'0')) or (y->>'paid')::int<>(case when n>2 then 33000 else 0 end) then raise exception 'Wrong historical document %',n;end if;
   if public.swim_billing_issue_invoice_v2(a,gen_random_uuid(),x) is distinct from y then raise exception 'Dedup failed';end if;
   rejected:=false;begin perform public.swim_billing_issue_invoice_v2(a,gen_random_uuid(),x||'{"template":"T02"}');exception when others then rejected:=true;end;if not rejected then raise exception 'Formatting duplicate';end if;
  end loop;

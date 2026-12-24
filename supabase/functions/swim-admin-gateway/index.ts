@@ -386,7 +386,7 @@ Deno.serve(async (request) => {
           rows.push(...batch.map(row=>row.document));
           if(batch.length<500) {
             let backdateReady=false;
-            if(Deno.env.get("BILLING_BACKDATE_ENABLED")==="true"){
+            if(Deno.env.get("BILLING_BACKDATE_ENABLED")!=="false"){
               const capability=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_backdate_ready",{method:"POST",headers:authHeaders,body:"{}"});
               backdateReady=capability.ok&&await capability.json()===true;
             }
@@ -415,7 +415,11 @@ Deno.serve(async (request) => {
       const issueDate=String(body.input.issueDate||"");
       const currentDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Hong_Kong",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const yearFor=(value)=>Number(value.slice(0,4))+(Number(value.slice(5,7))>=4?1:0);
-      if(yearFor(issueDate)!==yearFor(currentDate)&&Deno.env.get("BILLING_BACKDATE_ENABLED")!=="true")return reply(409,{message:"舊年度開單待啟用。"},origin);
+      if(yearFor(issueDate)!==yearFor(currentDate)){
+        if(Deno.env.get("BILLING_BACKDATE_ENABLED")==="false")return reply(409,{message:"舊年度開單待啟用。"},origin);
+        const capability=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_backdate_ready",{method:"POST",headers:authHeaders,body:"{}"});
+        if(!capability.ok||await capability.json()!==true)return reply(409,{message:"舊年度開單待啟用。"},origin);
+      }
       const response=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_issue_invoice_v2",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,request_id:body.requestId,input:body.input})});
       if(!response.ok) { await response.text(); return reply(response.status===403?403:409,{message:"Invoice 未獲確認：請重新讀取學生資料、檢查堂數及既有單據後重試。"},origin); }
       return reply(200,{invoice:await response.json()},origin);
