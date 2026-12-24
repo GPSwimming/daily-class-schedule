@@ -902,13 +902,15 @@
   let billingStudentContext = "";
   let billingIssuing = false;
   let billingContacts = new Map();
+  let billingIssuedDocuments = new Map();
   let billingPdfUrl=null;
   function closeBillingShare(){
     document.getElementById?.("billing-share-dialog")?.remove?.();
     if(billingPdfUrl){URL.revokeObjectURL(billingPdfUrl);billingPdfUrl=null;}
   }
   function closeBillingWorkbench() {
-    closeBillingShare();billingContacts.clear();
+    closeBillingShare();billingContacts.clear();billingIssuedDocuments.clear();
+    document.getElementById?.("billing-reset-dialog")?.remove?.();
     billingWorkbenchFrame?.remove();
     billingWorkbenchFrame = null;
     document.body.classList.remove("billing-workbench-inline");
@@ -1006,6 +1008,7 @@
       for(const s of data.students){const id=String(s.id||"");if(!id||duplicateContactIds.has(id))continue;if(billingContacts.has(id)){billingContacts.delete(id);duplicateContactIds.add(id);continue;}billingContacts.set(id,{studentNo:String(s.studentNumber||""),name:String(s.name||""),phone:window.SwimPhone.normalizeExisting(s.whatsapp)});}
       let invoices=[],ready=false,backdateReady=false;
       try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;backdateReady=result.backdateReady===true;} catch {}
+      billingIssuedDocuments=new Map(invoices.filter(i=>i.official===true).map(i=>[i.no,String(i.student?.id||"")]));
       const studentId=billingStudentContext; billingStudentContext="";
       send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,backdateReady,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
     } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
@@ -1015,19 +1018,35 @@
     if(!frame || event.source!==frame.contentWindow || event.origin!=="null" || !currentBillingFrame(frame)) return;
     if(event.data?.type==="gp-billing-exit") return showHome();
     if(event.data?.type==="gp-billing-ready") return sendBillingData(frame);
+    if(event.data?.type==="gp-billing-reset-dialog"){
+      if(!state.loggedIn||state.role!=="admin"||billingIssuing||document.getElementById("billing-reset-dialog"))return;
+      const dialog=document.createElement("dialog");dialog.id="billing-reset-dialog";dialog.className="billing-pdf-dialog";
+      const title=document.createElement("h3");title.textContent="確認重置財務資料？";
+      const detail=document.createElement("p");detail.textContent="重置會清除測試 Invoice、Official Receipt 及相關財務資料，重設單號；學生資料及上課記錄保持不變。已寄出的單據不能收回。";
+      const warning=document.createElement("p");warning.textContent="請再次確認：是否剷除 Invoice database 資料？";
+      const status=document.createElement("p");status.setAttribute("role","status");
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="button";cancel.textContent="取消";
+      const confirm=document.createElement("button");confirm.type="button";confirm.className="button billing-reset-confirm";confirm.textContent="確認剷除";
+      const close=()=>{dialog.close();dialog.remove()};cancel.addEventListener("click",close);
+      dialog.addEventListener("cancel",e=>{e.preventDefault();close()});
+      confirm.addEventListener("click",()=>{
+        status.textContent="重置服務尚未完成安全驗收，沒有刪除任何資料。";
+        confirm.disabled=true;
+      });
+      dialog.append(title,detail,warning,status,cancel,confirm);document.body.append(dialog);dialog.showModal();return;
+    }
     if(event.data?.type==="gp-billing-pdf"){
       const msg=event.data,contact=billingContacts.get(String(msg.studentId||""));
-      const phone=window.SwimPhone.normalizeExisting(msg.phone);
       const fail=message=>frame.contentWindow.postMessage({type:"gp-billing-share-error",message},"*");
-      if(!contact||contact.studentNo!==String(msg.studentNo||"")||!["print","whatsapp"].includes(msg.action)||!(msg.bytes instanceof ArrayBuffer)||msg.bytes.byteLength<8||msg.bytes.byteLength>30*1024*1024||new TextDecoder().decode(msg.bytes.slice(0,5))!=="%PDF-")return fail("PDF 或學生資料未能核對，請重新讀取。");
-      if(msg.action==="whatsapp"&&(!contact.phone||phone!==contact.phone))return fail("聯絡號碼未能核對，請重新讀取學生資料。");
+      if(!contact||contact.studentNo!==String(msg.studentNo||"")||msg.action!=="share"||!(msg.bytes instanceof ArrayBuffer)||msg.bytes.byteLength<8||msg.bytes.byteLength>30*1024*1024||new TextDecoder().decode(msg.bytes.slice(0,5))!=="%PDF-")return fail("PDF 或學生資料未能核對，請重新讀取。");
+      if(msg.official&&billingIssuedDocuments.get(msg.no)!==String(msg.studentId||""))return fail("正式單號與學生資料不符，請重新讀取。");
       closeBillingShare();
       const name=(msg.official&&/^[A-Za-z0-9_/-]{1,60}$/.test(msg.no)?msg.no.replace(/\//g,"-"):"DRAFT")+".pdf";
       const file=new File([msg.bytes],name,{type:"application/pdf"});
       const url=URL.createObjectURL(file);billingPdfUrl=url;
       const dialog=document.createElement("dialog");dialog.id="billing-share-dialog";dialog.className="billing-pdf-dialog";
-      const title=document.createElement("h3");title.textContent=msg.action==="whatsapp"?"確認 WhatsApp 收件人":"PDF 分享及列印";
-      const detail=document.createElement("p");detail.textContent=contact.name+(msg.action==="whatsapp"?" · "+phone:"")+" · "+(msg.official?name:"草稿，未正式發出，不作收款用途。");
+      const title=document.createElement("h3");title.textContent="PDF 分享及列印";
+      const detail=document.createElement("p");detail.textContent=contact.name+" · "+(msg.official?name:"草稿，未正式發出，不作收款用途。");
       const hint=document.createElement("p");hint.textContent="分享 PDF 後，請自行選擇儲存檔案、WhatsApp、WeChat 或列印（視乎裝置支援）。系統不會自動發送或保留 PDF。";
       const status=document.createElement("p");status.setAttribute("role","status");
       const share=document.createElement("button");share.type="button";share.className="button";share.textContent="分享 PDF";
@@ -1040,19 +1059,23 @@
       const open=document.createElement("a");open.href=url;open.target="_blank";open.rel="noopener noreferrer";open.className="button";open.textContent="開啟 PDF／列印";
       const download=document.createElement("a");download.href=url;download.download=name;download.className="button";download.textContent="下載 PDF";
       dialog.append(title,detail,hint,status,share,open,download);
-      if(msg.action==="whatsapp"){
-        const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.style.background="#25D366";link.style.color="#fff";link.textContent="開啟 WhatsApp";
-        dialog.append(link);
-      }
       const cancel=document.createElement("button");cancel.type="button";cancel.className="button";cancel.textContent="關閉";cancel.addEventListener("click",closeBillingShare);
       dialog.addEventListener("cancel",e=>{e.preventDefault();closeBillingShare()});
-      dialog.append(cancel);document.body.append(dialog);dialog.showModal();return;
+      dialog.append(cancel);document.body.append(dialog);dialog.showModal();
+      if(supported&&navigator.userActivation?.isActive===true){
+        try{await navigator.share({files:[file]});if(document.getElementById("billing-share-dialog")===dialog)closeBillingShare()}
+        catch(error){status.textContent=error.name==="AbortError"?"已取消分享；可再次操作。":"請按「分享 PDF」或開啟／下載檔案。"}
+      }
+      return;
     }
     if(event.data?.type!=="gp-billing-issue" || billingIssuing) return;
     billingIssuing=true;
     try {
       const result=await window.AdminAuth.billingIssue({requestId:event.data.requestId,input:event.data.input});
-      if(currentBillingFrame(frame)) frame.contentWindow.postMessage({type:"gp-billing-issued",invoice:result.invoice},"*");
+      if(currentBillingFrame(frame)){
+        if(result.invoice?.official===true)billingIssuedDocuments.set(result.invoice.no,String(result.invoice.student?.id||""));
+        frame.contentWindow.postMessage({type:"gp-billing-issued",invoice:result.invoice},"*");
+      }
     } catch(error) {
       if(currentBillingFrame(frame)) frame.contentWindow.postMessage({type:"gp-billing-error",message:error.message||"發出未確認，請核對單據紀錄後重試。",issue:true},"*");
     } finally {billingIssuing=false;}
