@@ -85,6 +85,7 @@ try{
    assert.match(await frame.locator('.paper').first().textContent(),/Synthetic invoice term one/);
    assert.equal(await frame.getByRole('button',{name:'分享',exact:true}).isEnabled(),true);
    const share=frame.getByRole('button',{name:'分享',exact:true});
+   await page.mouse.move(0,0);
    assert.equal(await share.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 103, 133)');
    assert.equal(await share.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
    assert.equal(await share.locator('svg').count(),1);
