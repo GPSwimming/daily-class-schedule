@@ -928,6 +928,50 @@
   function currentBillingFrame(frame) {
     return frame === billingWorkbenchFrame && state.loggedIn && state.role === "admin" && state.currentModule === "payments";
   }
+  // Read-only billing projection: match the same saved attendance/history as student history.
+  // Never infer paid status from aggregate balances, nor infer a fee from headcount.
+  function projectBillingLessons(students, bookings) {
+    const norm = x => String(x ?? "").trim().toLowerCase();
+    const money = x => x !== null && x !== undefined && x !== "" && Number.isFinite(Number(x)) && Number(x) >= 0 && Math.abs(Number(x)*100-Math.round(Number(x)*100))<1e-6 ? Math.round(Number(x)*100) : null;
+    const rows = [];
+    for (const st of students) {
+      const history = Array.isArray(st.history) ? st.history : [];
+      const byBooking = new Map();
+      for (const h of history) if (h.bookingId && ["completed","rescheduled"].includes(h.type) && !byBooking.has(h.bookingId)) byBooking.set(h.bookingId,h);
+      const project = (b,h) => {
+        const a=b?.attendance?.[st.id];
+        const status=a?.status || (h?.attendanceStatus==="absent"?"absent":h?.type==="completed"?"present":"pending");
+        const deduct=a?.deduct ?? h?.type==="completed";
+        const leave=a?.leave ?? h?.parentLeave ?? false;
+        if (leave || !(status==="present" || (status==="absent" && deduct))) return;
+        const date=b?.date || h?.lessonDate;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date||"") || !Number.isFinite(Date.parse(date))) return;
+        const course=b?.studentCourses?.[st.id] || b || {};
+        const name=course.courseName || h?.courseName || "";
+        const selected=b?.studentFeeSelections?.[st.id];
+        const chosen=selected && norm(selected.courseName)===norm(name) && money(selected.fee)!==null ? selected : null;
+        const options=(st.enrollments||[]).filter(e=>norm(e.courseName)===norm(name));
+        const recorded=money(h?.lessonFee);
+        const matched=recorded===null?[]:options.filter(e=>money(e.netFee??e.originalFee)===recorded);
+        const selectionConflict=recorded!==null&&chosen&&money(chosen.fee)!==recorded;
+        const enrollment=recorded!==null?(matched.length===1?matched[0]:null):options.length===1?options[0]:null;
+        const fee=recorded ?? money(chosen?.fee) ?? money(enrollment?.netFee??enrollment?.originalFee);
+        const ratio=h?.classSize || (!selectionConflict&&chosen?.classSize) || enrollment?.classSize || "";
+        const discount=h?.lessonDiscount ?? b?.studentDiscounts?.[st.id];
+        const reduction=discount && ["class","trial"].includes(discount.reason) ? money(discount.amount) : 0;
+        const net=fee!==null && reduction!==null && reduction<=fee ? fee-reduction : null;
+        const advances=h?.lessonAdvanceCharges ?? b?.studentAdvanceCharges?.[st.id] ?? [];
+        const id=b?.id || h?.bookingId || h?.id;
+        if (!id) return;
+        rows.push({id:String(id),studentId:st.id,date,course:name,ratio,fee:net,status,review:!name||!ratio||net===null||!!selectionConflict||(!b&&!h?.bookingId)||advances.length>0,
+          start:b?.studentSlots?.[st.id]?.start||b?.start||h?.lessonTime||"",end:b?.studentSlots?.[st.id]?.end||b?.end||""});
+      };
+      const seen=new Set();
+      for(const b of bookings) if(b?.id && b.studentIds?.includes(st.id) && !seen.has(b.id)){seen.add(b.id);project(b,byBooking.get(b.id));}
+      for(const h of history) if(h.type==="completed" && !seen.has(h.bookingId||h.id)){seen.add(h.bookingId||h.id);project(null,h);}
+    }
+    return rows;
+  }
   async function sendBillingData(frame) {
     const send = data => {if(currentBillingFrame(frame)) frame.contentWindow.postMessage(data, "*");};
     try {
@@ -951,7 +995,7 @@
       let invoices=[],ready=false;
       try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;} catch {}
       const studentId=billingStudentContext; billingStudentContext="";
-      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId,invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
+      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
     } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
   }
   if(typeof window.addEventListener==="function") window.addEventListener("message",async event=>{
