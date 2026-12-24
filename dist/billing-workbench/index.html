@@ -81,6 +81,15 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;bo
 .signature-block .chop{position:static;align-self:flex-end;width:23mm;height:23mm;margin-right:3mm}
 .signature-block .sign{position:static;width:100%;grid-template-columns:1fr 1fr;gap:4mm}
 .signature-block.pinned{position:absolute;left:18mm;right:18mm;bottom:19mm;margin:0;min-height:0}
+/* A4 geometry is independent of phone text autosizing and viewport. */
+.paper,.paper *{-webkit-text-size-adjust:none;text-size-adjust:none}
+.paper{overflow:visible;flex-shrink:0}
+.page-viewport{position:relative;overflow:hidden;margin-inline:auto}
+.pages{width:210mm;max-width:none;transform-origin:top left}
+.doc-table .detail{min-width:0;overflow-wrap:anywhere}
+.doc-table .date-token{max-width:100%;white-space:nowrap}
+@media(max-width:700px){.invoice-actions button,.pursuit-controls button,.row.actions button{min-height:44px}.invoice-actions{max-width:100%}.form select,.form input:not([type=checkbox]):not([type=radio]){font-size:16px}.pursuit-row{min-height:44px}.printpanel .row.spread h2{margin:0}.printpanel .row.spread{margin-bottom:8px}.form,.grid,.two{min-width:0}}
+@media print{.page-viewport{width:auto!important;height:auto!important;overflow:visible!important;margin:0!important}.pages{width:210mm!important;transform:none!important}}
 .invoice-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.whatsapp-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#25D366;color:#fff;font-weight:700;border-color:#25D366;border-radius:6px;white-space:nowrap;min-height:38px}.whatsapp-button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}.whatsapp-button:hover{background:#1DB954;color:white}.whatsapp-help{padding:10px;border:1px solid var(--line);border-radius:6px}.whatsapp-help a{display:inline-block;color:#126344;font-weight:700;padding:6px}.pursuit-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}.pursuit-controls{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;margin-left:auto}.pursuit-controls button{border-radius:8px;padding:6px 8px;font-size:12px;min-height:32px;white-space:nowrap}.pursuit-controls button[aria-pressed="true"]{background:#e3f2f7;border-color:#20779a;color:#12566f}.date-token{white-space:nowrap;display:inline-block}.pursuit-list{display:grid;gap:8px}.pursuit-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;font-size:13px;font-weight:400;min-width:0}.pursuit-row input{margin:0}.pursuit-info{min-width:0;overflow-wrap:anywhere}.pursuit-fee{white-space:nowrap;text-align:right;font-weight:700}.pursuit-tags{display:inline;margin-left:4px}.pursuit-tags .payment-tag{vertical-align:middle;white-space:nowrap;margin-right:2px;padding:2px 3px}.payment-tag{display:inline-flex;align-items:center;font-size:11px;font-weight:700;line-height:1.3;padding:3px 7px;border-radius:999px;background:#eee4f5;color:#684684}.payment-tag.confirmed,.payment-tag.bank{background:#f8ded9;color:#97463b}.payment-tag.neutral{background:#edf0f1;color:#53636b}.pursuit-row:has(input:checked){border-color:#287b9b;background:#eff8fb}
 @media(max-width:430px){.pursuit-row{gap:6px;padding:7px 7px;font-size:13px}.pursuit-fee{font-size:13px}}
 @media(max-width:560px){.date-segments input{font-size:16px!important}}
@@ -355,7 +364,7 @@ function audit(s,year=2027){const rows=s.bank.filter(b=>fy(b.date)===year&&b.mat
  s.audit=rows;s.auditVersions.push({year,rows:copy(rows),generatedAt:new Date().toISOString()});log(s,'模擬核數索引',String(year));return rows;
 }
 /* DTO excludes scene, source IDs, admin note, private evidence, AH routing details. */
-function dto(i,r=null){let partial=r&&r.amount!==i.total;return {kind:r?'OR':'INV',no:r?.no||i.no||'DRAFT',invoiceNo:r?i.no:null,student:i.student.name,guardian:i.student.guardian,studentNo:i.student.studentNo||'',phone:i.student.phone||'',official:i.official===true,issue:r?.issued||i.effective,created:i.historical?i.issuedAt||DAY:null,paymentDate:r?.date||null,channel:r?routeLabels[r.route]:routes.map(x=>routeLabels[x]).join(' / '),historicalDraft:!r&&i.historicalDraft===true&&!i.official,status:r?'已收款 PAYMENT RECEIVED':i.historicalDraft&&!i.official?'歷史補錄草稿 · 收款待核實':i.paid===i.total?'已付清 PAID':i.paid?'部分付款 PARTIALLY PAID':'待付款 PAYMENT DUE',items:partial?[{name:(i.scene==='NEW'&&i.qty===1?'新生試堂 — ':'')+'已核實收款（對應原賬單）',qty:1,fee:r.amount,total:r.amount,detail:['本次收款為原賬單部分款項；整張賬單餘額：HK$ '+money(r.balance)]}]:copy(i.items),total:r?r.amount:i.total,remaining:r?r.balance:Math.max(0,i.total-(i.paid||0)),template:i.template,identity:i.identity,invoiceTerms:typeof i.invoiceTerms==="string"?i.invoiceTerms:""}}
+function dto(i,r=null){let partial=r&&r.amount!==i.total;return {kind:r?'OR':'INV',no:r?.no||i.no||'DRAFT',invoiceNo:r?i.no:null,studentId:i.student.id,student:i.student.name,guardian:i.student.guardian,studentNo:i.student.studentNo||'',phone:i.student.phone||'',official:i.official===true,issue:r?.issued||i.effective,created:i.historical?i.issuedAt||DAY:null,paymentDate:r?.date||null,channel:r?routeLabels[r.route]:routes.map(x=>routeLabels[x]).join(' / '),historicalDraft:!r&&i.historicalDraft===true&&!i.official,status:r?'已收款 PAYMENT RECEIVED':i.historicalDraft&&!i.official?'歷史補錄草稿 · 收款待核實':i.paid===i.total?'已付清 PAID':i.paid?'部分付款 PARTIALLY PAID':'待付款 PAYMENT DUE',items:partial?[{name:(i.scene==='NEW'&&i.qty===1?'新生試堂 — ':'')+'已核實收款（對應原賬單）',qty:1,fee:r.amount,total:r.amount,detail:['本次收款為原賬單部分款項；整張賬單餘額：HK$ '+money(r.balance)]}]:copy(i.items),total:r?r.amount:i.total,remaining:r?r.balance:Math.max(0,i.total-(i.paid||0)),template:i.template,identity:i.identity,invoiceTerms:typeof i.invoiceTerms==="string"?i.invoiceTerms:""}}
 const api={DAY,projectMaster,matchingEnrollments,selectedEnrollment,poolOptionId,today,routes,routeLabels,catalogRows,courses,courseCombos,poolLocations,locationSelectOptions,actualPoolName,scheduledSlots,weeklyDetails,weekDay,normalizeTime,plusHour,autoRepeat,seedRepeat,scenes,students,enrollments,workModes,months,parseParts,monthShift,monthDays,repeatSlots,enrollmentFirst,pursuitLessons,history,extra,old,day,valid,fy,weekday,money,cents,number,newState,lessons,draft,issue,claim,review,receipt,post,importBank,candidates,match,audit,dto};
 if(typeof module!=='undefined')module.exports=api;else root.GP=api
 })(globalThis);
@@ -386,7 +395,18 @@ function portal(){const features=[['🗓️','時間表/編排課堂','日・週
 function exitWorkbench(){if(new URLSearchParams(window.location?.search||'').get('embedded')==='1'&&window.parent&&window.parent!==window&&typeof window.parent.postMessage==='function'){try{window.parent.postMessage({type:'gp-billing-exit'},new URL(location.href).origin);return}catch(e){}}go('portal')}
 function home(){let t=totals();return heading('收費、付款及會計工作台',esc(connectionNote))+(liveReady?'':panel('連接狀態',btn('重新讀取資料','reload-live','primary')))+'<div class="cards">'+metric('新 Invoice 應收',backendReady?m(t.receivable):'未啟用')+metric('待核實憑證','待開放')+metric('歷史收款',liveReady?m(livePayments.reduce((a,p)=>a+Math.round(Number(p.amount||0)*100),0)):'—','只讀原有紀錄')+metric('已收款待出 OR','待開放')+'</div>'+panel('操作流程','<div class="flow">'+[['draft','學生及開單','課程、堂次、日期及 Invoice'],['parent','學生／家長付款','查看已發 Invoice；付款提交待開放'],['verify','管理員核實','待確認付款核實規則'],['receipts','Official Receipt','待確認正式收據規則'],['student','學生帳戶及堂數','學生、已有堂數及歷史收款'],['journal','會計分錄','稍後優化'],['bank','銀行對賬','稍後優化'],['audit','審計及匯出','稍後優化'],['templates','單據範本設定','T02 / T03 於開單預覽']].map(([p,t,d])=>'<button class="task" data-action="go-'+p+'"><strong>'+t+'</strong><span>'+d+'</span></button>').join('')+'</div>')+panel('Invoice 紀錄',invoiceTable())}
 function uuid(){if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(n=>n.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
-function canIssue(d){return Boolean(d&&liveReady&&backendReady&&!busy&&opt.scene==='NEW'&&opt.known===opt.manualSlots.length&&opt.issueDate<=G.today()&&(backdateReady||G.fy(opt.issueDate)===G.fy(G.today())))}
+function issueReason(d){
+ if(busy)return '正在核對開單，請勿重複提交。';
+ if(!liveReady)return '尚未核對正式學生資料，請重新讀取或登入。';
+ if(opt.scene==='PURSUE')return 'H01–H04 暫只可預覽及匯出草稿；正式歷史開單須通過逐堂防重複、收款及年度核實。';
+ if(!backendReady)return '正式 Invoice 後端尚未啟用或連線未確認；不可繞過財務安全開關。';
+ if(!d)return '請先完成學生、課程及有效開單資料。';
+ if(opt.known!==opt.manualSlots.length)return '已確認堂數與選定日期時間不一致。';
+ if(opt.issueDate>G.today())return '正式開單日期不可晚於今日。';
+ if(!backdateReady&&G.fy(opt.issueDate)!==G.fy(G.today()))return '跨會計年度正式開單尚未啟用。';
+ return '';
+}
+function canIssue(d){return !issueReason(d)}
 function liveStudent(){return heading('學生帳戶及堂數','正式學生資料及歷史收款（唯讀）')+panel('學生帳戶',table(['學生','編號','已買堂數','剩餘堂數','未付款堂數'],G.students.map(s=>[esc(s.name),esc(s.studentNo),esc(s.prepaid),esc(s.remaining),esc(s.unpaid)])))+panel('歷史收款',table(['學生','付款日期','金額','渠道','原收據編號'],livePayments.map(p=>[esc(G.students.find(s=>s.id===p.studentId)?.name||'—'),esc(p.date),m(Math.round(Number(p.amount||0)*100)),esc(p.method),esc(p.receiptNo)])))+panel('新 Invoice 紀錄',invoiceTable())}
 function liveParent(){let i=current();return heading('學生／家長付款','此頁為管理員查閱已發 Invoice；家長付款上傳未開放。')+panel('Invoice 紀錄',invoiceTable())+(i?previewPanel('已發 Invoice',G.dto(i),true):'')}
 function deferred(title,description){return heading(title,description)+panel(title,'<p class="note">未開放正式操作，現有資料不會被修改。</p>')}
@@ -511,7 +531,7 @@ function draftError(){if(!liveReady)throw Error(connectionNote);for(let k of ['i
 function summaryMarkup(d){return d?'<div class="warn">會計年度 FY'+d.fy+' · INV'+(d.fy)+'XXXX · '+esc(d.effective)+'<br>堂數 '+d.qty+' · 已安排 '+d.scheduled+' · 待安排 '+(d.qty-d.scheduled)+'<br><strong>總額 '+m(d.total)+'</strong></div>':(opt.scene==='NEW'&&opt.known>opt.qty?'<div class="warn">購買 '+opt.qty+' 堂 · 已安排 '+opt.known+' 堂 · 超出 '+(opt.known-opt.qty)+' 堂</div>':'')}
 function refreshDraftPreview(){
  if(page!=='draft')return;let d,error='';try{d=draftError()}catch(e){error=e.message}let summary=$('#draft-summary'),preview=$('#draft-preview'),issue=$('#issue-button');
- if(summary)summary.innerHTML=summaryMarkup(d);if(issue)issue.disabled=!canIssue(d);if(preview){preview.innerHTML=previewPanel('即時單據預覽',d?G.dto(d):null,false);if(window.__doc)renderDoc(window.__doc)}flash(error)
+ if(summary)summary.innerHTML=summaryMarkup(d);if(issue)issue.disabled=!canIssue(d);const reason=$('#issue-reason');if(reason)reason.textContent=issueReason(d);if(preview){preview.innerHTML=previewPanel('即時單據預覽',d?G.dto(d):null,false);if(window.__doc)renderDoc(window.__doc)}flash(error)
 }
 function modernDraft(){
  let pursuit=opt.scene==='PURSUE',past=pursuit&&['H01','H02'].includes(opt.mode),recovery=pursuit&&opt.mode==='H03';
@@ -521,7 +541,7 @@ function modernDraft(){
  (pursuit?pursuitList():
  '<div class="grid">'+field('qty',opt.qty,'購買堂數','number','min="1" max="999"')+field('known',opt.known,'已確認堂數','number','min="0" max="'+opt.qty+'"')+'</div>'+(opt.qty===1?'<fieldset class="single-choice"><legend>單堂付款用途</legend><div class="grid">'+[['trial','新生試堂'],['perLesson','逐堂畀錢']].map(([v,l])=>'<label><input type="radio" name="singleType" value="'+v+'" '+(opt.singleType===v?'checked':'')+'> '+l+'</label>').join('')+'</div></fieldset>':'')+select('actualPoolId',opt.actualPoolId,[['','請選擇實際上堂地點'],...G.locationSelectOptions().map(x=>[x.value,x.label]),['other','其他']],'預設課堂地點')+(opt.actualPoolId==='other'?field('otherPool',opt.otherPool,'其他課堂地點'):'')+(opt.qty===1&&opt.singleType==='perLesson'?'':dateField('first',opt.first,'首堂日期',!opt.known)+(opt.known?checkbox('showFirst',opt.showFirst,'顯示首堂日期'):'')) +(!opt.known?'<p class="note">'+(opt.qty===1&&opt.singleType==='trial'?'試堂日期待確認':'課堂日期待確認')+'</p>':'')+scheduleCalendar())+
  '<div class="grid issue-grid">'+dateField('issueDate',opt.issueDate,'Invoice 開單日')+channel+'</div>'+select('template',opt.template,[['T02','T02 品牌 Logo 式'],['T03','T03 簡潔頁首式']],'版面')+select('identity',opt.identity,[['academy','菁英游泳會'],['legal','菁英運動（國際）有限公司']],'名稱版本')+
- '<div id="draft-summary">'+summaryMarkup(d)+'</div><div class="row actions">'+btn('重新計算','recalc')+btn('發出 Invoice','issue','primary','id="issue-button" '+(canIssue(d)?'':'disabled'))+'</div><div class="status" id="message" role="alert">'+esc(error)+'</div></div></section><div id="draft-preview">'+previewPanel('即時單據預覽',d?G.dto(d):null,false)+'</div></div>'+panel('Invoice 紀錄',invoiceTable())
+ '<div id="draft-summary">'+summaryMarkup(d)+'</div><p id="issue-reason" class="note" role="status">'+esc(issueReason(d))+'</p><div class="row actions">'+btn('重新計算','recalc')+btn('發出 Invoice','issue','primary','id="issue-button" '+(canIssue(d)?'':'disabled'))+'</div><div class="status" id="message" role="alert">'+esc(error)+'</div></div></section><div id="draft-preview">'+previewPanel('即時單據預覽',d?G.dto(d):null,false)+'</div></div>'+panel('Invoice 紀錄',invoiceTable())
 }
 
 opt=fresh();
@@ -563,7 +583,7 @@ function sampleDraft(){let base={mode:'normal',qty:12,known:3,first:'2027-01-04'
 function templates(){let d=sampleDraft();let i={...d,no:'SAMPLE-INV20270001',paid:documentKind==='OR'?d.total:0};let receiptDemo=documentKind==='OR'?{no:'SAMPLE-OR20270001/FPS',amount:d.total,date:G.DAY,issued:G.DAY,route:'FPS',balance:0}:null;let doc=G.dto(i,receiptDemo);if(stressCount>1)doc.items=Array.from({length:stressCount},(_,j)=>({...doc.items[j%doc.items.length],name:doc.items[j%doc.items.length].name+' '+(j+1)})),doc.total=doc.items.reduce((a,x)=>a+x.total,0),doc.remaining=doc.kind==='INV'?doc.total:0;return heading('單據範本設定及16款預覽','八種資料情景 × 兩種文件；T02 / T03 與品牌身份獨立切換。')+'<div class="two">'+panel('預覽控制','<div class="form">'+select('sampleScene',sampleScene,Object.entries(sampleNames),'收費情景')+select('documentKind',documentKind,[['INV','Invoice'],['OR','Official Receipt（示範）']],'文件類型')+select('template',opt.template,[['T02','T02 原 Logo 式'],['T03','T03 簡潔式']],'版面')+select('identity',opt.identity,[['academy','菁英游泳會'],['legal','菁英運動（國際）有限公司']],'對外名稱')+select('stressCount',stressCount,[1,2,4,8,20].map(x=>[x,x+'項']),'排版壓力測試')+select('termCount',termCount,[0,2,6,8,12].map(x=>[x,x+'條']),'條款（樣本）')+'<div class="warn">V8 圓印、Logo 使用原母版資產；OR 排版仍屬待確認。正式條款未提供，樣本不得發出。可用列印保存樣本 PDF。</div></div>')+previewPanel('動態 A4 預覽',doc,true)+'</div>'}
 function whatsappPhone(value){let v=String(value||'').trim().replace(/[\s()\-.]/g,'').replace(/^00/,'+');if(/^[2-9][0-9]{7}$/.test(v))v='+852'+v;return /^\+[1-9][0-9]{7,14}$/.test(v)?v:''}
 function whatsappButton(doc){const icon='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.8 11.8a8.8 8.8 0 0 1-13 7.7L3 21l1.5-4.7A8.8 8.8 0 1 1 20.8 11.8Z"/><path d="M8 7.7c-.6.4-.8 1-.5 1.9 1 2.9 3.4 5.3 6.3 6.3.9.3 1.5.1 1.9-.5l.7-1.1-3-1.5-.8 1c-1.4-.7-2.6-1.9-3.3-3.3l1-.8-1.5-3-1 .9Z"/></svg>';return btn(icon+'<span>WhatsApp</span>','whatsapp','whatsapp-button','aria-label="WhatsApp" '+(whatsappPhone(doc.phone)?'':'disabled title="請先補充有效 WhatsApp 號碼"'))}
-function previewPanel(title,doc,print){if(previewOnly&&doc)doc={...doc,official:false};window.__doc=doc;return '<section class="panel printpanel"><div class="row spread no-print"><h2>'+title+'</h2>'+(doc?'<div class="invoice-actions">'+(doc.kind==='INV'?whatsappButton(doc):'')+btn('列印','print')+'</div>':'')+'</div>'+(doc?'<p class="note no-print">A4 210 × 297 mm · '+(doc.official?'正式單據':'草稿 · 未正式發出')+'</p><div id="whatsapp-help" class="no-print" hidden></div><div class="docbox" id="docbox"><div class="pages" id="pages"></div></div>':'<p class="muted">完成上一個步驟後顯示單據。</p>')+'</section>'}
+function previewPanel(title,doc,print){if(previewOnly&&doc)doc={...doc,official:false};window.__doc=doc;return '<section class="panel printpanel"><div class="row spread no-print"><h2>'+title+'</h2>'+(doc?'<div class="invoice-actions">'+(doc.kind==='INV'?whatsappButton(doc):'')+btn('列印','print')+'</div>':'')+'</div>'+(doc?'<p class="note no-print">A4 210 × 297 mm · '+(doc.official?'正式單據':'草稿 · 未正式發出')+'</p><div id="whatsapp-help" class="no-print" hidden></div><div class="docbox" id="docbox"><div class="page-viewport"><div class="pages" id="pages"></div></div></div>':'<p class="muted">完成上一個步驟後顯示單據。</p>')+'</section>'}
 function render(){datePopup=null;gesture=null;window.__doc=null;nav();document.body?.classList?.toggle('portal-view',page==='portal');$('#main').innerHTML=({portal:home,home,draft:modernDraft,parent:liveParent,verify:()=>deferred('管理員核實','付款憑證核實待開放。'),receipts:()=>deferred('Official Receipt','正式收據待確認規則。'),student:liveStudent,journal:()=>deferred('會計分錄','稍後優化。'),bank:()=>deferred('銀行對賬','稍後優化。'),audit:()=>deferred('審計及匯出','稍後優化。'),templates:liveTemplates}[page]||home)();if(window.__doc)renderDoc(window.__doc);if(!$('#message'))$('#main').insertAdjacentHTML('beforeend','<div class="status" id="message">'+esc(message)+'</div>')}
 const company=d=>d.identity==='legal'?{cn:'菁英運動（國際）有限公司',en:'Genius-Pro Sports International Company Limited'}:{cn:'菁英游泳會',en:'Genius-Pro Swimming Academy'};
 function docHead(d,continued=false){let c=company(d),title=d.kind==='OR'?'OFFICIAL RECEIPT':'INVOICE',cn=d.kind==='OR'?'正式收據':'賬單', status=d.kind==='OR'?'已收款 PAYMENT RECEIVED':d.status;let contact='TEL: +852 9288 3320 ・ WEB: www.gpswimming.com',address='ADDRESS: 葵涌葵興路 93–97 號葵俊苑葵豐閣28樓04室';
@@ -577,47 +597,153 @@ const tHead='<colgroup><col style="width:10%"><col style="width:48%"><col style=
 function rowHTML(item,i){return '<tr><td>'+String(i+1).padStart(2,'0')+'</td><td><div class="course">'+esc(item.name)+'</div>'+item.detail.map(s=>'<div class="detail">'+(/^\d{4}-\d{2}-\d{2}(?:・\d{4}-\d{2}-\d{2})+$/.test(s)?s.split('・').map((date,j,a)=>'<span class="date-token">'+esc(date)+(j<a.length-1?'・':'')+'</span>').join('<wbr>'):esc(s))+'</div>').join('')+'</td><td>'+item.qty+' 堂</td><td>'+G.money(item.fee)+'</td><td>'+G.money(item.total)+'</td></tr>'}
 function newPaper(container,d,continued){let p=document.createElement('article');p.className='paper '+(d.kind==='OR'?'receipt-paper':'invoice-paper');p.innerHTML='<div class="docbody">'+docHead(d,continued)+(continued?'':docMeta(d))+'</div><footer class="foot"><span>'+esc(company(d).en)+'</span><span class="pageno"></span></footer>';container.appendChild(p);return p}
 function renderDoc(d){
- let container=$('#pages');if(!container)return;$('#layout-error')?.remove();container.style.zoom='1';container.innerHTML='';
+ let container=$('#pages');if(!container)return;$('#layout-error')?.remove();container.style.transform='none';container.style.zoom='1';container.innerHTML='';
  // M0 measured pagination: item table and terms are measured against final-page safe zone. 
  // Continuation uses the same stricter limit; extreme individually oversized rows flagged.
  let p=newPaper(container,d,false),body=p.querySelector('.docbody'),tbl=null;
- const fits=()=>body.getBoundingClientRect().bottom<=p.querySelector('.foot').getBoundingClientRect().top-8;
+ const fits=()=>body.getBoundingClientRect().bottom<=p.querySelector('.foot').getBoundingClientRect().top-12;
  function next(){p=newPaper(container,d,true);body=p.querySelector('.docbody');tbl=null}
  function tableStart(){let t=document.createElement('table');t.className='doc-table';t.innerHTML=tHead;body.appendChild(t);tbl=t;return t}
  let overflow=false;
+ // Split very long item details at rendered line/date boundaries; show price only once.
  d.items.forEach((item,i)=>{
-   if(!tbl)tableStart();let row=document.createElement('tr');row.innerHTML=rowHTML(item,i).replace(/^<tr>|<\/tr>$/g,'');tbl.querySelector('tbody').appendChild(row);
-   if(!fits()){row.remove();if(!tbl.querySelector('tbody').children.length)tbl.remove();next();tableStart().querySelector('tbody').appendChild(row);if(!fits())overflow=true}
+   const details=item.detail.flatMap(v=>{const str=String(v);
+     if(/^\d{4}-\d{2}-\d{2}(?:・\d{4}-\d{2}-\d{2})+$/.test(str)){
+       const dates=str.split('・');return Array.from({length:Math.ceil(dates.length/12)},(_,j)=>dates.slice(j*12,j*12+12).join('・'));
+     }
+     return str.length>240?Array.from({length:Math.ceil(str.length/240)},(_,j)=>str.slice(j*240,j*240+240)):[str];
+   });
+   let pos=0,continued=false;
+   do{
+     if(!tbl)tableStart();
+     const row=document.createElement('tr');
+     row.innerHTML=rowHTML({...item,name:item.name+(continued?'（續）':''),detail:[]},i).replace(/^<tr>|<\/tr>$/g,'');
+     if(continued){row.cells[2].textContent='';row.cells[3].textContent='';row.cells[4].textContent=''}
+     tbl.querySelector('tbody').appendChild(row);
+     if(!fits()){row.remove();if(!tbl.querySelector('tbody').children.length)tbl.remove();next();tableStart().querySelector('tbody').appendChild(row);if(!fits()){overflow=true;break}}
+     let start=pos;
+     while(pos<details.length){
+       const temp=document.createElement('tr');temp.innerHTML=rowHTML({...item,detail:[details[pos]]},i).replace(/^<tr>|<\/tr>$/g,'');
+       const line=temp.querySelector('.detail');row.cells[1].appendChild(line);
+       if(!fits()){line.remove();break}pos++;
+     }
+     if(pos===start&&pos<details.length){
+       // A heading alone must not consume a page; retry on a fresh page.
+       row.remove();if(!tbl.querySelector('tbody').children.length)tbl.remove();
+       if(body.children.length<=2&&p!==container.firstElementChild){overflow=true;break}
+       next();continue;
+     }
+     continued=true;
+     if(pos<details.length)next();
+   }while(pos<details.length);
  });
- // Last total held with last item if normal layout overflows.
- const total=document.createElement('tfoot');total.innerHTML='<tr><td colspan="5" class="doc-total">'+(d.kind==='OR'?'實收總額 RECEIVED (HKD)　':d.historicalDraft?'核對總額 REVIEW (HKD)　':'應付總額 TOTAL (HKD)　')+G.money(d.total)+'</td></tr>';tbl.appendChild(total);
- if(!fits()){let last=tbl.querySelector('tbody tr:last-child');total.remove();last.remove();if(!tbl.querySelector('tbody').children.length)tbl.remove();next();tableStart().querySelector('tbody').appendChild(last);tbl.appendChild(total);if(!fits())overflow=true}
+ const total=document.createElement('tfoot');total.innerHTML='<tr><td colspan="5" class="doc-total">'+(d.kind==='OR'?'實收總額 RECEIVED (HKD)　':d.historicalDraft?'核對總額 REVIEW (HKD)　':'應付總額 TOTAL (HKD)　')+G.money(d.total)+'</td></tr>';
+ if(!tbl)tableStart();tbl.appendChild(total);
+ if(!fits()){total.remove();next();tableStart();tbl.appendChild(total);if(!fits())overflow=true}
  let terms=null;
  const sampleTerms=[...(d.official?[]:['草稿：未正式發出，不作收款用途。']),...String(d.invoiceTerms||'').split(/\r?\n/).map(v=>v.trim().replace(/^\d+[.、)）]\s*/,'')).filter(Boolean)];
  function termStart(){let x=document.createElement('section');x.className='docterms';x.innerHTML='<h4>條款及細則 Terms & Conditions</h4>';body.appendChild(x);terms=x}
  sampleTerms.forEach((v,i)=>{if(!terms)termStart();let el=document.createElement('p');el.textContent=(i+1)+'.　'+v;terms.appendChild(el);if(!fits()){el.remove();if(terms.children.length===1)terms.remove();next();termStart();terms.appendChild(el);if(!fits())overflow=true}});
  // Signature and sample company seal are a flow block; keep with final term when possible.
  const sign=document.createElement('div');sign.className='signature-block';sign.innerHTML='<img class="chop" src="'+assets.chop+'" alt="公司圓印"><div class="sign"><div>家長 / 客戶簽署</div><div>公司授權蓋章</div></div>';
- body.appendChild(sign);
- if(!fits()){
-   sign.remove();
-   let last=terms?.querySelector('p:last-child');
-   if(last){last.remove();if(terms.children.length===1)terms.remove()}
-   next();
-   if(last){termStart();terms.appendChild(last)}
-   body.appendChild(sign);if(!fits())overflow=true;
- }
- // Put the signed block near the page foot, but only if content does not collide.
  sign.classList.add('pinned');p.appendChild(sign);
- if(body.getBoundingClientRect().bottom>sign.getBoundingClientRect().top-8){
+ if(body.getBoundingClientRect().bottom>sign.getBoundingClientRect().top-12){
    sign.remove();next();p.appendChild(sign);
-   if(body.getBoundingClientRect().bottom>sign.getBoundingClientRect().top-8)overflow=true;
  }
+ if(body.getBoundingClientRect().bottom>sign.getBoundingClientRect().top-12 ||
+    sign.getBoundingClientRect().bottom>p.querySelector('.foot').getBoundingClientRect().top-2)overflow=true;
  if(overflow){p.dataset.overflow='true';container.insertAdjacentHTML('beforebegin','<p class="warn no-print" id="layout-error">個別內容超過單頁容量；請減少單項文字長度後再輸出。</p>')}
+ if(overflow&&$('#issue-button')){$('#issue-button').disabled=true;$('#issue-reason').textContent='單據排版未通過，請先處理溢出。'}
  let papers=[...container.querySelectorAll('.paper')];papers.forEach((x,i)=>x.querySelector('.pageno').textContent='Page '+(i+1)+' of '+papers.length);scale();
 }
-function scale(){let box=$('#docbox'),p=$('#pages');if(!box||!p)return;let w=210*96/25.4;let avail=box.clientWidth-24;p.style.zoom=String(Math.min(1,Math.max(.28,avail/w)))}
+function scale(){
+ const box=$('#docbox'),p=$('#pages');if(!box||!p)return;
+ const wrapper=p.parentElement,style=getComputedStyle(box),avail=box.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+ const factor=Math.min(1,Math.max(.1,avail/p.offsetWidth));
+ wrapper.style.width=(p.offsetWidth*factor)+'px';wrapper.style.height=(p.offsetHeight*factor)+'px';p.style.transform='scale('+factor+')';
+}
+
 window.addEventListener('resize',scale);
+// Generate a real A4 PDF entirely in memory. The canvas uses the already
+// measured DOM boxes, including line breaks, fonts, photos and signature.
+function pageRaster(p){
+ const base=p.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
+ const canvas=document.createElement('canvas');canvas.width=w*2;canvas.height=h*2;
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('裝置未能建立 PDF 畫布');
+ ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+ const rect=r=>({x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height});
+ const fill=(r,c)=>{if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)'&&r.w>0&&r.h>0){ctx.fillStyle=c;ctx.fillRect(r.x,r.y,r.w,r.h)}};
+ function paint(el){
+   const st=getComputedStyle(el),r=rect(el.getBoundingClientRect());
+   if(st.display==='none'||st.visibility==='hidden')return;
+   fill(r,st.backgroundColor);
+   for(const side of ['Top','Right','Bottom','Left']){
+     const n=parseFloat(st['border'+side+'Width']);if(!n||st['border'+side+'Style']==='none')continue;
+     const b=side==='Top'?{x:r.x,y:r.y,w:r.w,h:n}:side==='Bottom'?{x:r.x,y:r.y+r.h-n,w:r.w,h:n}:side==='Left'?{x:r.x,y:r.y,w:n,h:r.h}:{x:r.x+r.w-n,y:r.y,w:n,h:r.h};
+     fill(b,st['border'+side+'Color']);
+   }
+   if(el.tagName==='IMG'){
+     if(!el.complete||!el.naturalWidth)throw Error('公司圖像未載入，請重試');
+     const f=Math.min(r.w/el.naturalWidth,r.h/el.naturalHeight),iw=el.naturalWidth*f,ih=el.naturalHeight*f;
+     ctx.drawImage(el,r.x+(r.w-iw)/2,r.y+(r.h-ih)/2,iw,ih);return;
+   }
+   for(const node of el.childNodes){
+     if(node.nodeType===1){paint(node);continue}
+     if(node.nodeType!==3||!node.textContent.trim())continue;
+     const str=node.textContent,range=document.createRange();
+     ctx.font=st.fontStyle+' '+st.fontWeight+' '+st.fontSize+' '+st.fontFamily;
+     ctx.fillStyle=st.color;ctx.textBaseline='alphabetic';ctx.textAlign='left';
+     let run=null,off=0;
+     function draw(){if(!run)return;const metrics=ctx.measureText(run.text),asc=metrics.fontBoundingBoxAscent??parseFloat(st.fontSize)*.8,desc=metrics.fontBoundingBoxDescent??parseFloat(st.fontSize)*.2;
+       ctx.fillText(run.text,run.x,run.y+(run.h-asc-desc)/2+asc,Math.max(.1,run.end-run.x+.25));run=null}
+     for(const ch of str){range.setStart(node,off);off+=ch.length;range.setEnd(node,off);const b=range.getBoundingClientRect();if(!b.width||!b.height)continue;const q=rect(b);
+       if(run&&(Math.abs(run.y-q.y)>.8||Math.abs(run.end-q.x)>1))draw();
+       if(!run)run={text:'',x:q.x,y:q.y,h:q.h,end:q.x};
+       run.text+=ch;run.end=q.x+q.w;
+     }draw();
+   }
+ }
+ paint(p);
+ const encoded=canvas.toDataURL('image/jpeg',.94).split(',')[1];
+ if(!encoded)throw Error('PDF 圖像輸出失敗');
+ const binary=atob(encoded),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0)),result={bytes,w:canvas.width,h:canvas.height};
+ canvas.width=canvas.height=1;return result;
+}
+function pdfFromPages(images){
+ const enc=new TextEncoder(),parts=[],offsets=[0];let length=0;
+ const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);length+=b.byteLength};
+ const obj=(id,head,bytes)=>{offsets[id]=length;put(id+' 0 obj\n'+head);if(bytes){put('\nstream\n');put(bytes);put('\nendstream')}put('\nendobj\n')};
+ put('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+ obj(2,'<< /Type /Pages /Count '+images.length+' /Kids ['+images.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
+ for(let i=0;i<images.length;i++){const {bytes,w,h}=images[i],id=3+i*3;
+   obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>');
+   obj(id+1,'<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>',bytes);
+   const stream=enc.encode('q 595.276 0 0 841.89 0 0 cm /Im0 Do Q\n');obj(id+2,'<< /Length '+stream.length+' >>',stream);
+ }
+ const xref=length;put('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+ for(const o of offsets.slice(1))put(String(o).padStart(10,'0')+' 00000 n \n');
+ put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ const out=new Uint8Array(length);let pos=0;for(const part of parts){out.set(part,pos);pos+=part.length}return out;
+}
+let exporting=false;
+async function exportBillingPdf(d,action){
+ if(exporting)return;exporting=true;
+ const help=$('#whatsapp-help');help.hidden=false;help.textContent='正在生成 PDF…';
+ try{
+   const container=$('#pages');if(document.fonts?.ready)await document.fonts.ready;
+   await Promise.all([...container.querySelectorAll('img')].map(img=>img.decode?img.decode():Promise.resolve()));
+   if(window.__doc!==d)throw Error('單據已更改，請重新操作。');
+   renderDoc(d);
+   if($('#layout-error'))throw Error('單據排版未通過，請停止輸出。');
+   const pages=$('#pages');pages.style.transform='none';
+   let bytes;try{bytes=pdfFromPages([...pages.querySelectorAll('.paper')].map(pageRaster))}finally{scale()}
+   if(bytes.length>30*1024*1024)throw Error('PDF 太大，請分批開單。');
+   window.parent.postMessage({type:'gp-billing-pdf',action,studentId:d.studentId,studentNo:d.studentNo,phone:whatsappPhone(d.phone),official:d.official===true,no:d.no,bytes:bytes.buffer},new URL(location.href).origin,[bytes.buffer]);
+   help.textContent='PDF 已生成，請在分享視窗選擇操作。';
+ }catch(err){help.textContent=err.message+'；可重新計算後重試。';flash(err.message)}
+ finally{exporting=false}
+}
+
 function readDraftFields(){let get=id=>$('#'+id)?.value;for(let k of ['scene','mode','studentId','display','first','issueDate','route','template','identity'])if(get(k)!==undefined)opt[k]=get(k);for(let k of ['qty','known'])if(get(k)!==undefined)opt[k]=+get(k);if($('#showFirst'))opt.showFirst=$('#showFirst').checked}
 document.addEventListener('change',e=>{let t=e.target,id=t.name==='singleType'?'singleType':t.id;if(id==='mobile-nav'){if(t.value==='draft'){opt={...fresh(),template:opt.template,identity:opt.identity};delete dateRaw.first;delete dateRaw.issueDate}return go(t.value)}
  if(t.dataset.slotTime){applyTimeChange(t);return}
@@ -670,16 +796,15 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-action]');if
   window.parent.postMessage({type:'gp-billing-issue',requestId:pendingRequest.id,input},new URL(location.href).origin);return
  }
  if(a==='choose-invoice'){curId=b.dataset.id;go('parent');return}
- if(a==='whatsapp'){
-  if($('#layout-error'))throw Error('超長內容排版尚待完成');
-  const d=window.__doc,phone=whatsappPhone(d?.phone);if(!d||d.kind!=='INV'||!phone)throw Error('請先確認學生 WhatsApp 號碼');
-  if(!confirm('確認收件人：'+d.student+' · '+phone+'。'+(d.official?'正式 Invoice '+d.no:'草稿，未正式發出，不作付款用途')+'。請先在列印視窗儲存 PDF，再自行附加及確認發送。'))return;
-  const help=$('#whatsapp-help');help.className='whatsapp-help no-print';
-  help.innerHTML='<p>請在列印視窗選擇儲存為 PDF，然後將檔案附加至 WhatsApp；系統不會儲存或自動發送檔案。</p>'+btn('開啟 WhatsApp：'+esc(phone),'whatsapp-open','whatsapp-button');
-  help.hidden=false;window.print();return;
+ if(a==='whatsapp'||a==='print'){
+   if($('#layout-error'))throw Error('超長內容排版尚待完成');
+   const d=window.__doc;if(!d)throw Error('請先完成單據預覽');
+   if(a==='whatsapp'&&!whatsappPhone(d.phone))throw Error('請先確認學生 WhatsApp 號碼');
+   if(inlineMode&&window.parent!==window){exportBillingPdf(d,a);return}
+   if(a==='print'){window.print();return}
+   // Standalone previews must not navigate to a real contact.
+   flash('請使用正式工作台的 PDF 分享功能。');return;
  }
- if(a==='whatsapp-open'){const d=window.__doc;const phone=whatsappPhone(d?.phone);if(!d||!phone)throw Error('聯絡號碼無效');window.parent.postMessage({type:'gp-billing-whatsapp',studentNo:d.studentNo,phone},new URL(location.href).origin);return}
- if(a==='print'){if($('#layout-error'))throw Error('超長內容排版尚待完成');window.print()}
  }catch(err){flash(err.message)}});
 function applyTimeChange(t){
  let before=cp(opt),v=G.normalizeTime(t.value),kind=t.dataset.repeatTime||t.dataset.newSlot||t.dataset.slotTime;
@@ -778,7 +903,7 @@ window.addEventListener('message',event=>{
  if(x.type==='gp-billing-issued'&&busy&&x.invoice?.official===true){
   busy=false;pendingRequest=null;S.invoices=[x.invoice,...S.invoices.filter(i=>i.id!==x.invoice.id)];curId=x.invoice.id;go('parent');flash('正式 Invoice：'+x.invoice.no);return
  }
- if(x.type==='gp-billing-share-error'){flash(x.message);return}
+ if(x.type==='gp-billing-share-error'){const help=$('#whatsapp-help');if(help){help.hidden=false;help.textContent=x.message}flash(x.message);return}
  if(x.type==='gp-billing-error'){
   busy=false;if(x.issue){refreshDraftPreview();flash(x.message);return}
   liveReady=backendReady=false;connectionNote=x.message;$('#live-flag').textContent='未連接';render()
