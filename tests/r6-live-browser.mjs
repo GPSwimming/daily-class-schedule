@@ -73,6 +73,23 @@ try{
    assert.match(await frame.locator('.paper').first().textContent(),/草稿/);
    assert.match(await frame.locator('.paper').first().textContent(),/Synthetic invoice term one/);
    assert.equal(await frame.getByRole('button',{name:'WhatsApp',exact:true}).isEnabled(),true);
+   const share=frame.getByRole('button',{name:'WhatsApp',exact:true});
+   assert.equal(await share.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(37, 211, 102)');
+   assert.equal(await share.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
+   assert.equal(await share.locator('svg').count(),1);
+   const shareBox=await share.boundingBox(),printBox=await frame.getByRole('button',{name:'列印',exact:true}).boundingBox();
+   assert.ok(shareBox.x<printBox.x&&Math.abs(shareBox.y-printBox.y)<4,'WhatsApp left of Print');
+   await frame.locator('body').evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
+   await share.click();
+   assert.equal(await frame.locator('body').evaluate(()=>window.__printCalls),1);
+   await frame.locator('[data-action="whatsapp-open"]').click();
+   const confirmation=page.locator('#billing-share-dialog');
+   await confirmation.waitFor({state:'visible'});
+   const href=await confirmation.getByRole('link',{name:'開啟 WhatsApp'}).getAttribute('href');
+   assert.equal(new URL(href).origin,'https://wa.me');
+   assert.equal(new URL(href).pathname,'/85291234567');
+   await confirmation.getByRole('button',{name:'關閉'}).click();
+
    assert.equal(await frame.getByRole('button',{name:'列印',exact:true}).isVisible(),true);
   }
   assert.equal(await frame.locator('#issue-button').isEnabled(),enabled);
@@ -140,6 +157,8 @@ try{
    assert.equal(await printPage.locator('[data-lesson="free'+year+'"]').count(),0);
    for(const template of ['T02','T03']){
     await printPage.locator('#template').selectOption(template);
+    assert.equal(await printPage.getByRole('button',{name:'WhatsApp',exact:true}).isEnabled(),true);
+    assert.equal(await printPage.locator('.whatsapp-button svg').count(),1);
     const toggle=printPage.locator('[data-action="pursuit-date-only"]');
     if(await toggle.getAttribute('aria-pressed')==='true')await toggle.click();
     assert.match(await printPage.locator('.doc-table').textContent(),/16:00-17:00/);
