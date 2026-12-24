@@ -164,6 +164,14 @@
     return request("billing-issue", payload, accessToken);
   }
 
+  async function billingResetPreview() {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("billing-reset-preview", {}, accessToken);
+  }
+  async function billingReset(payload) {
+    if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
+    return request("billing-reset", payload, accessToken);
+  }
   async function readDataStatus() {
     if (role !== "admin" || !accessToken) throw new Error("請先登入管理員帳戶。");
     return request("data-status", {}, accessToken);
@@ -304,6 +312,8 @@
     readDataStatus,
     billingList,
     billingIssue,
+    billingResetPreview,
+    billingReset,
     patchData,
     prepareUpdate,
     resumeUpdate,

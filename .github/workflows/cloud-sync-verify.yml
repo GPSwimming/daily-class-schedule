@@ -78,6 +78,8 @@ jobs:
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_invoice_phase1_tests.sql
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_payment_phase2.sql
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_payment_phase2_tests.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_history_reset.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_history_reset_tests.sql
           cat supabase/billing_legacy_cutover_fixture.sql supabase/billing_legacy_cutover.sql supabase/billing_legacy_cutover_assert.sql | docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
       - name: Stop local test services only
         if: always()
@@ -113,7 +115,7 @@ jobs:
           set -eu
           container="$(docker ps --filter name=supabase_db_gp-auth-storage --format '{{.Names}}')"
           test "$container" = "supabase_db_gp-auth-storage"
-          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity brand_storage billing_invoice_phase1; do
+          for schema in admin_only parent_portal tutor_portal cloud_sync_integrity brand_storage billing_invoice_phase1 billing_history_reset; do
             docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/${schema}.sql"
           done
           node tests/local-auth-storage.mjs "$RUNNER_TEMP/gp-local-env"

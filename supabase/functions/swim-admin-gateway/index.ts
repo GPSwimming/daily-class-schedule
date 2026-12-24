@@ -371,7 +371,7 @@ Deno.serve(async (request) => {
       return reply(200, { ok: true }, origin);
     }
     if (role !== "admin") return reply(403, { message: "此操作只限管理員。" }, origin);
-    if (["billing-list", "billing-issue"].includes(body.action)) {
+    if (["billing-list", "billing-issue", "billing-reset-preview", "billing-reset"].includes(body.action)) {
       // The gateway remains disabled until the isolated migration and permission tests pass.
       if (!serviceKey || Deno.env.get("BILLING_INVOICE_ENABLED") !== "true")
         return reply(503, { message: "正式 Invoice 服務尚未啟用。" }, origin);
@@ -390,10 +390,22 @@ Deno.serve(async (request) => {
               const capability=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_backdate_ready",{method:"POST",headers:authHeaders,body:"{}"});
               backdateReady=capability.ok&&await capability.json()===true;
             }
-            return reply(200,{ready:true,backdateReady,invoices:rows},origin);
+            const status=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_history_status",{method:"POST",headers:authHeaders,body:"{}"});
+            if(!status.ok)return reply(503,{message:"財務接口版本未確認。"},origin);
+            return reply(200,{ready:true,backdateReady,invoices:rows,...await status.json()},origin);
           }
         }
         return reply(503,{message:"Invoice 紀錄超過讀取上限，請聯絡管理員。"},origin);
+      }
+      if (["billing-reset-preview","billing-reset"].includes(body.action)) {
+        const user=await fetch(projectUrl+"/auth/v1/user",{headers:{apikey:apiKey,Authorization:"Bearer "+token}});
+        if(!user.ok)return reply(401,{message:"請重新登入。"},origin);
+        const actor=(await user.json()).id;
+        const resetting=body.action==="billing-reset";
+        if(resetting&&(!/^[0-9a-f-]{36}$/i.test(String(body.confirmation||""))||body.phrase!=="確認剷除測試財務資料"))return reply(400,{message:"須再次確認重置。"},origin);
+        const result=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_reset",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,confirmation:resetting?body.confirmation:null,phrase:resetting?body.phrase:null})});
+        if(!result.ok)return reply(409,{message:"重置未獲確認；請重新核對，沒有確認任何資料已刪除。"},origin);
+        return reply(200,await result.json(),origin);
       }
       if (typeof body.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId) || !isPlainRecord(body.input))
         return reply(400,{message:"Invalid invoice request."},origin);
@@ -404,7 +416,7 @@ Deno.serve(async (request) => {
       const currentDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Hong_Kong",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const yearFor=(value)=>Number(value.slice(0,4))+(Number(value.slice(5,7))>=4?1:0);
       if(yearFor(issueDate)!==yearFor(currentDate)&&Deno.env.get("BILLING_BACKDATE_ENABLED")!=="true")return reply(409,{message:"舊年度開單待啟用。"},origin);
-      const response=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_issue_invoice",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,request_id:body.requestId,input:body.input})});
+      const response=await fetch(projectUrl+"/rest/v1/rpc/swim_billing_issue_invoice_v2",{method:"POST",headers:authHeaders,body:JSON.stringify({actor,request_id:body.requestId,input:body.input})});
       if(!response.ok) { await response.text(); return reply(response.status===403?403:409,{message:"Invoice 未獲確認：請重新讀取學生資料、檢查堂數及既有單據後重試。"},origin); }
       return reply(200,{invoice:await response.json()},origin);
     }

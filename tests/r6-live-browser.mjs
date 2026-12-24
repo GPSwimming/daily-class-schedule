@@ -30,6 +30,8 @@ try{
     case 'data-read':r={data,syncProtocol:2};break;
     case 'data-status':r={revision:data.revision,updatedAt:data.updated_at,syncProtocol:2};break;
     case 'billing-list':r={ready:enabled,invoices};break;
+    case 'billing-reset-preview':r={ready:false,count:invoices.length,message:'沒有已批准的測試單據。'};break;
+    case 'billing-reset':throw Error('Unexpected destructive action');
     case 'billing-issue':{
       assert.ok(enabled); const x=b.input;assert.equal(x.studentId,'test-student');assert.equal(x.enrollmentId,'en-b');assert.equal(x.expectedTotal,140000);assert.equal(x.qty,4);assert.equal(x.known,0);
       issues++;const i={id:b.requestId,student:{id:x.studentId,name:'Synthetic student',guardian:'Synthetic guardian',studentNo:'TEST-001',phone:'12345678'},no:'INVTEST0001',official:true,invoiceTerms:data.suite.settings.companyProfile.invoiceTerms,scene:'NEW',qty:4,scheduled:0,total:140000,paid:0,template:x.template,identity:x.identity,effective:x.issueDate,items:[{name:'Test Course B',qty:4,fee:35000,total:140000,detail:['課堂日期待確認','課堂地點 : 待確認','課堂模式 : 1:2']}]};invoices=[i];r={invoice:i};break;
@@ -58,7 +60,8 @@ try{
   await reset.getByRole('button',{name:'取消'}).click();
   assert.equal(await reset.count(),0);
   await frame.getByRole('button',{name:'重置',exact:true}).click();
-  await reset.getByRole('button',{name:'確認剷除'}).click();
+  await reset.getByText('沒有刪除任何資料。',{exact:false}).waitFor();
+  assert.equal(await reset.getByRole('button',{name:'確認剷除'}).isEnabled(),false);
   assert.match(await reset.textContent(),/沒有刪除任何資料/);
   await reset.getByRole('button',{name:'取消'}).click();
   assert.equal(writes,0);

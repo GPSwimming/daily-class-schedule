@@ -974,7 +974,7 @@
         const advances=h?.lessonAdvanceCharges ?? b?.studentAdvanceCharges?.[st.id] ?? [];
         const id=b?.id || h?.bookingId || h?.id;
         if (!id) return;
-        rows.push({id:String(id),studentId:st.id,date,course:name,ratio,fee:net,status,review:!name||!ratio||net===null||!!selectionConflict||(!b&&!h?.bookingId)||advances.length>0,
+        rows.push({id:String(id),studentId:st.id,date,course:name,ratio,fee:net,status,review:!name||!ratio||net===null||!!selectionConflict||!b||advances.length>0,
           start:b?.studentSlots?.[st.id]?.start||b?.start||h?.lessonTime||"",end:b?.studentSlots?.[st.id]?.end||b?.end||""});
       };
       const seen=new Set();
@@ -1006,11 +1006,11 @@
       billingContacts=new Map();
       const duplicateContactIds=new Set();
       for(const s of data.students){const id=String(s.id||"");if(!id||duplicateContactIds.has(id))continue;if(billingContacts.has(id)){billingContacts.delete(id);duplicateContactIds.add(id);continue;}billingContacts.set(id,{studentNo:String(s.studentNumber||""),name:String(s.name||""),phone:window.SwimPhone.normalizeExisting(s.whatsapp)});}
-      let invoices=[],ready=false,backdateReady=false;
-      try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;backdateReady=result.backdateReady===true;} catch {}
+      let invoices=[],ready=false,backdateReady=false,historyReady=false,generation=0,paidLessons=[];
+      try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;backdateReady=result.backdateReady===true;historyReady=result.historyReady===true;generation=result.generation;paidLessons=result.paidLessons||[];} catch {}
       billingIssuedDocuments=new Map(invoices.filter(i=>i.official===true).map(i=>[i.no,String(i.student?.id||"")]));
       const studentId=billingStudentContext; billingStudentContext="";
-      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,backdateReady,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
+      send({type:"gp-billing-data",revision:data.revision,catalog,pools,students,payments,invoices,ready,backdateReady,historyReady,generation,paidLessons,studentId,lessons:projectBillingLessons(data.students,suite.lessonBookings||[]),invoiceTerms:typeof suite.settings?.companyProfile?.invoiceTerms==="string"?suite.settings.companyProfile.invoiceTerms:""});
     } catch { send({type:"gp-billing-error",message:"無法讀取正式學生資料，請重新登入或重試。"}); }
   }
   if(typeof window.addEventListener==="function") window.addEventListener("message",async event=>{
@@ -1028,12 +1028,28 @@
       const cancel=document.createElement("button");cancel.type="button";cancel.className="button";cancel.textContent="取消";
       const confirm=document.createElement("button");confirm.type="button";confirm.className="button billing-reset-confirm";confirm.textContent="確認剷除";
       const close=()=>{dialog.close();dialog.remove()};cancel.addEventListener("click",close);
-      dialog.addEventListener("cancel",e=>{e.preventDefault();close()});
-      confirm.addEventListener("click",()=>{
-        status.textContent="重置服務尚未完成安全驗收，沒有刪除任何資料。";
-        confirm.disabled=true;
+      dialog.addEventListener("cancel",e=>{e.preventDefault();if(!billingIssuing)close()});
+      confirm.disabled=true;status.textContent="正在核對可重置的測試單據…";
+      let ticket=null;
+      confirm.addEventListener("click",async()=>{
+        if(!ticket||billingIssuing)return;
+        billingIssuing=true;confirm.disabled=true;cancel.disabled=true;
+        try {
+          const result=await window.AdminAuth.billingReset({confirmation:ticket,phrase:"確認剷除測試財務資料"});
+          if(result.reset!==true)throw Error(result.message||"重置未獲批准。");
+          closeBillingShare();billingIssuedDocuments.clear();ticket=null;status.textContent="測試財務資料已重置；學生及課堂記錄保持不變。";
+          await sendBillingData(frame);
+        }catch(e){status.textContent=e.message+" 請重新讀取核對。";ticket=null}
+        finally{billingIssuing=false;cancel.disabled=false;}
       });
-      dialog.append(title,detail,warning,status,cancel,confirm);document.body.append(dialog);dialog.showModal();return;
+      dialog.append(title,detail,warning,status,cancel,confirm);document.body.append(dialog);dialog.showModal();
+      try{
+        const preview=await window.AdminAuth.billingResetPreview();
+        if(!dialog.isConnected)return;
+        if(preview.ready===true&&typeof preview.token==="string"){ticket=preview.token;status.textContent="將清除 "+preview.count+" 張已批准的測試單據；確認有效期 5 分鐘。";confirm.disabled=false;}
+        else status.textContent=(preview.message||"沒有已批准的測試單據。")+" 沒有刪除任何資料。";
+      }catch(e){status.textContent="未能核對重置服務；沒有刪除任何資料。";}
+      return;
     }
     if(event.data?.type==="gp-billing-pdf"){
       const msg=event.data,contact=billingContacts.get(String(msg.studentId||""));

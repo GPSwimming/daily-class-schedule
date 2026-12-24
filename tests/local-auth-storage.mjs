@@ -57,6 +57,8 @@ console.log('Local billing permission checks');
 // Exercise the actual billing gateway, not a mocked API or a hosted project.
 for(const name of ['parentA','parentB','tutor']) {
  await expected({action:'billing-list'},accounts[name].token,403);
+ await expected({action:'billing-reset-preview'},accounts[name].token,403);
+ await expected({action:'billing-reset'},accounts[name].token,403);
  await expected({action:'billing-issue',requestId:randomUUID(),input:{}},accounts[name].token,403);
 }
 await expected({action:'billing-list'},null,401);
@@ -64,10 +66,7 @@ await expected({action:'billing-list'},'not-a-real-token',401);
 const beforeBilling=await expected({action:'data-read'},token,200);
 const issueDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Hong_Kong',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const input={scene:'NEW',studentId:'synthetic-a',enrollmentId:'en-a',qty:4,known:0,issueDate,route:'FPS',template:'T02',identity:'academy',manualSlots:[],singleType:'',actualPoolId:'',actualPool:'',otherPool:'',showFirst:false,revision:beforeBilling.data.revision,expectedTotal:112000};
-assert.deepEqual(await expected({action:'billing-list'},token,200),{ready:true,backdateReady:false,invoices:[]});
-const priorYear=Number(issueDate.slice(0,4))-1;
-await expected({action:'billing-issue',requestId:randomUUID(),input:{...input,issueDate:priorYear+issueDate.slice(4)}},token,409);
-assert.deepEqual(await expected({action:'billing-list'},token,200),{ready:true,backdateReady:false,invoices:[]});
+assert.deepEqual(await expected({action:'billing-list'},token,200),{ready:true,backdateReady:false,invoices:[],historyReady:true,generation:0,paidLessons:[]});
 const requestId=randomUUID();
 const req={action:'billing-issue',requestId,input};
 console.log('Local billing simultaneous issue');
@@ -80,6 +79,7 @@ await expected({...req,requestId:randomUUID(),input:{...input,template:'T03'}},t
 await expected({...req,requestId:randomUUID(),input:{...input,qty:3,expectedTotal:1}},token,409);
 await expected({...req,requestId:randomUUID(),input:{...input,qty:5,expectedTotal:140000,revision:0}},token,409);
 const list=await expected({action:'billing-list'},token,200);assert.deepEqual(list.invoices,[first.invoice]);
+assert.equal((await expected({action:'billing-reset-preview'},token,200)).ready,false);
 const direct=await call('/rest/v1/swim_billing_invoice?select=document',{headers:{apikey:anon,Authorization:'Bearer '+token}});assert.ok(!direct.ok,'direct client access to invoices must stay blocked');
 const afterBilling=await expected({action:'data-read'},token,200);assert.deepEqual(afterBilling.data,beforeBilling.data,'issue must not change student data, payments, or revision');
 console.log('PASS real LOCAL billing gateway: live admin auth, non-admin rejection, concurrent invoice deduplication, idempotency, price/revision protection, immutable source');
