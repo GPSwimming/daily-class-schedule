@@ -902,7 +902,7 @@
   let billingStudentContext = "";
   let billingIssuing = false;
   let billingContacts = new Map();
-  function closeBillingShare(){document.getElementById("billing-share-dialog")?.remove();}
+  function closeBillingShare(){document.getElementById?.("billing-share-dialog")?.remove?.();}
   function closeBillingWorkbench() {
     closeBillingShare();billingContacts.clear();
     billingWorkbenchFrame?.remove();
