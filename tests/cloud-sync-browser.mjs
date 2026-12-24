@@ -71,6 +71,7 @@ try {
   const workbench=page.frameLocator('.billing-workbench-frame');
   const menu=viewport.width>700?workbench.locator('#nav'):workbench.locator('#mobile-nav');
   await menu.waitFor({state:'visible'});
+  assert.equal(new URL(await page.locator('.billing-workbench-frame').getAttribute('src')).searchParams.get('v'),'a'.repeat(40));
   assert.equal(await page.locator('#payment-top-actions').isVisible(),false);
   assert.equal(await page.locator('[data-action="add-payment"]').count(),0);
   await workbench.locator('.top [data-action="exit-workbench"]').click();
@@ -107,6 +108,9 @@ try {
  await phone.page.locator('#settings-form').waitFor({state:'visible'});
  assert.equal(await name(phone).inputValue(),'Offline saved on phone','same page and session retained');
  assert.equal(await phone.page.evaluate(()=>sessionStorage.getItem('swim-class-update-handoff.v1')),null,'one-time handoff consumed');
+ await phone.page.locator('.bottom-nav [data-module="payments"]').click();
+ await phone.page.frameLocator('.billing-workbench-frame').locator('#mobile-nav').waitFor({state:'visible'});
+ assert.equal(new URL(await phone.page.locator('.billing-workbench-frame').getAttribute('src')).searchParams.get('v'),'b'.repeat(40),'updated iframe must have updated version cache key');
  assert.ok(writes>=3);
  assert.deepEqual(errors,[],'no JavaScript errors');
  console.log('PASS: 390px mobile + 1440px desktop, real Chromium auto sync, draft protection, offline retry, deployment update, preserved session, no horizontal overflow.');
