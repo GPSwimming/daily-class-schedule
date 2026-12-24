@@ -262,9 +262,6 @@ function newDraft(s,opt){const en=selectedEnrollment(opt);
   if(scheduled){first=opt.first||dates[0]?.date||null;if(first){assert(valid(first)&&+first.slice(0,4)>=2000&&+first.slice(0,4)<=2199,'請確認首堂日期');assert(!dates.length||first<=dates[0].date,'首堂日期不得遲於已確認日期');if(dates.length===scheduled&&dates.length)assert(first===dates[0].date,'首堂日期須與最早已選日期一致')}}
   let detail=[];
   if(!scheduled)detail.push(trial?'試堂日期待確認':'課堂日期待確認');
-  if(scheduled){first=opt.first||dates[0]?.date||null;if(first){assert(valid(first)&&+first.slice(0,4)>=2000&&+first.slice(0,4)<=2199,'請確認首堂日期');assert(!dates.length||first<=dates[0].date,'首堂日期不得遲於已確認日期');if(dates.length===scheduled&&dates.length)assert(first===dates[0].date,'首堂日期須與最早已選日期一致')}}
-  let detail=[];
-  if(!scheduled)detail.push(trial?'試堂日期待確認':'課堂日期待確認');
   if(scheduled){
    for(let x of dates)detail.push(x.date+'（'+weekday(x.date)+'） '+x.start+'-'+x.end);
    if(!perLesson&&opt.showFirst&&first)detail.push('首堂日期：'+first);
