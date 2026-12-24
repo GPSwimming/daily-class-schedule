@@ -39,6 +39,7 @@ try{
    }
    return route.fulfill({status,headers,contentType:'application/json',body:JSON.stringify(r)});
   });
+  await context.addInitScript(()=>{if(window===window.top){Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'});Object.defineProperty(navigator,'share',{configurable:true,value:async ({files})=>{window.__sharedPdf=await files[0].arrayBuffer();window.__sharedName=files[0].name;}})}});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));page.on('dialog',d=>d.accept());
   enabled=width===390;
   await page.goto(url);await page.locator('#admin-email').fill('synthetic@example.invalid');await page.locator('#admin-password').fill('synthetic-password');await page.locator('#auth-consent').check();await page.locator('#admin-login-submit').click();
@@ -79,17 +80,30 @@ try{
    assert.equal(await share.locator('svg').count(),1);
    const shareBox=await share.boundingBox(),printBox=await frame.getByRole('button',{name:'列印',exact:true}).boundingBox();
    assert.ok(shareBox.x<printBox.x&&Math.abs(shareBox.y-printBox.y)<4,'WhatsApp left of Print');
-   await frame.locator('body').evaluate(()=>{window.__printCalls=0;window.print=()=>window.__printCalls++});
    await share.click();
-   assert.equal(await frame.locator('body').evaluate(()=>window.__printCalls),1);
-   await frame.locator('[data-action="whatsapp-open"]').click();
    const confirmation=page.locator('#billing-share-dialog');
    await confirmation.waitFor({state:'visible'});
    const href=await confirmation.getByRole('link',{name:'開啟 WhatsApp'}).getAttribute('href');
    assert.equal(new URL(href).origin,'https://wa.me');
    assert.equal(new URL(href).pathname,'/85291234567');
+   await page.evaluate(()=>window.__sharedPdf=null);
+   await confirmation.getByRole('button',{name:'分享 PDF'}).click();
+   await page.waitForFunction(()=>window.__sharedPdf?.byteLength>0);
+   const bytes=await page.evaluate(()=>Array.from(new Uint8Array(window.__sharedPdf)));
+   const pdf=await getDocument({data:new Uint8Array(bytes)}).promise;
+   assert.equal(pdf.numPages,1);const size=(await pdf.getPage(1)).getViewport({scale:1});
+   assert.ok(Math.abs(size.width-595.28)<2&&Math.abs(size.height-841.89)<2);
+   await pdf.destroy();
+   assert.equal(await page.evaluate(()=>window.__sharedName),'DRAFT.pdf');
    await confirmation.getByRole('button',{name:'關閉'}).click();
-
+   await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
+   await frame.getByRole('button',{name:'列印',exact:true}).click();
+   await confirmation.waitFor({state:'visible'});
+   assert.equal(await confirmation.getByRole('button',{name:'分享 PDF'}).isEnabled(),false);
+   assert.match(await confirmation.getByRole('link',{name:'下載 PDF'}).getAttribute('href'),/^blob:/);
+   assert.equal(await confirmation.getByRole('link',{name:'下載 PDF'}).getAttribute('download'),'DRAFT.pdf');
+   await confirmation.getByRole('button',{name:'關閉'}).click();
+   await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:({files})=>files?.[0]?.type==='application/pdf'}));
    assert.equal(await frame.getByRole('button',{name:'列印',exact:true}).isVisible(),true);
   }
   assert.equal(await frame.locator('#issue-button').isEnabled(),enabled);
@@ -136,11 +150,11 @@ try{
  const startYear=Number(now.slice(0,4))-(Number(now.slice(5,7))<4?1:0);
  const lesson=(id,year,course='Test Course A',fee=28000,review=false)=>({id,studentId:'test-student',date:year+'-04-01',course,ratio:course.endsWith('A')?'1:1':'1:2',fee,review,start:'16:00',end:'17:00',status:'present'});
  const lessons=[startYear,startYear-1].flatMap(y=>[lesson('a'+y,y),lesson('b'+y,y),lesson('c'+y,y,'Test Course B',35000),lesson('free'+y,y,'Test Course A',0),lesson('review'+y,y,'Test Course A',null,true)]);
- for(const width of [1280,390]){
+ for(const width of [1280,390,320]){
   await printPage.setViewportSize({width,height:900});
   await printPage.goto(url+'billing-workbench/index.html');
   await printPage.evaluate(({data,lessons})=>window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,data:{type:'gp-billing-data',revision:data.revision,catalog:data.suite.catalog.courses,pools:data.suite.poolLocations,students:data.students,payments:data.suite.payments,lessons,invoices:[],ready:true}})),{data,lessons});
-  if(width===390)await printPage.locator('#mobile-nav').selectOption('draft');else await printPage.locator('#nav [data-action="go-draft"]').click();
+  if(width<=700)await printPage.locator('#mobile-nav').selectOption('draft');else await printPage.locator('#nav [data-action="go-draft"]').click();
   await printPage.locator('#scene').selectOption('PURSUE');
   await printPage.locator('#courseId').selectOption({label:'Test Course A'});
   await printPage.locator('#poolId').selectOption({label:'TestPool'});
@@ -153,6 +167,7 @@ try{
    await printPage.locator('[data-action="pursuit-all"]').click();
    assert.equal(await printPage.locator('[data-lesson]:checked').count(),3);
    assert.equal(await printPage.locator('#issue-button').isEnabled(),false);
+   assert.match(await printPage.locator('#issue-reason').textContent(),/H01–H04/);
    assert.match(await printPage.locator('#draft-summary').textContent(),/910\.00/);
    assert.equal(await printPage.locator('[data-lesson="free'+year+'"]').count(),0);
    for(const template of ['T02','T03']){
@@ -176,6 +191,24 @@ try{
    assert.equal(await printPage.locator('.paper').count(),0);
    console.log('PASS historical mode '+mode+' at '+width+'px, both templates and draft-only gate');
   }
+ }
+ // Real pagination at phone/desktop widths, with many dates in ONE item.
+ for(const width of [320,390,1280])for(const template of ['T02','T03']){
+  await printPage.setViewportSize({width,height:900});
+  await printPage.evaluate(({template})=>{
+   const d={kind:'INV',template,identity:'academy',student:'虛構學生',guardian:'虛構家長',studentNo:'TEST-001',phone:'+85291234567',no:'DRAFT',official:false,issue:'2026-12-24',status:'待付款',remaining:330*100*100,total:330*100*100,items:[{name:'感統改良課程',qty:100,fee:33000,total:3300000,detail:Array.from({length:100},(_,i)=>'2026-12-'+String(i%28+1).padStart(2,'0')+'（星期二） 16:15-17:15')}],invoiceTerms:'Synthetic terms'};
+   document.querySelector('#main').innerHTML=previewPanel('即時單據預覽',d,false);renderDoc(d);
+  },{template});
+  const layout=await printPage.evaluate(()=>Array.from(document.querySelectorAll('.paper')).map(p=>{
+   const b=p.getBoundingClientRect(),body=p.querySelector('.docbody').getBoundingClientRect(),foot=p.querySelector('.foot').getBoundingClientRect(),sign=p.querySelector('.signature-block')?.getBoundingClientRect();
+   return {safe:body.bottom<=foot.top&&(!sign||body.bottom<sign.top&&sign.bottom<foot.top),fits:b.right<=innerWidth+1,dates:p.querySelectorAll('.detail').length,sign:!!sign};
+  }));
+  assert.equal(await printPage.locator('#layout-error').count(),0);
+  assert.ok(layout.length>=2&&layout.every(p=>p.safe&&p.fits));assert.equal(layout.reduce((n,p)=>n+p.dates,0),100);assert.equal(layout.filter(p=>p.sign).length,1);
+  const bytes=await printPage.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.querySelectorAll('.paper img')].map(i=>i.decode()));const p=document.querySelector('#pages');p.style.transform='none';try{return Array.from(pdfFromPages([...p.querySelectorAll('.paper')].map(pageRaster)))}finally{scale()}});
+  const pdf=await getDocument({data:new Uint8Array(bytes)}).promise;assert.equal(pdf.numPages,layout.length);await pdf.destroy();
+  await printPage.locator('.docbox').screenshot({path:'inline-mobile-'+width+'-'+template+'.png'});
+  console.log('PASS '+width+'px '+template+' oversized course: all 100 dates, A4 pages, signature separation, binary PDF');
  }
  await printContext.close();
  assert.deepEqual(errors,[]);assert.equal(writes,0);assert.equal(issues,1);console.log('PASS no source data writes; issue tested against synthetic gateway only');

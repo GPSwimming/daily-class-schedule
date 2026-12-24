@@ -902,7 +902,11 @@
   let billingStudentContext = "";
   let billingIssuing = false;
   let billingContacts = new Map();
-  function closeBillingShare(){document.getElementById?.("billing-share-dialog")?.remove?.();}
+  let billingPdfUrl=null;
+  function closeBillingShare(){
+    document.getElementById?.("billing-share-dialog")?.remove?.();
+    if(billingPdfUrl){URL.revokeObjectURL(billingPdfUrl);billingPdfUrl=null;}
+  }
   function closeBillingWorkbench() {
     closeBillingShare();billingContacts.clear();
     billingWorkbenchFrame?.remove();
@@ -999,7 +1003,7 @@
       const payments=(suite.payments||[]).map(p=>({id:p.id,studentId:p.studentId,date:p.date,amount:p.amount,method:p.method,lessons:p.lessons,receiptNo:p.receiptNo}));
       billingContacts=new Map();
       const duplicateContactIds=new Set();
-      for(const s of data.students){const no=String(s.studentNumber||"");if(!no||duplicateContactIds.has(no))continue;if(billingContacts.has(no)){billingContacts.delete(no);duplicateContactIds.add(no);continue;}billingContacts.set(no,{name:String(s.name||""),phone:window.SwimPhone.normalizeExisting(s.whatsapp)});}
+      for(const s of data.students){const id=String(s.id||"");if(!id||duplicateContactIds.has(id))continue;if(billingContacts.has(id)){billingContacts.delete(id);duplicateContactIds.add(id);continue;}billingContacts.set(id,{studentNo:String(s.studentNumber||""),name:String(s.name||""),phone:window.SwimPhone.normalizeExisting(s.whatsapp)});}
       let invoices=[],ready=false,backdateReady=false;
       try {const result=await window.AdminAuth.billingList();invoices=result.invoices||[];ready=result.ready===true;backdateReady=result.backdateReady===true;} catch {}
       const studentId=billingStudentContext; billingStudentContext="";
@@ -1011,17 +1015,38 @@
     if(!frame || event.source!==frame.contentWindow || event.origin!=="null" || !currentBillingFrame(frame)) return;
     if(event.data?.type==="gp-billing-exit") return showHome();
     if(event.data?.type==="gp-billing-ready") return sendBillingData(frame);
-    if(event.data?.type==="gp-billing-whatsapp"){
-      const contact=billingContacts.get(String(event.data.studentNo||""));
-      const phone=window.SwimPhone.normalizeExisting(event.data.phone);
-      if(!contact?.phone||phone!==contact.phone) return frame.contentWindow.postMessage({type:"gp-billing-share-error",message:"聯絡號碼未能核對，請重新讀取學生資料。"},"*");
+    if(event.data?.type==="gp-billing-pdf"){
+      const msg=event.data,contact=billingContacts.get(String(msg.studentId||""));
+      const phone=window.SwimPhone.normalizeExisting(msg.phone);
+      const fail=message=>frame.contentWindow.postMessage({type:"gp-billing-share-error",message},"*");
+      if(!contact||contact.studentNo!==String(msg.studentNo||"")||!["print","whatsapp"].includes(msg.action)||!(msg.bytes instanceof ArrayBuffer)||msg.bytes.byteLength<8||msg.bytes.byteLength>30*1024*1024||new TextDecoder().decode(msg.bytes.slice(0,5))!=="%PDF-")return fail("PDF 或學生資料未能核對，請重新讀取。");
+      if(msg.action==="whatsapp"&&(!contact.phone||phone!==contact.phone))return fail("聯絡號碼未能核對，請重新讀取學生資料。");
       closeBillingShare();
-      const dialog=document.createElement("dialog");dialog.id="billing-share-dialog";
-      const title=document.createElement("h3");title.textContent="確認 WhatsApp 收件人";
-      const detail=document.createElement("p");detail.textContent=contact.name+" · "+phone+"；請自行附加剛才儲存的 PDF。";
-      const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.style.background="#25D366";link.style.color="#fff";link.style.borderColor="#25D366";link.textContent="開啟 WhatsApp";
-      const cancel=document.createElement("button");cancel.type="button";cancel.textContent="關閉";cancel.addEventListener("click",closeBillingShare);
-      dialog.append(title,detail,link,cancel);document.body.append(dialog);dialog.showModal();return;
+      const name=(msg.official&&/^[A-Za-z0-9_/-]{1,60}$/.test(msg.no)?msg.no.replace(/\//g,"-"):"DRAFT")+".pdf";
+      const file=new File([msg.bytes],name,{type:"application/pdf"});
+      const url=URL.createObjectURL(file);billingPdfUrl=url;
+      const dialog=document.createElement("dialog");dialog.id="billing-share-dialog";dialog.className="billing-pdf-dialog";
+      const title=document.createElement("h3");title.textContent=msg.action==="whatsapp"?"確認 WhatsApp 收件人":"PDF 分享及列印";
+      const detail=document.createElement("p");detail.textContent=contact.name+(msg.action==="whatsapp"?" · "+phone:"")+" · "+(msg.official?name:"草稿，未正式發出，不作收款用途。");
+      const hint=document.createElement("p");hint.textContent="分享 PDF 後，請自行選擇儲存檔案、WhatsApp、WeChat 或列印（視乎裝置支援）。系統不會自動發送或保留 PDF。";
+      const status=document.createElement("p");status.setAttribute("role","status");
+      const share=document.createElement("button");share.type="button";share.className="button";share.textContent="分享 PDF";
+      let supported=false;try{supported=typeof navigator.share==="function"&&navigator.canShare?.({files:[file]})===true}catch{}
+      share.disabled=!supported;if(!supported)status.textContent="此瀏覽器不支援原生檔案分享，請開啟或下載 PDF。";
+      share.addEventListener("click",async()=>{
+        try{await navigator.share({files:[file]});status.textContent="已交予系統分享選單，請自行確認是否送達。"}
+        catch(error){status.textContent=error.name==="AbortError"?"已取消分享；可再次操作。":"分享未完成，請開啟或下載 PDF。"}
+      });
+      const open=document.createElement("a");open.href=url;open.target="_blank";open.rel="noopener noreferrer";open.className="button";open.textContent="開啟 PDF／列印";
+      const download=document.createElement("a");download.href=url;download.download=name;download.className="button";download.textContent="下載 PDF";
+      dialog.append(title,detail,hint,status,share,open,download);
+      if(msg.action==="whatsapp"){
+        const link=document.createElement("a");link.href=window.SwimPhone.whatsappUrl(phone,"你好，請查閱隨附單據。");link.target="_blank";link.rel="noopener noreferrer";link.className="button";link.style.background="#25D366";link.style.color="#fff";link.textContent="開啟 WhatsApp";
+        dialog.append(link);
+      }
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="button";cancel.textContent="關閉";cancel.addEventListener("click",closeBillingShare);
+      dialog.addEventListener("cancel",e=>{e.preventDefault();closeBillingShare()});
+      dialog.append(cancel);document.body.append(dialog);dialog.showModal();return;
     }
     if(event.data?.type!=="gp-billing-issue" || billingIssuing) return;
     billingIssuing=true;

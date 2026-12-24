@@ -2530,3 +2530,8 @@ body.billing-workbench-inline .module-content {margin:0;gap:0;}
 .billing-workbench-links .button {font-size:.84rem;min-height:40px;white-space:nowrap;}
 .billing-workbench-frame {background:var(--canvas);}
 @media(max-width:759px){.billing-workbench-controls{padding:8px 12px;min-height:0;gap:6px;}.billing-workbench-links{width:100%;margin-left:0;gap:6px;}.billing-workbench-links .button{flex:1;min-width:0;padding-inline:6px;font-size:.78rem;}.billing-workbench-notice{padding:5px 8px;font-size:.78rem;}}
+
+.billing-pdf-dialog{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--paper);color:var(--ink)}
+.billing-pdf-dialog[open]{display:grid;gap:10px}
+.billing-pdf-dialog .button{width:100%;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:8px;text-align:center}
+.billing-pdf-dialog p{margin:0;overflow-wrap:anywhere}
