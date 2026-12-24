@@ -76,6 +76,8 @@ jobs:
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/least-privilege-local.sql
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_invoice_phase1.sql
           docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_invoice_phase1_tests.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_payment_phase2.sql
+          docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/billing_payment_phase2_tests.sql
           cat supabase/billing_legacy_cutover_fixture.sql supabase/billing_legacy_cutover.sql supabase/billing_legacy_cutover_assert.sql | docker exec -i "$container" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
       - name: Stop local test services only
         if: always()
