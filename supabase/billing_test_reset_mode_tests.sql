@@ -10,7 +10,7 @@ insert into public.swim_app_data(students,suite,revision) values
 ('[{"id":"s1","name":"Fictional","prepaid":0,"remaining":0,"enrollments":[{"id":"e1","courseName":"Test","classSize":"1:2","netFee":330}]}]','{"lessonBookings":[]}',1);
 create function public.swim_test_issue_mode_fixture(qty int, gen bigint) returns jsonb language sql as $$
 select public.swim_billing_issue_invoice_v2('00000000-0000-4000-8000-000000000091',gen_random_uuid(),jsonb_build_object('scene','NEW','studentId','s1','enrollmentId','e1','qty',qty,'known',0,'issueDate',(now() at time zone 'Asia/Hong_Kong')::date,'route','FPS','template','T02','identity','academy','manualSlots','[]'::jsonb,'revision',1,'generation',gen,'expectedTotal',33000*qty))
-$;
+$$;
 revoke all on function public.swim_test_issue_mode_fixture(int,bigint) from public,anon,authenticated;
 grant execute on function public.swim_test_issue_mode_fixture(int,bigint) to service_role;
 set local role service_role;
