@@ -58,10 +58,10 @@ begin
  perform public.swim_test_issue_mode_fixture(2,2);
 end$$;
 reset role;
-do $begin
+do $$begin
  if not exists(select 1 from swim_billing_private.reset_allowed where invoice_id='00000000-0000-4000-8000-000000000099' and approval_reference='unrelated-session') then raise exception 'Unrelated approval deleted';end if;
  if exists(select 1 from swim_billing_private.reset_ticket) then raise exception 'Old confirmation tickets not invalidated';end if;
-end$;
+end$$;
 -- Simulate a later payment; the exact-document approval and paid-amount gate both protect it.
 update public.swim_billing_invoice set document=jsonb_set(document,'{paid}','33000');
 set local role service_role;
