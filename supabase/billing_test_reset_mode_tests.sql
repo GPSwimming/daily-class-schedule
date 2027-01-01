@@ -2,6 +2,8 @@
 begin;
 do $$begin
  if exists(select 1 from auth.users) or exists(select 1 from public.swim_app_data) or exists(select 1 from public.swim_billing_invoice) then raise exception 'Empty test DB required';end if;
+ -- Hosted safe-update policies reject unqualified DELETE even when local CI permits it.
+ if pg_get_functiondef('swim_billing_private.reset_action(uuid,uuid,text)'::regprocedure) ~* 'delete[[:space:]]+from[[:space:]]+[a-z0-9_.]+[[:space:]]*;' then raise exception 'Unqualified DELETE would fail on guarded hosted database';end if;
  if (select enabled from swim_billing_private.test_reset_mode where singleton) then raise exception 'Mode must install disabled';end if;
 end$$;
 insert into auth.users(id,email) values('00000000-0000-4000-8000-000000000091','reset-mode@example.invalid'),('00000000-0000-4000-8000-000000000092','other@example.invalid');
@@ -28,6 +30,11 @@ end$$;
 reset role;
 -- Simulate specific owner approval of the pre-existing unpaid test invoice.
 insert into swim_billing_private.reset_allowed select i.id,md5(i.document::text),'test-mode:'||m.session_id::text from public.swim_billing_invoice i cross join swim_billing_private.test_reset_mode m where m.singleton;
+-- Synthetic link and unrelated approval metadata exercise the narrow delete scope.
+insert into public.swim_billing_lesson_link(student_id,booking_id,invoice_id,lesson_date)
+select 's1','fictional-booking',id,current_date from public.swim_billing_invoice;
+insert into swim_billing_private.reset_allowed(invoice_id,document_hash,approval_reference)
+values('00000000-0000-4000-8000-000000000099','unrelated','unrelated-session');
 set local role service_role;
 select public.swim_test_issue_mode_fixture(3,0);
 do $$declare a uuid:='00000000-0000-4000-8000-000000000091'; token uuid; r jsonb; old jsonb; y jsonb; rejected boolean:=false;
@@ -40,6 +47,7 @@ begin
  if not rejected then raise exception 'No confirmation enforcement';end if;
  r:=public.swim_billing_reset(a,token,'確認剷除測試財務資料');
  if r->>'reset'<>'true' or r->>'generation'<>'1' or exists(select 1 from public.swim_billing_invoice) then raise exception 'First reset failed';end if;
+ if exists(select 1 from public.swim_billing_lesson_link) then raise exception 'Linked lessons were not released';end if;
  y:=public.swim_test_issue_mode_fixture(2,1);
  if right(y->>'no',4)<>'0001' then raise exception 'Sequence did not restart';end if;
  r:=public.swim_billing_reset(a);
@@ -50,6 +58,10 @@ begin
  perform public.swim_test_issue_mode_fixture(2,2);
 end$$;
 reset role;
+do $begin
+ if not exists(select 1 from swim_billing_private.reset_allowed where invoice_id='00000000-0000-4000-8000-000000000099' and approval_reference='unrelated-session') then raise exception 'Unrelated approval deleted';end if;
+ if exists(select 1 from swim_billing_private.reset_ticket) then raise exception 'Old confirmation tickets not invalidated';end if;
+end$;
 -- Simulate a later payment; the exact-document approval and paid-amount gate both protect it.
 update public.swim_billing_invoice set document=jsonb_set(document,'{paid}','33000');
 set local role service_role;

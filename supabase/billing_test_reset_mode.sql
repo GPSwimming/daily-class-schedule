@@ -31,7 +31,7 @@ drop trigger if exists swim_billing_test_invoice_insert on public.swim_billing_i
 create trigger swim_billing_test_invoice_insert after insert on public.swim_billing_invoice for each row execute function swim_billing_private.approve_test_invoice_insert();
 create or replace function swim_billing_private.reset_action(actor uuid, confirmation uuid, phrase text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,public,swim_billing_private as $$
-declare src public.swim_app_data%rowtype; gen bigint; fp text; n bigint; dependent_count bigint; rel text; ticket swim_billing_private.reset_ticket%rowtype; token_id uuid; mode_session uuid;
+declare src public.swim_app_data%rowtype; gen bigint; fp text; n bigint; dependent_count bigint; rel text; ticket swim_billing_private.reset_ticket%rowtype; token_id uuid; mode_session uuid; reset_ids uuid[]; removed_count bigint;
 begin
  if actor is null or not exists(select 1 from public.swim_app_admin where user_id=actor) then raise exception 'Administrator required' using errcode='42501';end if;
  select * into strict src from public.swim_app_data where singleton=true for update;
@@ -57,10 +57,19 @@ begin
  if phrase is distinct from '確認剷除測試財務資料' then raise exception 'Confirmation required';end if;
  select * into ticket from swim_billing_private.reset_ticket where token=confirmation;
  if not found or ticket.actor<>actor or ticket.generation<>gen or ticket.fingerprint<>fp or ticket.expires_at<=now() then raise exception 'Reset confirmation stale or used';end if;
- delete from public.swim_billing_lesson_link;
- delete from public.swim_billing_invoice;
- delete from swim_billing_private.reset_allowed;
- delete from swim_billing_private.reset_ticket;
+ -- Hosted PostgreSQL rejects DELETE without WHERE. Restrict every deletion
+ -- to the exact, confirmed, unpaid test session; never bypass that guard.
+ select coalesce(array_agg(i.id),array[]::uuid[]) into reset_ids
+ from public.swim_billing_invoice i join swim_billing_private.reset_allowed a
+ on a.invoice_id=i.id and a.document_hash=md5(i.document::text)
+ where a.approval_reference='test-mode:'||mode_session::text and i.document->>'paid'='0';
+ if cardinality(reset_ids)<>n then raise exception 'Reset invoice scope changed';end if;
+ delete from public.swim_billing_lesson_link where invoice_id=any(reset_ids);
+ delete from public.swim_billing_invoice where id=any(reset_ids) and document->>'paid'='0';
+ get diagnostics removed_count=row_count;
+ if removed_count<>n then raise exception 'Reset invoice scope changed';end if;
+ delete from swim_billing_private.reset_allowed where invoice_id=any(reset_ids) and approval_reference='test-mode:'||mode_session::text;
+ delete from swim_billing_private.reset_ticket where generation<=gen;
  update public.swim_billing_generation set generation=gen+1 where singleton;
  return jsonb_build_object('ready',true,'reset',true,'count',n,'generation',gen+1);
 end $$;
